@@ -96,7 +96,7 @@ export function board({ columns, cards, selectedId, label, class: className }: B
       const over = col.limit !== undefined && mine.length > col.limit;
       return h(
         "section",
-        { key: col.id, "data-column": col.id, "data-label": col.label, "aria-label": `${col.label}, ${mine.length} cards`, class: "group/col flex min-w-52 flex-1 basis-0 flex-col gap-2" },
+        { key: col.id, "data-column": col.id, "data-label": col.label, "aria-label": `${col.label}, ${mine.length} cards`, class: "group/col flex min-w-40 flex-1 sm:min-w-52 basis-0 flex-col gap-2" },
         h(
           "header",
           { class: "flex items-center gap-2 px-0.5" },
