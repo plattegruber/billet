@@ -26,7 +26,8 @@ function toStyle(style: StyleMap): CSSProperties {
 export function render(node: VChild | VChild[], index = 0): ReactNode {
   if (Array.isArray(node)) return node.map((n, i) => render(n, i));
   if (typeof node === "string") return node;
-  const props: Record<string, unknown> = { key: node.key ?? index };
+  // Explicit and positional keys get different prefixes, so a caller's key "1" can never meet sibling number 1.
+  const props: Record<string, unknown> = { key: node.key !== undefined ? `k:${node.key}` : `i:${index}` };
   for (const [k, v] of Object.entries(node.attrs)) {
     props[RENAME[k] ?? (k.startsWith("aria-") || k.startsWith("data-") ? k : camel(k))] =
       v === "" && BOOLEAN.has(k) ? true : v;

@@ -11,7 +11,8 @@ export default defineConfig(({ mode }) => {
   const page = mode === "single-svelte" ? "svelte.html" : mode === "single-app" ? "app.html" : "index.html";
   return {
     plugins: [react({ include: /\.tsx$/ }), svelte(), tailwindcss(), ...(single ? [viteSingleFile()] : [])],
-    resolve: { alias: { "@": "/src" } },
+    // under Vitest, resolve Svelte to its browser build so components can be mounted in jsdom
+    resolve: { alias: { "@": "/src" }, conditions: process.env.VITEST ? ["browser"] : undefined },
     build: {
       outDir: single ? `dist-${mode}` : "dist",
       rollupOptions: { input: single ? page : ["index.html", "svelte.html", "app.html"] },

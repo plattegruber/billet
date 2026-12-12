@@ -1,12 +1,17 @@
 // Generates registry.json and r/*.json (shadcn-compatible, one item per component) and llms.txt from the source, so neither can drift.
 // Run: npm run registry
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { posix } from "node:path";
+import { importsOf, itemOf } from "./registry-lib.mjs";
 
+// Paths in this script are logical, repo-relative and always forward-slashed (they become registry paths and are
+// matched by `itemOf`), so they are joined with posix rules on every OS. Node's fs accepts them on Windows too.
+const { dirname, join, normalize } = posix;
 const walk = (dir) =>
   readdirSync(dir)
     .sort()
     .flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
+
 const clean = (doc) =>
   doc
     .replace(/^\/\*\*|\*\/$/g, "")
@@ -34,25 +39,6 @@ const svelte = walk("src/svelte").filter((f) => !f.endsWith("index.ts"));
 /* ── registry: one item per component, dependencies read from the imports ── */
 
 const NAMESPACE = "@billet";
-const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-const base = (f) =>
-  f
-    .split("/")
-    .pop()
-    .replace(/\.\w+$/, "");
-
-/** Which registry item a source file belongs to. */
-function itemOf(file) {
-  if (file === "src/styles/billet.css") return "theme";
-  if (/^src\/core\/[^/]+\.ts$/.test(file)) return "core";
-  if (file === "src/core/charts/kit.ts") return "core-chart";
-  if (/^src\/core\/iso\/(projection|scene|parts)\.ts$/.test(file)) return "core-iso";
-  if (file.startsWith("src/core/")) return `core-${base(file)}`;
-  if (file.startsWith("src/react/")) return `react-${base(file)}`;
-  if (/^src\/svelte\/(Tabs?|TabList|TabPanel|tabs-context)\./.test(file)) return "svelte-tabs";
-  return `svelte-${kebab(base(file))}`;
-}
-
 const FRAMEWORK = new Set(["react", "react-dom", "svelte"]); // assumed present in the consumer's project
 const pkg = (spec) => (spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]);
 const resolveImport = (from, spec) => {
@@ -66,7 +52,7 @@ for (const file of ["src/styles/billet.css", ...core, ...react, ...svelte]) {
   const item = ensure(itemOf(file));
   item.files.push(file);
   if (file.endsWith(".css")) continue;
-  for (const [, spec] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s+"([^"]+)"/g)) {
+  for (const spec of importsOf(file, readFileSync(file, "utf8"))) {
     if (spec.startsWith(".")) {
       const target = resolveImport(file, spec);
       if (!target) throw new Error(`${file}: cannot resolve ${spec}`);

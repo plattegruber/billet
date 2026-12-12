@@ -1,5 +1,5 @@
 import { h } from "../vnode";
-import { clamp, linePath, niceMax, niceTicks, texturePattern, type ChartFn } from "./kit";
+import { clamp, emptyChart, linePath, niceMax, niceTicks, texturePattern, type ChartFn } from "./kit";
 
 export interface TrendSeries {
   id: string;
@@ -37,7 +37,10 @@ export const trendChart: ChartFn<TrendChartProps> = (
   { width, pointer, id },
 ) => {
   const shown = series.slice(0, 4);
-  const n = Math.max(...shown.map((s) => s.data.length));
+  const n = Math.max(0, ...shown.map((s) => s.data.length));
+  if (n === 0) return emptyChart({ width, height, label });
+  // A series with no points yet keeps its colour slot and its table column, but draws nothing.
+  const drawn = shown.map((s, i) => ({ s, i })).filter(({ s }) => s.data.length > 0);
   const m = { t: 12, r: 76, b: 24, l: 36 };
   const iw = Math.max(10, width - m.l - m.r),
     ih = height - m.t - m.b;
@@ -50,7 +53,7 @@ export const trendChart: ChartFn<TrendChartProps> = (
   const hover = t === null || t < -0.03 || t > 1.03 ? null : clamp(Math.round(t * (n - 1)), 0, n - 1);
 
   // Nudge end labels apart so they never overlap.
-  const ends = shown.map((s, i) => ({ i, s, y: y(s.data[s.data.length - 1]) })).sort((a, b) => a.y - b.y);
+  const ends = drawn.map(({ s, i }) => ({ i, s, y: y(s.data[s.data.length - 1]) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 13);
 
   return {
@@ -86,7 +89,7 @@ export const trendChart: ChartFn<TrendChartProps> = (
             l,
           ),
       ),
-      shown[0] &&
+      shown[0]?.data.length > 0 &&
         h("path", {
           key: "area",
           d: `${path(shown[0].data)}L${x(shown[0].data.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`,
@@ -108,7 +111,7 @@ export const trendChart: ChartFn<TrendChartProps> = (
           }),
           h("text", { x: m.l + 4, y: y(target.value) - 4, class: "label fill-ink text-[10px]" }, target.label),
         ),
-      shown.map((s, i) =>
+      drawn.map(({ s, i }) =>
         h("path", {
           key: `l${s.id}`,
           d: path(s.data),

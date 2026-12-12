@@ -7,7 +7,7 @@
   const tabs = getTabs();
 </script>
 
-{#if tabs.selected === id}
+{#if tabs.current === id}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     role="tabpanel"

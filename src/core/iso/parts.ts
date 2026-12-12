@@ -499,8 +499,8 @@ export function isoLabel({ at, title, detail, status, rise = 26, side = "right",
 }
 
 export interface IsoPipeProps {
-  /** World points the line passes through, in order of flow. */
-  points: Vec3[];
+  /** World points the line passes through, in order of flow. At least two. */
+  points: [Vec3, Vec3, ...Vec3[]];
   tone?: Tone;
   /** Animate dashes along the line in the direction of flow. */
   flow?: boolean;
@@ -511,6 +511,7 @@ export interface IsoPipeProps {
 
 /** A line on the ground between things: a rework loop, a data feed, a dependency. Ends in an arrowhead. */
 export function isoPipe({ points, tone = "neutral", flow, dashed, key }: IsoPipeProps): IsoPart {
+  if (points.length < 2) throw new Error("isoPipe: `points` needs at least two points");
   return part(
     points[0],
     [0, 0],

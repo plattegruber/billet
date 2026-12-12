@@ -37,3 +37,14 @@ export function buttonClass({ variant = "secondary", size = "md", pending, class
 /** The moving-hatch overlay shown inside a pending button. */
 export const BUTTON_PENDING_CLASS = "tx-belt absolute inset-0 opacity-35";
 export const BUTTON_CONTENT_CLASS = "relative inline-flex items-center gap-[inherit]";
+
+/**
+ * What a pending button must do with a press: nothing, including the browser's own action. Cancelling the click
+ * is what stops a `type="submit"` button from submitting the form again. The button stays focusable (it is
+ * `aria-disabled`, not `disabled`), so focus is not thrown away while the work runs. Returns true if it blocked.
+ */
+export function blockWhilePending(pending: boolean | undefined, e: { preventDefault(): void }) {
+  if (!pending) return false;
+  e.preventDefault();
+  return true;
+}

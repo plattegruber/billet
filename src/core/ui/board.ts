@@ -87,7 +87,8 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
       },
       card.title,
     ),
-    (card.assignee || card.tags?.length) &&
+    // `tags.length` alone would render a stray "0" for an empty list
+    (!!card.assignee || (card.tags?.length ?? 0) > 0) &&
       h(
         "div",
         { key: "foot", class: "mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-ink-3" },
@@ -201,6 +202,38 @@ export function moveCard<T extends BoardCard>(cards: T[], id: string, column: st
 }
 
 /** How long a finger must rest on a card before it lifts. */
+/**
+ * Where a keyboard move takes a card: Shift+←/→ to the neighbouring column (at the end), Shift+↑/↓ one place
+ * within its column. `columns` are in reading order. Returns null when the key does nothing from there.
+ */
+export function keyboardMove(
+  key: string,
+  columns: { id: string; cards: string[] }[],
+  id: string,
+): { column: string; beforeId?: string } | null {
+  const c = columns.findIndex((col) => col.cards.includes(id));
+  if (c < 0) return null;
+  const cards = columns[c].cards;
+  const i = cards.indexOf(id);
+  if (key === "ArrowLeft") return c > 0 ? { column: columns[c - 1].id } : null;
+  if (key === "ArrowRight") return c < columns.length - 1 ? { column: columns[c + 1].id } : null;
+  if (key === "ArrowUp") return i > 0 ? { column: columns[c].id, beforeId: cards[i - 1] } : null;
+  if (key === "ArrowDown") return i < cards.length - 1 ? { column: columns[c].id, beforeId: cards[i + 2] } : null;
+  return null;
+}
+
+/**
+ * Which card a drop at height `y` lands before: the first card whose middle is below the pointer, not counting
+ * the card being dragged. Undefined means the end of the column.
+ */
+export function dropBefore(
+  cards: { id: string; top: number; height: number }[],
+  y: number,
+  dragId?: string | null,
+): string | undefined {
+  return cards.find((c) => c.id !== dragId && y < c.top + c.height / 2)?.id;
+}
+
 export const TOUCH_HOLD_MS = 320;
 
 export interface BoardHandlers {
@@ -233,20 +266,26 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
   const dragstart = (e: DragEvent) => {
     const card = cardOf(e.target);
     if (!card || !e.dataTransfer) return;
-    dragId = card.dataset.card!;
+    const id = (dragId = card.dataset.card!);
     e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", dragId);
-    requestAnimationFrame(() => card.setAttribute("data-dragging", ""));
+    e.dataTransfer.setData("text/plain", id);
+    // after the browser has taken its drag image; skipped if the drag is already over by then
+    requestAnimationFrame(() => dragId === id && card.setAttribute("data-dragging", ""));
   };
   /** Mark the column under the pointer and the card the drop would land before. */
   const hover = (col: HTMLElement, y: number) => {
     clear();
     col.setAttribute("data-drop", "");
-    const before = [...col.querySelectorAll<HTMLElement>("[data-card]")].find((c) => {
-      const r = c.getBoundingClientRect();
-      return c.dataset.card !== dragId && y < r.top + r.height / 2;
-    });
-    before?.setAttribute("data-before", "");
+    const cards = [...col.querySelectorAll<HTMLElement>("[data-card]")];
+    const before = dropBefore(
+      cards.map((c) => {
+        const r = c.getBoundingClientRect();
+        return { id: c.dataset.card!, top: r.top, height: r.height };
+      }),
+      y,
+      dragId,
+    );
+    cards.find((c) => c.dataset.card === before)?.setAttribute("data-before", "");
   };
   const commit = (col: HTMLElement) => {
     if (!dragId) return;
@@ -264,7 +303,11 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     if (!dragId || !col) return;
     e.preventDefault();
     commit(col);
+    // Finish here, not in `dragend`: the app's re-render may replace the card, and `dragend` fires on the old,
+    // detached element, from where it never reaches this listener.
+    dragend();
   };
+  /** The one way a drag ends, whether dropped, cancelled or interrupted. Safe to call twice. */
   const dragend = () => {
     clear();
     all("[data-dragging]").forEach((e) => e.removeAttribute("data-dragging"));
@@ -374,16 +417,17 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     }
     if (!e.shiftKey || !card.draggable) return;
     const cols = all("[data-column]");
-    const siblings = [...col.querySelectorAll<HTMLElement>("[data-card]")];
-    const i = siblings.indexOf(card);
-    let target: HTMLElement | undefined = col;
-    let before: string | undefined;
-    if (e.key === "ArrowLeft") target = cols[cols.indexOf(col) - 1];
-    else if (e.key === "ArrowRight") target = cols[cols.indexOf(col) + 1];
-    else if (e.key === "ArrowUp" && i > 0) before = siblings[i - 1].dataset.card;
-    else if (e.key === "ArrowDown" && i < siblings.length - 1) before = siblings[i + 2]?.dataset.card;
-    else return;
-    if (!target) return;
+    const to = keyboardMove(
+      e.key,
+      cols.map((c) => ({
+        id: c.dataset.column!,
+        cards: [...c.querySelectorAll<HTMLElement>("[data-card]")].map((s) => s.dataset.card!),
+      })),
+      id,
+    );
+    const target = to && cols.find((c) => c.dataset.column === to.column);
+    if (!to || !target) return;
+    const before = to.beforeId;
     e.preventDefault();
     on.onMove?.(id, target.dataset.column!, before);
     announce(id, target);

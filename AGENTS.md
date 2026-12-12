@@ -82,6 +82,10 @@ that needs). The registry is generated from the import graph, so:
   kebab-case keys. Give a `key` to anything that appears conditionally or carries an animation, so shells keep
   the element alive across updates.
 - Values arrive already formatted (`value="1,284"`, `age="4m 12s"`); ratios are `0–1`; durations are seconds.
+- Empty is a normal input. A chart given no data returns `emptyChart(…)` from `charts/kit.ts`; a part that cannot
+  draw at all (a pipe with one point) throws an error that names the part and the prop. Never emit `NaN`.
+- Keys you set are yours alone: renderers prefix them (`k:`) so they cannot collide with generated ones. Leave a
+  scene part unkeyed unless it must survive reordering; the scene names it.
 - Interaction that is more than a click (drag-and-drop, roving keys) is a framework-free DOM controller in the
   core that returns a cleanup function (`attachBoard(root, handlers)`); shells call it from an effect.
   State stays with the app: the controller reports intent (`onMove`), a pure helper applies it (`moveCard`).
@@ -124,10 +128,13 @@ that needs). The registry is generated from the import graph, so:
 1. Write the drawing, logic, classes and props in its own file in `src/core`; export from `src/core/index.ts`.
 2. Add the thin wrapper to **both** shells and export it from each `index.ts`.
 3. Add it to both docs pages.
-4. Add a test in `tests/` for any logic (a pure helper, a DOM controller).
+4. Add a test in `tests/` for any logic (a pure helper, a DOM controller). A chart goes into the degenerate-input
+   list in `tests/charts.test.ts`. If a shell does more than render core output (forwards native attributes,
+   holds state, touches ARIA), mount it in `tests/shells.test.tsx`.
 5. Run `npm run format && npm run check && npm run registry`. `check` is types, the rule checker
    (`scripts/check-rules.mjs`, which enforces the rules above that a machine can check), tests and formatting;
-   `registry` regenerates `registry.json`, `r/*.json` and `llms.txt`. CI runs the same and fails on drift.
+   `registry` regenerates `registry.json`, `r/*.json` and `llms.txt`. CI runs the same and fails on drift, and also
+   runs `npm run registry:consumer`, which compiles a few items installed on their own.
 6. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`), and run
    `npm run a11y` (axe in a real browser, both themes). New text colours must reach 4.5:1 on paper, surface and
    sunk; `tests/tokens.test.ts` checks the tokens.

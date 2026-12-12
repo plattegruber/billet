@@ -7,8 +7,8 @@ import type { IsoPart } from "./scene";
 const INK = "var(--color-ink)";
 
 export interface IsoRoverProps {
-  /** Waypoints on the floor in world units (the rover's centre). It drives them in order. */
-  route: Vec3[];
+  /** Waypoints on the floor in world units (the rover's centre). It drives them in order. One waypoint = parked there. */
+  route: [Vec3, ...Vec3[]];
   /** circuit = after the last waypoint, drive back to the first. shuttle = drive to the end and back the same way. */
   loop?: "circuit" | "shuttle";
   /** It drives only while running. Blocked and failed rovers stop where `progress` puts them. */
@@ -47,8 +47,14 @@ export function isoRover({
     H = 0.16,
     lift = 0.07;
   const meta = STATUS_META[status];
+  if (!route.length) throw new Error("isoRover: `route` needs at least one waypoint");
   // The whole cycle as one closed path: a shuttle drives out and back.
-  const cycle = loop === "circuit" ? [...route, route[0]] : [...route, ...route.slice(0, -1).reverse()];
+  const cycle =
+    route.length === 1
+      ? [route[0], route[0]] // parked: a path of no length
+      : loop === "circuit"
+        ? [...route, route[0]]
+        : [...route, ...route.slice(0, -1).reverse()];
   const total = (loop === "circuit" ? 1 : 2) * period;
   const still = Math.min(1, Math.max(0, progress)) * (loop === "circuit" ? 1 : 0.5);
   // Distance along the path is measured on screen (that is what offset-distance uses); x and y units are equal there.
@@ -60,11 +66,7 @@ export function isoRover({
   const nearest = route.reduce((best, p) => (p[0] + p[1] > best[0] + best[1] ? p : best), route[0]);
 
   /** One drawing of the rover. `show` = the parts of the cycle (0–1) during which this copy is the visible one. */
-  const copy = (
-    sortDepth: number | undefined,
-    show: [number, number][] | null,
-    copyKey: string | undefined,
-  ): IsoPart => ({
+  const copy = (sortDepth: number | undefined, show: Span[] | null, copyKey: string | undefined): IsoPart => ({
     at: nearest,
     footprint: [0, 0],
     layer: 0,
@@ -82,12 +84,8 @@ export function isoRover({
       const local = { ...ctx, offset: [0, 0, 0] as Vec3 };
       const wheel = unit * 0.085;
       const [mx, my] = project([-L / 2 + 0.06, -Wd / 2 + 0.06, lift + H], unit);
-      const shownAt = (f: number) => !show || show.some(([a, b]) => f >= a - 1e-6 && f <= b + 1e-6);
-      const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
-      const first = shownAt(0) ? "visible" : "hidden";
-      const frames =
-        show &&
-        `0%,100%{visibility:${first}}${show.map(([a, b]) => `${a > 1e-6 ? `${pct(a)}{visibility:visible}` : ""}${b < 1 - 1e-6 ? `${pct(b)}{visibility:hidden}` : ""}`).join("")}`;
+      const shownAt = (f: number) => !show || within(show, f);
+      const frames = show && visibilityFrames(show);
       const name = frames && `iso-vis-${hash(frames)}`;
       return h(
         "g",
@@ -143,8 +141,7 @@ export function isoRover({
   return {
     ...whole,
     expand: (objects) => {
-      // Walk the cycle in small steps. At each step the rover belongs just after the last object it is in front of.
-      const STEPS = 240;
+      // At each point of the cycle the rover belongs just after the last object it is in front of.
       const slotAt = (f: number) => {
         const i = Math.max(0, Math.min(cycle.length - 2, stops.findIndex((s, k) => k > 0 && f <= s + 1e-9) - 1));
         const t = (f - stops[i]) / (stops[i + 1] - stops[i] || 1);
@@ -156,23 +153,46 @@ export function isoRover({
         });
         return slot;
       };
-      const shows = new Map<number, [number, number][]>();
-      let start = 0,
-        current = slotAt(0);
-      for (let n = 1; n <= STEPS; n++) {
-        const slot = n === STEPS ? NaN : slotAt(n / STEPS);
-        if (slot === current) continue;
-        shows.set(current, [...(shows.get(current) ?? []), [start / STEPS, n / STEPS]]);
-        start = n;
-        current = slot;
-      }
+      const shows = depthBands(slotAt);
       if (shows.size === 1) return [{ after: [...shows.keys()][0], part: whole }];
       return [...shows].map(([after, show]) => ({
         after,
-        part: copy(undefined, show, `${key ?? "rover"}-slot${after}`),
+        // an unkeyed rover leaves naming its copies to the scene, so two of them never share a key
+        part: copy(undefined, show, key === undefined ? undefined : `${key}-slot${after}`),
       }));
     },
   };
+}
+
+type Span = [from: number, to: number];
+const EPS = 1e-6;
+const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
+const within = (spans: Span[], f: number) => spans.some(([a, b]) => f >= a - EPS && f <= b + EPS);
+
+/**
+ * Walk one cycle (0–1) in `steps` small steps and group it into the stretches spent in each depth slot.
+ * `slotAt(f)` says which slot the rover is in at fraction `f`. The stretches of all slots together cover the cycle.
+ */
+export function depthBands(slotAt: (f: number) => number, steps = 240): Map<number, Span[]> {
+  const bands = new Map<number, Span[]>();
+  let start = 0,
+    current = slotAt(0);
+  for (let n = 1; n <= steps; n++) {
+    const slot = n === steps ? NaN : slotAt(n / steps);
+    if (slot === current) continue;
+    bands.set(current, [...(bands.get(current) ?? []), [start / steps, n / steps]]);
+    start = n;
+    current = slot;
+  }
+  return bands;
+}
+
+/** The body of a `step-end` keyframes rule that shows an element only during `show` (fractions of the cycle). */
+export function visibilityFrames(show: Span[]): string {
+  const edges = show.map(
+    ([a, b]) => `${a > EPS ? `${pct(a)}{visibility:visible}` : ""}${b < 1 - EPS ? `${pct(b)}{visibility:hidden}` : ""}`,
+  );
+  return `0%,100%{visibility:${within(show, 0) ? "visible" : "hidden"}}${edges.join("")}`;
 }
 
 function hash(text: string) {

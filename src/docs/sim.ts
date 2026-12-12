@@ -246,13 +246,9 @@ export function step(s: SimState): SimState {
 
   const stations = s.stations.map((st) => {
     if (st.variant === "dock") {
-      return st.id === "ship"
-        ? { ...st, detail: `${shipped} today`, status: "done" as Status }
-        : {
-            ...st,
-            queue: Math.max(2, Math.min(12, (st.queue ?? 0) + (rnd() < 0.45 ? 1 : rnd() < 0.6 ? -1 : 0))),
-            detail: `${st.queue} waiting`,
-          };
+      if (st.id === "ship") return { ...st, detail: `${shipped} today`, status: "done" as Status };
+      const waiting = Math.max(2, Math.min(12, (st.queue ?? 0) + (rnd() < 0.45 ? 1 : rnd() < 0.6 ? -1 : 0)));
+      return { ...st, queue: waiting, detail: `${waiting} waiting` };
     }
     const load = Math.max(0.12, Math.min(0.98, (st.load ?? 0.5) + (rnd() - 0.48) * 0.12));
     let queue = Math.max(0, Math.min(14, (st.queue ?? 0) + (rnd() < 0.35 ? 1 : rnd() < 0.6 ? -1 : 0)));
@@ -273,9 +269,10 @@ export function step(s: SimState): SimState {
       ? [...s.rework.slice(1), Math.max(0, Math.round(s.rework[23] + (rnd() - 0.5) * 2 + (incident ? 1 : 0)))]
       : s.rework;
 
-  if (incident?.kind === "failed" && rnd() < 0.5)
-    (runs.push({ id: `f${tick}`, label: `WO-${1100 + tick}`, status: "failed", duration: 380 + rnd() * 300 }),
-      (entered += 1));
+  if (incident?.kind === "failed" && rnd() < 0.5) {
+    runs.push({ id: `f${tick}`, label: `WO-${1100 + tick}`, status: "failed", duration: 380 + rnd() * 300 });
+    entered += 1;
+  }
 
   const orders = s.orders.map((o, i) => {
     const st = stations.find((x) => x.label === o.stage);

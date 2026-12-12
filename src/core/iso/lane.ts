@@ -17,6 +17,10 @@ export interface IsoLaneCrate {
   status?: Status;
   /** Draw it solid, with a pennant. Use for the one item the reader is following. */
   highlight?: boolean;
+  /** Draws "+N" above it: how many more crates are piled in the same spot. */
+  more?: number;
+  /** Buried in a pile. It keeps its place, so it can glide out when its turn comes, but draws nothing. */
+  hidden?: boolean;
 }
 
 export interface IsoLaneProps {
@@ -98,13 +102,32 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
               h(
                 "g",
                 { style: { transform: shift(project([0, 0, cz], unit)), transition: move(STEP, STEP * 2) } },
-                drawBox(local, {
-                  size: [SIZE, SIZE, SIZE],
-                  tone: c.highlight ? "signal" : tone,
-                  top: c.highlight ? "solid" : "tint",
-                  left: c.highlight ? "solid" : "tint",
-                  right: "hatch",
-                }),
+                !c.hidden && {
+                  ...drawBox(local, {
+                    size: [SIZE, SIZE, SIZE],
+                    tone: c.highlight ? "signal" : tone,
+                    top: c.highlight ? "solid" : "tint",
+                    left: c.highlight ? "solid" : "tint",
+                    right: "hatch",
+                  }),
+                  key: "box",
+                },
+                !c.hidden &&
+                  !!c.more &&
+                  h(
+                    "text",
+                    {
+                      key: "more",
+                      x: tx,
+                      y: ty - 5,
+                      "text-anchor": "middle",
+                      stroke: "var(--color-surface)",
+                      "stroke-width": 3,
+                      "paint-order": "stroke",
+                      class: "num fill-ink text-[9px] font-medium",
+                    },
+                    `+${c.more}`,
+                  ),
                 c.highlight &&
                   h(
                     "g",

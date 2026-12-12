@@ -1,7 +1,7 @@
 import { STATUS_META, TONE_VAR, type Status } from "../status";
 import { statusGlyph } from "../ui/status-lamp";
 import { h } from "../vnode";
-import { clamp, type ChartFn } from "./kit";
+import { clamp, type ChartFn, emptyChart } from "./kit";
 
 export interface TaskNode {
   id: string;
@@ -20,12 +20,51 @@ export interface TaskGraphProps {
   label: string;
 }
 
+const MIN_NODE_W = 60,
+  NODE_GAP = 10;
+
+/** Split one layer into rows of as many nodes as fit across `width` at the minimum node width. */
+export function wrapLayer<T>(layer: T[], width: number): T[][] {
+  const perRow = Math.max(1, Math.floor((width + NODE_GAP) / (MIN_NODE_W + NODE_GAP)));
+  const rows: T[][] = [];
+  for (let i = 0; i < layer.length; i += perRow) rows.push(layer.slice(i, i + perRow));
+  return rows;
+}
+
+/**
+ * In the top-to-bottom layout, the path of an edge that skips rows: straight down the gaps between the nodes of
+ * each row it passes, never behind a node. `rows` are the rows strictly between source and target; `gapY` is the
+ * middle of the space below a row. Each row is `{ x0, count, y }`: where its first node starts and how many it has.
+ */
+export function routeAround(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  rows: { x0: number; count: number; y: number }[],
+  nodeW: number,
+  gapY: (rowY: number) => number,
+  firstGapY: number,
+): string {
+  let x = from.x;
+  let d = `M${x} ${from.y}V${firstGapY}`;
+  for (const row of rows) {
+    const lanes = Array.from({ length: row.count - 1 }, (_, i) => row.x0 + (i + 1) * (nodeW + NODE_GAP) - NODE_GAP / 2);
+    // the open space either side of the row, when there is some
+    if (row.x0 >= NODE_GAP) lanes.push(row.x0 - NODE_GAP / 2, row.x0 + row.count * (nodeW + NODE_GAP));
+    const here = x;
+    const lane = lanes.reduce((best, l) => (Math.abs(l - here) < Math.abs(best - here) ? l : best), lanes[0] ?? x);
+    x = lane;
+    d += `H${x}V${gapY(row.y)}`;
+  }
+  return `${d}H${to.x}V${to.y}`;
+}
+
 /**
  * A dependency graph, laid out by how deep each task sits in the chain: left to right, or top to bottom
  * when the container is narrow.
  * An edge into a running task flows; edges out of finished tasks are solid; edges not yet reached are dotted.
  */
 export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, pointer }) => {
+  if (!nodes.length) return emptyChart({ width, height: 120, label });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const depth = new Map<string, number>();
   const depthOf = (n: TaskNode, seen = new Set<string>()): number => {
@@ -37,22 +76,27 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
     return d;
   };
   nodes.forEach((n) => depthOf(n));
-  const layerCount = Math.max(0, ...depth.values()) + 1;
-  const layers: TaskNode[][] = Array.from({ length: layerCount }, () => []);
-  nodes.forEach((n) => layers[depth.get(n.id)!].push(n));
+  const byDepth: TaskNode[][] = Array.from({ length: Math.max(0, ...depth.values()) + 1 }, () => []);
+  nodes.forEach((n) => byDepth[depth.get(n.id)!].push(n));
 
   // Left to right when the layers fit; top to bottom when the chart is narrow.
   const nodeH = 38;
+  const horizontal = byDepth.length * 92 + (byDepth.length - 1) * 18 <= width;
+  // Top to bottom, a layer with more tasks than fit side by side wraps onto further rows instead of overflowing.
+  const layers = horizontal ? byDepth : byDepth.flatMap((layer) => wrapLayer(layer, width));
+  const layerCount = layers.length;
   const tallest = Math.max(1, ...layers.map((l) => l.length));
-  const horizontal = layerCount * 92 + (layerCount - 1) * 18 <= width;
   const nodeW = horizontal
     ? clamp((width - (layerCount - 1) * 18) / layerCount, 92, 156)
-    : clamp((width - (tallest - 1) * 10) / tallest, 60, 156);
+    : clamp((width - (tallest - 1) * NODE_GAP) / tallest, MIN_NODE_W, 156);
   const crossSize = horizontal ? nodeH : nodeW;
   const crossGap = horizontal ? 14 : 10;
   const crossExtent = horizontal ? tallest * (nodeH + 14) - 14 + 8 : width;
   const height = horizontal ? crossExtent : layerCount * (nodeH + 24) - 24;
   const pos = new Map<string, { x: number; y: number }>();
+  const rowOf = new Map<string, number>();
+  const rowStart: number[] = [];
+  const LAYER_GAP = 24;
   layers.forEach((layer, li) => {
     // keep children near their parents to reduce crossings
     if (li > 0) {
@@ -65,9 +109,15 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
       };
       layer.sort((a, b) => avg(a) - avg(b));
     }
-    const main = horizontal ? (layerCount === 1 ? 0 : (li * (width - nodeW)) / (layerCount - 1)) : li * (nodeH + 24);
+    const main = horizontal
+      ? layerCount === 1
+        ? 0
+        : (li * (width - nodeW)) / (layerCount - 1)
+      : li * (nodeH + LAYER_GAP);
     const c0 = (crossExtent - (layer.length * (crossSize + crossGap) - crossGap)) / 2;
+    rowStart[li] = c0;
     layer.forEach((n, i) => {
+      rowOf.set(n.id, li);
       const cross = c0 + i * (crossSize + crossGap);
       pos.set(n.id, horizontal ? { x: main, y: cross } : { x: cross, y: main });
     });
@@ -104,11 +154,20 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
             const flowing = STATUS_META[n.status].active;
             const reached = src.status === "done" && n.status !== "idle" && n.status !== "queued";
             const lit = hovered && (hovered.id === n.id || hovered.id === a);
+            const [ra, rb] = [rowOf.get(a)!, rowOf.get(n.id)!];
+            const between = layers.slice(ra + 1, rb).map((layer, k) => ({
+              x0: rowStart[ra + 1 + k],
+              count: layer.length,
+              y: (ra + 1 + k) * (nodeH + LAYER_GAP),
+            }));
+            const below = (rowY: number) => rowY + nodeH + LAYER_GAP / 2;
             return h("path", {
               key: `${a}>${n.id}`,
               d: horizontal
                 ? `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`
-                : `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`,
+                : between.length
+                  ? routeAround({ x: x1, y: y1 }, { x: x2, y: y2 }, between, nodeW, below, below(s.y))
+                  : `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`,
               fill: "none",
               stroke: flowing ? "var(--color-signal)" : reached || lit ? "var(--color-ink)" : "var(--color-ink-3)",
               "stroke-width": flowing ? 2 : 1.25,

@@ -4,8 +4,11 @@ import { formatDuration, formatNumber, formatPercent } from "../src/core/format"
 import { STATUSES, STATUS_META, TONE_TEXT, TONE_VAR } from "../src/core/status";
 import { h, toHtml } from "../src/core/vnode";
 import { clamp, niceMax, niceTicks } from "../src/core/charts/kit";
-import { moveCard } from "../src/core/ui/board";
+import { dropBefore, keyboardMove, moveCard } from "../src/core/ui/board";
+import { nextItemIndex } from "../src/core/ui/menu";
 import { nextSort, sortRows, type TableRow } from "../src/core/ui/data-table";
+import { blockWhilePending } from "../src/core/ui/button";
+import { resolveTab } from "../src/core/ui/tabs";
 import { createToaster } from "../src/core/ui/toast";
 
 describe("vnode", () => {
@@ -108,19 +111,34 @@ describe("data table helpers", () => {
 });
 
 describe("createToaster", () => {
-  it("pushes, notifies, caps the stack and dismisses", () => {
+  it("pushes, notifies and caps the stack at max", () => {
     const t = createToaster({ max: 2 });
     const seen = vi.fn();
-    const off = t.subscribe(seen);
-    const a = t.push({ title: "a", timeout: 0 });
+    t.subscribe(seen);
+    t.push({ title: "a", timeout: 0 });
     t.push({ title: "b", timeout: 0 });
     t.push({ title: "c", timeout: 0 });
     expect(t.get().map((x) => x.title)).toEqual(["b", "c"]);
     expect(seen).toHaveBeenCalledTimes(3);
-    t.dismiss(a);
-    off();
-    t.push({ title: "d", timeout: 0 });
-    expect(seen).toHaveBeenCalledTimes(4);
+  });
+  it("dismissing something that is not showing changes nothing and notifies nobody", () => {
+    const t = createToaster({ max: 1 });
+    const evicted = t.push({ title: "a", timeout: 0 });
+    t.push({ title: "b", timeout: 0 });
+    const seen = vi.fn();
+    t.subscribe(seen);
+    const before = t.get();
+    t.dismiss(evicted);
+    t.dismiss("nope");
+    expect(seen).not.toHaveBeenCalled();
+    expect(t.get()).toBe(before);
+  });
+  it("unsubscribing stops notifications", () => {
+    const t = createToaster();
+    const seen = vi.fn();
+    t.subscribe(seen)();
+    t.push({ title: "a", timeout: 0 });
+    expect(seen).not.toHaveBeenCalled();
   });
   it("times out ordinary toasts but keeps failures", () => {
     vi.useFakeTimers();
@@ -130,5 +148,130 @@ describe("createToaster", () => {
     vi.advanceTimersByTime(6000);
     expect(t.get().map((x) => x.title)).toEqual(["bad"]);
     vi.useRealTimers();
+  });
+  it("a toast that was dismissed or pushed out does not notify again when its time would have come", () => {
+    vi.useFakeTimers();
+    const t = createToaster({ max: 1 });
+    const first = t.push({ title: "dismissed by hand" });
+    t.dismiss(first);
+    t.push({ title: "pushed out" });
+    t.push({ title: "stays", timeout: 0 });
+    const seen = vi.fn();
+    t.subscribe(seen);
+    const snapshot = t.get();
+    vi.advanceTimersByTime(60_000);
+    expect(seen).not.toHaveBeenCalled();
+    expect(t.get()).toBe(snapshot);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+  it("always shows at least one toast, whatever max is given", () => {
+    for (const max of [0, -3, NaN, 0.4]) {
+      const t = createToaster({ max });
+      t.push({ title: "a", timeout: 0 });
+      t.push({ title: "b", timeout: 0 });
+      expect(t.get().map((x) => x.title)).toEqual(["b"]);
+    }
+  });
+});
+
+describe("small helpers", () => {
+  it("resolveTab keeps a usable selection and otherwise falls back to the first enabled tab", () => {
+    const tabs = [{ id: "a", disabled: true }, { id: "b" }, { id: "c" }];
+    expect(resolveTab("c", tabs)).toBe("c");
+    expect(resolveTab("a", tabs)).toBe("b");
+    expect(resolveTab(undefined, tabs)).toBe("b");
+    expect(resolveTab("gone", tabs)).toBe("b");
+    expect(resolveTab("a", [{ id: "a", disabled: true }])).toBeUndefined();
+    expect(resolveTab(undefined, [])).toBeUndefined();
+  });
+  it("blockWhilePending cancels the press only while pending", () => {
+    const e = { preventDefault: vi.fn() };
+    expect(blockWhilePending(false, e)).toBe(false);
+    expect(e.preventDefault).not.toHaveBeenCalled();
+    expect(blockWhilePending(true, e)).toBe(true);
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
+  });
+  it("the formatter examples in the docs are what the functions return", () => {
+    expect([formatNumber(0.5), formatNumber(0.5, 1), formatPercent(0.934), formatPercent(0.934, 1)]).toEqual([
+      "1",
+      "0.5",
+      "93%",
+      "93.4%",
+    ]);
+    expect([formatDuration(95), formatDuration(3700), formatDuration(12)]).toEqual(["1m 35s", "1h 01m", "12s"]);
+  });
+});
+
+describe("the docs simulation", () => {
+  it("labels a queue with the count it is showing, on every step", async () => {
+    const { initialState, step } = await import("../src/docs/sim");
+    let s = initialState();
+    for (let i = 0; i < 40; i++) {
+      s = step(s);
+      for (const st of s.stations) if (st.detail?.endsWith("waiting")) expect(st.detail).toBe(`${st.queue} waiting`);
+    }
+  });
+});
+
+describe("board destinations", () => {
+  const columns = [
+    { id: "todo", cards: ["a", "b", "c"] },
+    { id: "doing", cards: [] },
+    { id: "done", cards: ["z"] },
+  ];
+  it("moves a card to the neighbouring column, and nowhere past the ends", () => {
+    expect(keyboardMove("ArrowRight", columns, "b")).toEqual({ column: "doing" });
+    expect(keyboardMove("ArrowLeft", columns, "z")).toEqual({ column: "doing" });
+    expect(keyboardMove("ArrowLeft", columns, "a")).toBeNull();
+    expect(keyboardMove("ArrowRight", columns, "z")).toBeNull();
+  });
+  it("moves a card one place up or down within its column", () => {
+    expect(keyboardMove("ArrowUp", columns, "b")).toEqual({ column: "todo", beforeId: "a" });
+    expect(keyboardMove("ArrowDown", columns, "a")).toEqual({ column: "todo", beforeId: "c" });
+    expect(keyboardMove("ArrowDown", columns, "b")).toEqual({ column: "todo", beforeId: undefined });
+    expect(keyboardMove("ArrowUp", columns, "a")).toBeNull();
+    expect(keyboardMove("ArrowDown", columns, "c")).toBeNull();
+  });
+  it("ignores other keys and cards it does not know", () => {
+    expect(keyboardMove("Enter", columns, "a")).toBeNull();
+    expect(keyboardMove("ArrowRight", columns, "nope")).toBeNull();
+  });
+  it("applied with moveCard, each keyboard move lands where it says", () => {
+    const cards = [
+      { id: "a", column: "todo", title: "", status: "queued" as const },
+      { id: "b", column: "todo", title: "", status: "queued" as const },
+      { id: "c", column: "todo", title: "", status: "queued" as const },
+    ];
+    const down = keyboardMove("ArrowDown", columns, "a")!;
+    expect(moveCard(cards, "a", down.column, down.beforeId).map((c) => c.id)).toEqual(["b", "a", "c"]);
+    const last = keyboardMove("ArrowDown", columns, "b")!;
+    expect(moveCard(cards, "b", last.column, last.beforeId).map((c) => c.id)).toEqual(["a", "c", "b"]);
+  });
+  it("drops before the first card whose middle is below the pointer, skipping the dragged card", () => {
+    const cards = [
+      { id: "a", top: 0, height: 40 },
+      { id: "b", top: 50, height: 40 },
+      { id: "c", top: 100, height: 40 },
+    ];
+    expect(dropBefore(cards, 10)).toBe("a");
+    expect(dropBefore(cards, 30)).toBe("b");
+    expect(dropBefore(cards, 10, "a")).toBe("b");
+    expect(dropBefore(cards, 119)).toBe("c");
+    expect(dropBefore(cards, 121)).toBeUndefined();
+    expect(dropBefore([], 10)).toBeUndefined();
+  });
+});
+
+describe("menu keys", () => {
+  it("wraps with the arrows, jumps with Home and End, ignores everything else", () => {
+    expect(nextItemIndex("ArrowDown", 0, 3)).toBe(1);
+    expect(nextItemIndex("ArrowDown", 2, 3)).toBe(0);
+    expect(nextItemIndex("ArrowUp", 0, 3)).toBe(2);
+    expect(nextItemIndex("ArrowDown", -1, 3)).toBe(0); // nothing focused yet
+    expect(nextItemIndex("Home", 2, 3)).toBe(0);
+    expect(nextItemIndex("End", 0, 3)).toBe(2);
+    expect(nextItemIndex("a", 0, 3)).toBeNull();
+    expect(nextItemIndex("ArrowDown", 0, 0)).toBeNull();
   });
 });

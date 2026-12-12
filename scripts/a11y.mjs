@@ -6,7 +6,12 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const PAGES = ["/", "/svelte.html", "/app.html"];
+// What each page must show before it is audited. A state that fails to open is an error, never a silent skip.
+const PAGES = [
+  { path: "/", overlays: true, tabs: false },
+  { path: "/svelte.html", overlays: true, tabs: false },
+  { path: "/app.html", overlays: false, tabs: true },
+];
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 // axe gives up on contrast wherever a pseudo-element overlaps the text (paper grain, panel ticks, card edges), which
 // here is almost everywhere. Contrast is therefore measured in a second pass with those decorations switched off.
@@ -17,6 +22,18 @@ await server.listen();
 const executablePath =
   process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH) ? process.env.CHROMIUM_PATH : undefined;
 const browser = await chromium.launch({ executablePath });
+
+/** One entry per rule, one node per target, however many passes reported it. */
+function mergeViolations(list) {
+  const byRule = new Map();
+  for (const v of list) {
+    const merged = byRule.get(v.id) ?? { ...v, nodes: [] };
+    for (const n of v.nodes)
+      if (!merged.nodes.some((m) => m.target.join(" ") === n.target.join(" "))) merged.nodes.push(n);
+    byRule.set(v.id, merged);
+  }
+  return [...byRule.values()];
+}
 
 let total = 0;
 let judged = 0;
@@ -33,7 +50,9 @@ async function audit(page, name) {
   await style.evaluate((el) => el.remove());
   unjudged += second.incomplete.reduce((n, v) => n + v.nodes.length, 0);
   judged += second.passes.reduce((n, v) => n + v.nodes.length, 0);
-  const violations = [...first.violations.filter((v) => v.id !== "color-contrast"), ...second.violations];
+  // A failure in either pass counts. The second pass only adds contrast results the first could not reach;
+  // it never excuses one the first pass found with the decorations in place.
+  const violations = mergeViolations([...first.violations, ...second.violations]);
   for (const v of violations) {
     console.log(`\n${name}  ${v.id} (${v.impact}): ${v.help}`);
     for (const n of v.nodes.slice(0, 6))
@@ -45,7 +64,7 @@ async function audit(page, name) {
   return violations.reduce((n, v) => n + v.nodes.length, 0);
 }
 
-for (const path of PAGES) {
+for (const { path, overlays, tabs } of PAGES) {
   for (const colorScheme of ["light", "dark"]) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
@@ -54,27 +73,37 @@ for (const path of PAGES) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:5311${path}`);
-    await page.waitForTimeout(700);
+    // ready = the app has rendered its heading and a scene, and the fonts that decide text size have loaded
+    await page.locator("h1").first().waitFor();
+    await page.locator('svg[role="img"]').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
     const name = `${path} [${colorScheme}]`;
     let found = await audit(page, name);
-    // overlays are only in the tree while open
-    const trigger = page.locator("[data-menu-trigger]").first();
-    if (await trigger.count()) {
+    if (overlays) {
+      // overlays are only in the tree while open
+      const trigger = page.locator("[data-menu-trigger]").first();
       await trigger.click();
+      await page.locator("[role=menu][data-open]").waitFor();
       found += await audit(page, `${name} menu open`);
       await page.keyboard.press("Escape");
+      await page.locator("[role=menu][data-open]").waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Open dialog" }).click();
+      await page.locator("dialog[open]").waitFor();
       found += await audit(page, `${name} dialog open`);
       await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Raise a failure" }).click();
+      await page.locator("[data-dismiss]").first().waitFor();
       found += await audit(page, `${name} toast showing`);
     }
-    // every tab of the demo app
-    for (const tab of await page.getByRole("tab").all()) {
-      if (path !== "/app.html") break;
-      await tab.click();
-      await page.waitForTimeout(200);
-      found += await audit(page, `${name} tab “${(await tab.textContent())?.trim()}”`);
+    if (tabs) {
+      const all = await page.getByRole("tab").all();
+      if (all.length < 2) throw new Error(`${name}: expected tabs to audit, found ${all.length}`);
+      for (const tab of all) {
+        await tab.click();
+        await page.locator('[role="tabpanel"]').first().waitFor();
+        found += await audit(page, `${name} tab “${(await tab.textContent())?.trim()}”`);
+      }
     }
     console.log(`${found ? "✗" : "✓"} ${name}: ${found} node${found === 1 ? "" : "s"} failing`);
     total += found;

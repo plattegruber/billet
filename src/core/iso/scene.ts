@@ -58,6 +58,8 @@ interface Sortable {
   p: IsoPart;
   i: number;
   depth: number;
+  /** Identity for a generated copy of a moving part. */
+  name?: string;
 }
 
 /**
@@ -128,7 +130,9 @@ function sortParts(parts: IsoChild[]): Sortable[] {
   for (const mover of flat.filter((s) => s.p.expand)) {
     mover.p.expand!(bounds).forEach(({ after, part }, n) => {
       const at = Math.max(-1, Math.min(objects.length - 1, after));
-      slots.set(at, [...(slots.get(at) ?? []), { p: part, i: mover.i + n / 1000, depth: 0 }]);
+      // a copy without a key of its own is named after its part and its slot, so it survives re-sorting
+      const copy = { p: part, i: mover.i + n / 1000, depth: 0, name: `${mover.i}@${after}` };
+      slots.set(at, [...(slots.get(at) ?? []), copy]);
     });
   }
   return [...below, ...(slots.get(-1) ?? []), ...objects.flatMap((s, k) => [s, ...(slots.get(k) ?? [])]), ...above];
@@ -140,9 +144,10 @@ export function drawOrder(parts: IsoChild[]): IsoPart[] {
 }
 
 function renderParts(parts: IsoChild[], ctx: IsoCtx) {
-  return sortParts(parts).map(({ p, i }) => {
+  return sortParts(parts).map(({ p, i, name }) => {
     const node = p.render(ctx);
-    node.key = p.key ?? `p${i}`;
+    // prefixes keep a caller's key apart from the generated ones
+    node.key = p.key !== undefined ? `k:${p.key}` : `p:${name ?? i}`;
     return node;
   });
 }

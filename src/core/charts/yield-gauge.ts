@@ -1,6 +1,6 @@
 import { TONE_VAR, type Tone } from "../status";
 import { h } from "../vnode";
-import { clamp, texturePattern, type ChartFn } from "./kit";
+import { clamp, finite, texturePattern, type ChartFn } from "./kit";
 
 export interface YieldGaugeProps {
   /** 0–1: share of work that passed. */
@@ -18,14 +18,26 @@ export interface YieldGaugeProps {
  * First-pass yield as a dial. The good share is a solid arc; the lost share is cross-hatched scrap,
  * so the size of the problem is drawn, not just implied by absence.
  */
-export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, caption, size = 220 }, { id }) => {
-  const v = clamp(value, 0, 1);
+export const yieldGauge: ChartFn<YieldGaugeProps> = (
+  { value, target: targetInput, label, caption, size = 220 },
+  { id },
+) => {
+  // No measurement yet (0 of 0 is NaN): an empty dial that says so, not "NaN%".
+  const known = finite(value);
+  const v = known ? clamp(value, 0, 1) : 0;
+  const target = finite(targetInput) ? clamp(targetInput, 0, 1) : undefined;
   const r = 80,
     cx = 100,
     cy = 96,
     sw = 14;
   const len = Math.PI * r;
-  const tone: Tone = target !== undefined && v < target ? (v < target - 0.1 ? "fail" : "warn") : "ok";
+  const tone: Tone = !known
+    ? "neutral"
+    : target !== undefined && v < target
+      ? v < target - 0.1
+        ? "fail"
+        : "warn"
+      : "ok";
   const arc = `M${cx - r} ${cy}A${r} ${r} 0 0 1 ${cx + r} ${cy}`;
   const pt = (t: number, rad: number) => {
     const a = Math.PI * (1 - t);
@@ -59,7 +71,7 @@ export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, cap
         viewBox: `-16 -8 232 ${caption ? 138 : 122}`,
         width: size,
         role: "img",
-        "aria-label": `${label}: ${(v * 100).toFixed(1)}%${target !== undefined ? `, target ${Math.round(target * 100)}%` : ""}`,
+        "aria-label": `${label}: ${known ? `${(v * 100).toFixed(1)}%` : "no data yet"}${target !== undefined ? `, target ${Math.round(target * 100)}%` : ""}`,
         class: "block h-auto max-w-full",
       },
       h("defs", null, texturePattern(id, "cross", "var(--color-ink-3)", 4)),
@@ -88,8 +100,8 @@ export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, cap
       h(
         "text",
         { x: cx, y: 90, "text-anchor": "middle", class: "num fill-ink text-[30px] font-medium" },
-        (v * 100).toFixed(1),
-        h("tspan", { class: "fill-ink-3 text-[13px] font-normal", dx: 1 }, "%"),
+        known ? (v * 100).toFixed(1) : "–",
+        known && h("tspan", { class: "fill-ink-3 text-[13px] font-normal", dx: 1 }, "%"),
       ),
       caption && h("text", { x: cx, y: 118, "text-anchor": "middle", class: "num fill-ink-3 text-[10px]" }, caption),
     ),

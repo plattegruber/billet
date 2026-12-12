@@ -1,6 +1,6 @@
 import { formatPercent } from "../format";
 import { h } from "../vnode";
-import { clamp, type ChartFn } from "./kit";
+import { clamp, emptyChart, type ChartFn } from "./kit";
 
 export interface LoadMatrixRow {
   id: string;
@@ -29,6 +29,7 @@ export const loadMatrix: ChartFn<LoadMatrixProps> = (
   { rows, columns, saturation = 0.9, rowHeading = "Row", label },
   { width, pointer },
 ) => {
+  if (!rows.length || !columns.length) return emptyChart({ width, height: 60, label });
   const gap = 2;
   const labelW = Math.max(...rows.map((r) => r.label.length)) * 6.7 + 10;
   const cols = columns.length;

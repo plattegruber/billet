@@ -70,6 +70,38 @@ const W = 2,
   MARGIN = 1.2,
   BELT = 0.7;
 
+/** How many crates a station shows side by side. The last place becomes a pile when more are waiting. */
+export const FLOOR_SLOTS = 4;
+
+/**
+ * Decide where each tracked item sits at its station. Up to `FLOOR_SLOTS` stand in a row in arrival order.
+ * Beyond that the last place is a pile: its top crate carries the count of those under it (`more`) and the rest
+ * are `hidden`. The highlighted item always gets a place in the row, so the one being followed is never buried.
+ * Items at an unknown station are dropped.
+ */
+export function placeItems(items: FloorItem[], stationIds: string[], highlight?: string) {
+  const queues = stationIds.map((): FloorItem[] => []);
+  for (const item of items) queues[stationIds.indexOf(item.at)]?.push(item);
+  return queues.flatMap((queue, station) => {
+    if (queue.length <= FLOOR_SLOTS)
+      return queue.map((item, slot) => ({ item, station, slot, more: 0, hidden: false }));
+    const row = queue.slice(0, FLOOR_SLOTS - 1);
+    const followed = queue.findIndex((item) => item.id === highlight);
+    if (followed >= row.length) row[row.length - 1] = queue[followed];
+    const pile = queue.filter((item) => !row.includes(item));
+    return [
+      ...row.map((item, slot) => ({ item, station, slot, more: 0, hidden: false })),
+      ...pile.map((item, k) => ({
+        item,
+        station,
+        slot: FLOOR_SLOTS - 1,
+        more: k === 0 ? pile.length - 1 : 0,
+        hidden: k > 0,
+      })),
+    ];
+  });
+}
+
 /**
  * A whole production line from data: one station per stage, belts between them, queues in front, workers
  * alongside. A belt runs when the station it feeds is running; everything else derives from each station's
@@ -109,7 +141,7 @@ export function factoryFloor({
       [tx, ty] = pos(toI);
     // Leave toward the aisle, travel along it, arrive at the target's aisle-side edge.
     const edge = (i: number, y: number) => (cell(i).row === 0 ? y + D : y);
-    const route: Vec3[] = [
+    const route: [Vec3, Vec3, ...Vec3[]] = [
       [fx + W / 2, edge(fromI, fy), 0],
       [fx + W / 2, aisle, 0],
       [tx + W + 0.45, aisle, 0],
@@ -127,21 +159,25 @@ export function factoryFloor({
     const [x, y] = pos(i);
     const { row } = cell(i);
     // rest a little back from the machine, whose cap would otherwise hide the nearest crate
-    const n = Math.min(k, 3) * PITCH,
+    const n = k * PITCH,
       BACK = 0.55,
       mid = y + (D - C) / 2;
     if (stations[i].variant === "dock") return { at: [row === 0 ? x + W - 0.5 - n : x + 0.15 + n, mid, PAD_H] };
     if (i > 0 && cell(i - 1).row !== row) return { at: [x + (W - C) / 2, y - BACK - C - n, BELT_H], arrive: "y" };
     return { at: [row === 0 ? x - BACK - C - n : x + W + 0.2 + n, mid, i === 0 ? 0 : BELT_H] };
   };
-  const seen = new Map<number, number>();
-  const crates: IsoLaneCrate[] = (items ?? []).flatMap((item) => {
-    const i = stations.findIndex((s) => s.id === item.at);
-    if (i < 0) return [];
-    const k = seen.get(i) ?? 0;
-    seen.set(i, k + 1);
-    return [{ id: item.id, status: item.status, highlight: item.id === highlight, ...rest(i, k) }];
-  });
+  const crates = placeItems(
+    items ?? [],
+    stations.map((s) => s.id),
+    highlight,
+  ).map(({ item, station, slot, more, hidden }): IsoLaneCrate => ({
+    id: item.id,
+    status: item.status,
+    highlight: item.id === highlight,
+    more,
+    hidden,
+    ...rest(station, slot),
+  }));
   const lane = (key: string, at: Vec3, size: [number, number]) =>
     items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates }));
 

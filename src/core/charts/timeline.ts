@@ -56,21 +56,40 @@ export const timeline: ChartFn<TimelineProps> = (
   const hover = hi >= 0 && hi < rows.length ? hi : null;
   const pat = (k: string) => `url(#${id}${k})`;
 
+  /** Does any of this row fall inside the visible window? */
+  const visible = (r: TimelineRow) => r.end >= start && r.start <= end;
+
   const bar = (r: TimelineRow, i: number): VNode => {
+    const mid = yOf(i) + rowH / 2;
+    // Wholly outside the window: say which way it lies. Drawing a stub at the edge would claim it happens there.
+    if (!visible(r)) {
+      const before = r.end < start;
+      const ex = before ? labelW + 2 : labelW + iw - 2;
+      return h("path", {
+        "data-part": before ? "earlier" : "later",
+        d: before ? `M${ex + 5} ${mid - 4}l-5 4 5 4` : `M${ex - 5} ${mid - 4}l5 4-5 4`,
+        fill: "none",
+        stroke: "var(--color-ink-3)",
+        "stroke-width": 1.25,
+      });
+    }
     const x1 = x(Math.max(r.start, start)),
       x2 = x(Math.min(r.end, end));
-    const box = { x: x1, y: yOf(i) + (rowH - barH) / 2, width: Math.max(3, x2 - x1), height: barH };
+    const box = { x: x1, y: mid - barH / 2, width: Math.max(3, x2 - x1), height: barH };
     const color = TONE_VAR[STATUS_META[r.status].tone];
     switch (r.status) {
       case "done":
         return h("rect", { ...box, fill: "var(--color-ink)" });
       case "running": {
         const p = Math.min(1, Math.max(0, r.progress ?? 0.5));
+        // Progress is a share of the whole task, so find the moment it has reached and clip that to the window.
+        const doneUntil = r.start + (r.end - r.start) * p;
+        const doneW = Math.max(0, Math.min(x2, x(Math.min(doneUntil, end))) - x1);
         return h(
           "g",
           null,
           h("rect", { ...box, fill: pat("run") }),
-          h("rect", { ...box, width: box.width * p, fill: color }),
+          doneW > 0 && h("rect", { key: "done", ...box, width: Math.min(box.width, doneW), fill: color }),
           h("rect", { ...box, fill: "none", stroke: color, "stroke-width": 1.25 }),
         );
       }
@@ -95,7 +114,8 @@ export const timeline: ChartFn<TimelineProps> = (
   rows.forEach((r, i) =>
     r.after?.forEach((dep) => {
       const j = index.get(dep);
-      if (j === undefined) return;
+      // a link to or from a task outside the window would point at nothing
+      if (j === undefined || !visible(r) || !visible(rows[j])) return;
       // drop from the predecessor's edge, then run along the successor's row into its start
       const p = rows[j];
       const xs = x(Math.max(r.start, start)),

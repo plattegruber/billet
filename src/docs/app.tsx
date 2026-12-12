@@ -21,6 +21,7 @@ import {
   isoTower,
   moveCard,
   nextSort,
+  quantile,
   sortRows,
   type Status,
   type TableSort,
@@ -99,8 +100,7 @@ export function App() {
   }, [dark]);
 
   const yieldRatio = sim.shipped / sim.entered;
-  const sorted = [...sim.cycle].sort((a, b) => a - b);
-  const p50 = sorted[Math.floor(sorted.length / 2)];
+  const p50 = quantile(sim.cycle, 0.5); // the same function the cycle strip uses, so the headline matches the chart
   const wip = sim.stations.reduce((n, s) => n + (s.queue ?? 0), 0);
   const run: Status = live ? "running" : "idle";
 

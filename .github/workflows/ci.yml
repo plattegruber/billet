@@ -32,6 +32,8 @@ jobs:
         run: npm run format:check
       - name: Registry and llms.txt are up to date
         run: npm run registry:check
+      - name: Registry items install and compile on their own
+        run: npm run registry:consumer
       - name: Build
         run: npx vite build
       - name: Accessibility audit (axe, both themes)

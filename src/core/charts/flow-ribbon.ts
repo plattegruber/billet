@@ -1,6 +1,6 @@
 import { formatNumber, formatPercent } from "../format";
 import { h } from "../vnode";
-import { texturePattern, type ChartFn } from "./kit";
+import { texturePattern, type ChartFn, emptyChart } from "./kit";
 
 export interface FlowStage {
   id: string;
@@ -22,6 +22,7 @@ export interface FlowRibbonProps {
  * what is lost at each stage peels off downward as cross-hatched scrap, labelled with the count.
  */
 export const flowRibbon: ChartFn<FlowRibbonProps> = ({ stages, height = 200, label }, { width, pointer, id }) => {
+  if (!stages.length) return emptyChart({ width, height: height, label });
   const m = { t: 30, b: 34, l: 4, r: 4 };
   const colW = 10;
   const ih = height - m.t - m.b;

@@ -1,7 +1,7 @@
 // A small app built only from Billet components: one simulated line, four views, one selected work order
 // that is followed everywhere. Phone first.
 import { useEffect, useReducer, useState } from "react";
-import { STATUS_META, formatDuration, formatNumber, type BoardCard, type Status } from "@/core";
+import { STATUS_META, formatDuration, formatNumber, quantile, type BoardCard, type Status } from "@/core";
 import {
   AgentCard,
   Badge,
@@ -51,8 +51,7 @@ export function App() {
   const followed = sim.orders.find((o) => o.id === picked) ?? sim.orders[0];
   const line: Status = !live ? "idle" : sim.incident ? sim.incident.kind : "running";
   const yieldRatio = sim.shipped / sim.entered;
-  const sorted = [...sim.cycle].sort((a, b) => a - b);
-  const p50 = sorted[Math.floor(sorted.length / 2)];
+  const p50 = quantile(sim.cycle, 0.5);
   const wip = sim.orders.filter((o) => o.stage !== "Ship").length;
   const stations = live
     ? sim.stations

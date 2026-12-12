@@ -80,6 +80,16 @@ export function menu({ label, items, align = "start", variant, size, class: clas
   );
 }
 
+/** Roving-focus arithmetic for a vertical menu: which item a key press moves to (or null to ignore the key). */
+export function nextItemIndex(key: string, current: number, count: number) {
+  if (count === 0) return null;
+  if (key === "ArrowDown") return (current + 1) % count;
+  if (key === "ArrowUp") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
 /**
  * Make a rendered `menu` interactive (open state lives on the element as `data-open`, so re-renders do not close it): click or ArrowDown opens it, arrows / Home / End move, Enter or click
  * chooses, Escape or a click outside closes and returns focus to the trigger. Returns a cleanup function.
@@ -123,17 +133,8 @@ export function attachMenu(root: HTMLElement, on: { onSelect?: (id: string) => v
     }
     const all = items();
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
-    const to =
-      e.key === "ArrowDown"
-        ? (i + 1) % all.length
-        : e.key === "ArrowUp"
-          ? (i - 1 + all.length) % all.length
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? all.length - 1
-              : -1;
-    if (to >= 0) {
+    const to = nextItemIndex(e.key, i, all.length);
+    if (to !== null) {
       e.preventDefault();
       all[to]?.focus();
     } else if (e.key === "Escape") {

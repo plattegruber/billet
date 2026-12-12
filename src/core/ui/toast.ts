@@ -25,24 +25,41 @@ export interface Toaster {
   subscribe: (listener: () => void) => () => void;
 }
 
-/** A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the shell's `Toaster`. */
+/**
+ * A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the
+ * shell's `Toaster`. `max` (at least 1, default 4) is how many show at once; the oldest makes way.
+ */
 export function createToaster({ max = 4 }: { max?: number } = {}): Toaster {
+  const limit = Math.max(1, Math.floor(max) || 1);
   let toasts: Toast[] = [];
   let n = 0;
   const listeners = new Set<() => void>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const set = (next: Toast[]) => {
+    // whatever left the list, however it left, no longer needs its timer
+    for (const [id, timer] of timers) {
+      if (next.some((t) => t.id === id)) continue;
+      clearTimeout(timer);
+      timers.delete(id);
+    }
     toasts = next;
     listeners.forEach((l) => l());
   };
-  const dismiss = (id: string) => set(toasts.filter((t) => t.id !== id));
+  const dismiss = (id: string) => {
+    if (toasts.some((t) => t.id === id)) set(toasts.filter((t) => t.id !== id));
+  };
   return {
     get: () => toasts,
     dismiss,
     push: ({ timeout, ...toast }) => {
       const id = `t${++n}`;
-      set([...toasts, { ...toast, id }].slice(-max));
       const ms = timeout ?? (toast.status === "failed" ? 0 : 5000);
-      if (ms > 0) setTimeout(() => dismiss(id), ms);
+      if (ms > 0)
+        timers.set(
+          id,
+          setTimeout(() => dismiss(id), ms),
+        );
+      set([...toasts, { ...toast, id }].slice(-limit));
       return id;
     },
     subscribe: (listener) => {

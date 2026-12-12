@@ -1,7 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import { BUTTON_CONTENT_CLASS, BUTTON_PENDING_CLASS, buttonClass, type ButtonOptions } from "../core/ui/button";
+  import {
+    BUTTON_CONTENT_CLASS,
+    BUTTON_PENDING_CLASS,
+    blockWhilePending,
+    buttonClass,
+    type ButtonOptions,
+  } from "../core/ui/button";
 
   let {
     variant,
@@ -18,7 +24,8 @@
   type="button"
   {...rest}
   aria-busy={pending || undefined}
-  onclick={pending ? undefined : onclick}
+  aria-disabled={pending || rest["aria-disabled"]}
+  onclick={(e) => blockWhilePending(pending, e) || onclick?.(e)}
   class={buttonClass({ variant, size, pending, class: className })}
 >
   {#if pending}<span aria-hidden="true" class={BUTTON_PENDING_CLASS}></span>{/if}

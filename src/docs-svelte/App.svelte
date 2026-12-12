@@ -14,6 +14,7 @@
     isoStation,
     moveCard,
     nextSort,
+    quantile,
     sortRows,
     type Status,
     type TableSort,
@@ -120,7 +121,7 @@
 
   const run: Status = $derived(live ? "running" : "idle");
   const yieldRatio = $derived(sim.shipped / sim.entered);
-  const p50 = $derived([...sim.cycle].sort((a, b) => a - b)[Math.floor(sim.cycle.length / 2)]);
+  const p50 = $derived(quantile(sim.cycle, 0.5));
   const wip = $derived(sim.stations.reduce((n, s) => n + (s.queue ?? 0), 0));
   const stage = $derived(live ? Math.floor(sim.tick / 3) % 5 : -1);
   const matrix = ["Plan", "Build", "Test", "Review"].map((name, r) => ({

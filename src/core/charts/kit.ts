@@ -56,6 +56,37 @@ export function texturePattern(id: string, kind: "hatch" | "cross" | "dots", col
   );
 }
 
+/**
+ * What every chart returns when it has nothing to draw (still loading, or filtered down to nothing):
+ * a dotted baseline, which is the "waiting" texture, and a caption. Never NaN coordinates, never a thrown formatter.
+ */
+export function emptyChart({
+  width,
+  height,
+  label,
+  message = "No data yet",
+}: {
+  width: number;
+  height: number;
+  label: string;
+  message?: string;
+}): ChartModel {
+  const y = Math.round(height / 2) + 0.5;
+  return {
+    svg: h(
+      "svg",
+      { width, height, role: "img", "aria-label": `${label}: ${message.toLowerCase()}`, class: "block" },
+      h("line", { x1: 0, x2: width, y1: y, y2: y, stroke: "var(--color-ink-3)", "stroke-dasharray": "1 4" }),
+      height >= 48 &&
+        h("text", { x: width / 2, y: y - 8, "text-anchor": "middle", class: "label fill-ink-3 text-[10px]" }, message),
+    ),
+    table: { caption: label, rows: [] },
+  };
+}
+
+/** True for a real, drawable number (not NaN, not ±Infinity). */
+export const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
 /** Round a max value up to a clean axis bound: 87 → 100, 412 → 500, 0.34 → 0.4. */
 export function niceMax(max: number) {
   if (max <= 0) return 1;
@@ -74,3 +105,17 @@ export function niceTicks(top: number) {
 export const linePath = (pts: [number, number][]) =>
   pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * The value below which a share `q` (0–1) of `values` fall, interpolating between neighbours: `quantile(v, 0.5)`
+ * is the median, `quantile(v, 0.95)` the p95. Use this one function for a headline and for the chart beside it,
+ * so they cannot disagree. Returns 0 for no values.
+ */
+export function quantile(values: number[], q: number) {
+  const sorted = values.filter(finite).sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const pos = (sorted.length - 1) * clamp(q, 0, 1);
+  const lo = Math.floor(pos),
+    hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}

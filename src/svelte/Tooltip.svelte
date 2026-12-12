@@ -2,7 +2,7 @@
   // Hover/focus hint. Wrap a focusable trigger (a Button, a link); the hint is linked to it with aria-describedby.
   import type { Snippet } from "svelte";
   import { cn } from "../core/cn";
-  import { TOOLTIP_CLASS } from "../core/ui/tooltip";
+  import { TOOLTIP_CLASS, describeWith } from "../core/ui/tooltip";
 
   let {
     content,
@@ -15,7 +15,18 @@
   let host: HTMLSpanElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  // Link the hint to whatever the trigger is now (it may have been swapped), adding to its descriptions.
+  let linked: Element | null = null;
+  let unlink: (() => void) | undefined;
+  const link = () => {
+    const trigger = host.querySelector('button, a, input, select, textarea, [tabindex]:not([role="tooltip"])');
+    if (trigger === linked) return;
+    unlink?.();
+    linked = trigger;
+    unlink = trigger ? describeWith(trigger, id) : undefined;
+  };
   const show = (wait: number) => {
+    link();
     clearTimeout(timer);
     timer = setTimeout(() => (open = true), wait);
   };
@@ -24,8 +35,12 @@
     open = false;
   };
   $effect(() => {
-    host.querySelector<HTMLElement>("button, a, input, [tabindex]")?.setAttribute("aria-describedby", id);
-    return () => clearTimeout(timer);
+    link();
+    return () => {
+      clearTimeout(timer);
+      unlink?.();
+      linked = null;
+    };
   });
 </script>
 

@@ -4,6 +4,7 @@ import { toHtml } from "../src/core/vnode";
 import { attachBoard, board } from "../src/core/ui/board";
 import { dataTable, tableIntent } from "../src/core/ui/data-table";
 import { attachMenu, menu } from "../src/core/ui/menu";
+import { describeWith } from "../src/core/ui/tooltip";
 
 const mount = (html: string) => {
   const root = document.createElement("div");
@@ -13,7 +14,12 @@ const mount = (html: string) => {
 };
 const key = (el: Element, k: string, shiftKey = false) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true }));
-afterEach(() => (document.body.innerHTML = ""));
+// Controllers listen on the document too, so every disposer is run after each test, not only the DOM cleared.
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  disposers.splice(0).forEach((off) => off());
+  document.body.innerHTML = "";
+});
 
 describe("attachMenu", () => {
   const items = [
@@ -25,6 +31,7 @@ describe("attachMenu", () => {
     const root = mount(toHtml(menu({ label: "Actions", items })));
     const onSelect = vi.fn();
     const off = attachMenu(root, { onSelect });
+    disposers.push(off);
     const trigger = root.querySelector<HTMLElement>("[data-menu-trigger]")!;
     const list = root.querySelector<HTMLElement>("[role=menu]")!;
     return { root, onSelect, off, trigger, list };
@@ -78,7 +85,7 @@ describe("attachBoard (keyboard)", () => {
     const root = mount(toHtml(board({ label: "Board", columns, cards, movable })));
     const onMove = vi.fn();
     const onSelect = vi.fn();
-    attachBoard(root, { onMove, onSelect });
+    disposers.push(attachBoard(root, { onMove, onSelect }));
     return { root, onMove, onSelect, card: (id: string) => root.querySelector<HTMLElement>(`[data-card="${id}"]`)! };
   };
   it("Shift+arrows report moves across and within columns, and announce them", () => {
@@ -103,6 +110,87 @@ describe("attachBoard (keyboard)", () => {
     expect(card("a").hasAttribute("draggable")).toBe(false);
     key(card("a"), "ArrowRight", true);
     expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe("board cards", () => {
+  const card = (extra: object) =>
+    mount(
+      toHtml(
+        board({
+          label: "b",
+          columns: [{ id: "c", label: "C" }],
+          cards: [{ id: "a", title: "T", column: "c", status: "idle", ...extra }],
+        }),
+      ),
+    ).querySelector("[data-card]")!;
+  it("renders no footer, and no stray zero, without an assignee or tags", () => {
+    for (const extra of [{}, { tags: [] }, { tags: undefined }]) expect(card(extra).textContent).toBe("aT");
+  });
+  it("renders tags and assignee when given", () => {
+    expect(card({ tags: ["api", "infra"] }).textContent).toContain("api · infra");
+    expect(card({ assignee: "builder-07", tags: [] }).textContent).toContain("builder-07");
+  });
+});
+
+describe("attachBoard (drag and drop)", () => {
+  // jsdom has no DragEvent or layout, so this drives the handlers with plain events; a real browser run is in CI's a11y job and the docs.
+  const drag = (el: Element, type: string, init: object = {}) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { setData() {}, effectAllowed: "" }, clientY: 0, ...init });
+    el.dispatchEvent(e);
+  };
+  const setup = () => {
+    const columns = [
+      { id: "todo", label: "To do" },
+      { id: "doing", label: "Doing" },
+    ];
+    const cards = [
+      { id: "a", title: "A", column: "todo", status: "queued" as const },
+      { id: "b", title: "B", column: "doing", status: "queued" as const },
+    ];
+    const root = mount(toHtml(board({ label: "Board", columns, cards, movable: true })));
+    const onMove = vi.fn();
+    disposers.push(attachBoard(root, { onMove }));
+    const q = (sel: string) => root.querySelector<HTMLElement>(sel)!;
+    const markers = () => root.querySelectorAll("[data-drop],[data-before],[data-dragging]").length;
+    return { root, onMove, q, markers };
+  };
+  it("a drop reports the move and leaves no drag markers, even if the dragged card is replaced before dragend", () => {
+    const { onMove, q, markers } = setup();
+    drag(q('[data-card="a"]'), "dragstart");
+    drag(q('[data-card="b"]'), "dragover");
+    expect(markers()).toBeGreaterThan(0);
+    // the app re-renders on move and the old card element is gone: its dragend never reaches the board
+    onMove.mockImplementation(() => q('[data-card="a"]').remove());
+    drag(q('[data-card="b"]'), "drop");
+    expect(onMove).toHaveBeenCalledWith("a", "doing", undefined);
+    expect(markers()).toBe(0);
+    // and the board is ready for the next drag, not stuck in the last one
+    drag(q('[data-card="b"]'), "dragover");
+    expect(markers()).toBe(0);
+  });
+  it("a cancelled drag also clears up", () => {
+    const { onMove, q, markers } = setup();
+    drag(q('[data-card="a"]'), "dragstart");
+    drag(q('[data-column="doing"]'), "dragover");
+    drag(q('[data-card="a"]'), "dragend");
+    expect(markers()).toBe(0);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe("describeWith", () => {
+  it("adds to existing descriptions and takes out only its own id", () => {
+    const el = mount('<input aria-describedby="hint error">').querySelector("input")!;
+    const off = describeWith(el, "tip");
+    describeWith(el, "tip");
+    expect(el.getAttribute("aria-describedby")).toBe("hint error tip");
+    off();
+    expect(el.getAttribute("aria-describedby")).toBe("hint error");
+    const bare = mount("<button></button>").querySelector("button")!;
+    describeWith(bare, "tip")();
+    expect(bare.hasAttribute("aria-describedby")).toBe(false);
   });
 });
 

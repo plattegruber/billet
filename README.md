@@ -29,8 +29,9 @@ names and props work in both, and the core can also emit an HTML/SVG string for 
 npm install
 npm run dev        # React showcase at /, Svelte showcase at /svelte.html, both on a simulated live line
 npm run build      # typecheck (tsc + svelte-check) and production build
-npm run check      # types, design-rule checker, unit and DOM tests, formatting
+npm run check      # types, design-rule checker, unit, DOM and mounted-shell tests, formatting
 npm run a11y       # axe-core in a real browser over every page, light and dark
+npm run registry:consumer  # installs a few registry items into an empty folder and compiles them there
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of the above and fails if the generated registry or `llms.txt` is stale.
@@ -157,12 +158,15 @@ isoTank({ at: [7, 1, 0], level: 0.6 }); // something that fills up
 isoTower({ at: [5, 1, 0], status: "running", load: 0.8 }); // something that oversees; floors light with load
 ```
 
-`<FactoryFloor rovers={1} />` adds a cart shuttling along the aisle.
+`<FactoryFloor rovers={1} />` adds a cart shuttling along the aisle. A rover's `route` needs at least one waypoint
+(one means parked) and a pipe at least two points; fewer is an error that names the part.
 
 ### Tracked work items
 
 Pass `items` and each one becomes a crate waiting on the belt into its station. Change an item's `at` and the
 crate travels along the belt, into the machine and out the other side. `highlight` picks one out to follow.
+A station shows up to four crates in a row; with more waiting, the last place becomes a pile marked `+N`, and
+the highlighted crate always keeps a place in the row. `placeItems` is that rule as a pure function.
 
 ```tsx
 <FactoryFloor
@@ -198,6 +202,15 @@ const toaster = createToaster(); // one per app; push from anywhere
 Sorting, like card moves, is reported rather than performed: the table tells you which header was pressed and
 `sortRows` / `nextSort` are there if you want the default behaviour.
 
+A `pending` button stays focusable and announces itself as busy, but ignores presses, including the form
+submission a `type="submit"` button would cause. `disabled` is the native attribute and is yours alone.
+
+### Charts with nothing to show
+
+Every chart accepts an empty array, and the number charts skip values that are not finite. An empty chart is a
+dotted baseline with "No data yet" and a label that says so; an unknown `YieldGauge` value shows a dash.
+`quantile(values, 0.5)` is the same interpolation `CycleStrip` uses, so a headline figure can match the chart.
+
 ### Restyling
 
 You own the files, so anything can be edited. Short of that: every component takes `className` / `class`
@@ -210,16 +223,25 @@ You own the files, so anything can be edited. Short of that: every component tak
 
 ## What is checked, and what is not
 
-- **Checked by tests** (`npm test`): the pure logic (card moves, table sorting, toasts, formatting, the scene's
-  draw order, rover banding), the DOM controllers (menu and board keyboard behaviour) and the colour tokens'
-  contrast in both themes.
+- **Checked by tests** (`npm test`): the pure logic (card moves and drop targets, table sorting, toasts, formatting,
+  quantiles, the scene's draw order, rover banding, where tracked crates sit); every chart with empty, single-point
+  and non-finite data; the DOM controllers (menu and board keyboard behaviour, drag cleanup); the colour tokens'
+  contrast in both themes; the rule checker and registry generator themselves; and a small set of **mounted React
+  and Svelte components** (a pending submit button, checkbox and switch inside a form, tabs with disabled and
+  removed tabs, tooltip descriptions, element keys).
 - **Checked by a script** (`npm run rules`): no raw colours outside `billet.css`, no palette classes, no
   string-built class names, no blur or pills, no framework imports in the core, no barrel or alias imports in
-  library files, nothing transitioning for longer than 700 ms.
+  library files, no one-shot transition or animation longer than 700 ms (loops that show work are exempt).
+- **Checked by compiling** (`npm run registry:consumer`): five registry items are resolved through their
+  `registryDependencies` into an empty folder and type-checked there, so a missing dependency fails the build.
+  This does not run the shadcn CLI itself.
 - **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on all three pages in
-  both themes, with the menu, dialog and a toast open.
-- **Not checked**: nobody has used this with a screen reader yet, touch dragging has only been run in an emulated
-  phone, and the shells have no component tests of their own (they are thin, and the docs pages exercise them).
+  both themes, with the menu, dialog and a toast open. Contrast is judged twice (as drawn, and with decorative
+  pseudo-elements removed so more text can be measured) and failures from either pass count. About a quarter of
+  text nodes still cannot be judged automatically.
+- **Not checked**: nobody has used this with a screen reader yet; touch dragging has only been run in an emulated
+  phone; native drag-and-drop is exercised by hand in Chromium, not in CI; nothing has been run in Safari, Firefox
+  or on Windows.
 
 ## Opinions
 

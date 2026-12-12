@@ -23,3 +23,12 @@ export function nextTabIndex(key: string, current: number, count: number) {
   if (key === "End") return count - 1;
   return null;
 }
+
+/**
+ * Which tab is current: the wanted one if it exists and is enabled, otherwise the first enabled tab, so the
+ * list always has a keyboard entry point. `undefined` only when every tab is disabled or there are none.
+ */
+export function resolveTab(wanted: string | undefined, tabs: { id: string; disabled?: boolean }[]) {
+  const enabled = tabs.filter((t) => !t.disabled);
+  return (enabled.find((t) => t.id === wanted) ?? enabled[0])?.id;
+}

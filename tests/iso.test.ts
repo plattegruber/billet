@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { h, toHtml } from "../src/core/vnode";
-import { factoryFloor } from "../src/core/iso/factory-floor";
-import { isoBox } from "../src/core/iso/parts";
+import { h, toHtml, type VNode } from "../src/core/vnode";
+import { FLOOR_SLOTS, factoryFloor, placeItems } from "../src/core/iso/factory-floor";
+import { isoBox, isoPipe } from "../src/core/iso/parts";
 import { project } from "../src/core/iso/projection";
-import { isoRover } from "../src/core/iso/rover";
+import { depthBands, isoRover, visibilityFrames } from "../src/core/iso/rover";
 import { drawOrder, isoScene, type IsoPart } from "../src/core/iso/scene";
 
 const block = (
@@ -102,6 +102,103 @@ describe("rover", () => {
   });
 });
 
+describe("rover and pipe input", () => {
+  const scene = (parts: IsoPart[]) => toHtml(isoScene({ extent: [6, 6, 2], label: "x", parts }, "s"));
+  it("a rover with one waypoint is parked there", () => {
+    for (const loop of ["circuit", "shuttle"] as const) {
+      expect(scene([isoRover({ route: [[1, 1, 0]], loop })])).not.toMatch(/NaN/);
+      expect(
+        drawOrder([isoBox({ at: [2, 0, 0], size: [1, 1, 1] }), isoRover({ route: [[1, 1, 0]], loop })]).length,
+      ).toBe(2);
+    }
+  });
+  it("repeated waypoints do not divide by zero", () => {
+    expect(
+      scene([
+        isoRover({
+          route: [
+            [1, 1, 0],
+            [1, 1, 0],
+          ],
+        }),
+      ]),
+    ).not.toMatch(/NaN/);
+  });
+  it("an impossible route fails where it is made, with the part's name, not later inside the sorter", () => {
+    expect(() => isoRover({ route: [] as never })).toThrow(/isoRover.*waypoint/);
+    expect(() => isoPipe({ points: [[0, 0, 0]] as never })).toThrow(/isoPipe.*two points/);
+  });
+  it("two unkeyed rovers crossing the same machine get different keys, stable across renders", () => {
+    const parts = () => {
+      const route: [number, number, number][] = [
+        [0, 2, 0],
+        [5, 2, 0],
+        [5, -1, 0],
+        [0, -1, 0],
+      ];
+      return [
+        isoBox({ at: [2, 0, 0], size: [1, 1, 1] }),
+        isoRover({ route: route as never }),
+        isoRover({ route: route as never, delay: 3 }),
+      ];
+    };
+    // the scene's children are its <defs>, then one node per drawn part
+    const keys = (svg: VNode) => svg.children.slice(1).map((n) => (n as VNode).key);
+    const first = keys(isoScene({ extent: [6, 6, 2], label: "x", parts: parts() }, "s"));
+    expect(first.length).toBeGreaterThan(3);
+    expect(new Set(first).size).toBe(first.length);
+    expect(keys(isoScene({ extent: [6, 6, 2], label: "x", parts: parts() }, "s"))).toEqual(first);
+  });
+  it("a part's own key cannot collide with a generated one", () => {
+    const svg = isoScene(
+      {
+        extent: [4, 4, 2],
+        label: "x",
+        parts: [block("p:1", [0, 0, 0], [1, 1]), isoBox({ at: [2, 2, 0], size: [1, 1, 1] })],
+      },
+      "s",
+    );
+    // the unkeyed box is drawn second, so its generated key is "p:1": the same text as the first part's own key
+    const keys = svg.children.slice(1).map((n) => (n as VNode).key);
+    expect(keys).toEqual(["k:p:1", "p:1"]);
+  });
+});
+
+describe("placeItems", () => {
+  const stations = ["plan", "build"];
+  const at = (n: number, station = "plan") => Array.from({ length: n }, (_, i) => ({ id: `W${i + 1}`, at: station }));
+  const view = (items: ReturnType<typeof at>, highlight?: string) =>
+    placeItems(items, stations, highlight).map(
+      (p) => `${p.item.id}@${p.slot}${p.hidden ? " hidden" : ""}${p.more ? ` +${p.more}` : ""}`,
+    );
+
+  it("up to four stand in a row, in arrival order", () => {
+    expect(view(at(FLOOR_SLOTS))).toEqual(["W1@0", "W2@1", "W3@2", "W4@3"]);
+  });
+  it("a fifth turns the last place into a pile whose top crate carries the count", () => {
+    expect(view(at(5))).toEqual(["W1@0", "W2@1", "W3@2", "W4@3 +1", "W5@3 hidden"]);
+    expect(view(at(7))[3]).toBe("W4@3 +3");
+  });
+  it("no two visible crates share a place", () => {
+    const visible = placeItems(at(9), stations).filter((p) => !p.hidden);
+    expect(new Set(visible.map((p) => p.slot)).size).toBe(visible.length);
+  });
+  it("the followed item always has a place in the row, even if it arrived last", () => {
+    const placed = view(at(6), "W6");
+    expect(placed).toContain("W6@2");
+    expect(placed.find((p) => p.startsWith("W6"))).not.toMatch(/hidden/);
+    expect(placed).toContain("W3@3 +2");
+  });
+  it("counts each station separately and drops items at an unknown station", () => {
+    const items = [...at(2), ...at(1, "build"), { id: "lost", at: "nowhere" }];
+    expect(placeItems(items, stations).map((p) => `${p.item.id}:${p.station}:${p.slot}`)).toEqual([
+      "W1:0:0",
+      "W2:0:1",
+      "W1:1:0",
+    ]);
+  });
+});
+
 describe("factoryFloor", () => {
   const stations = ["Intake", "Plan", "Build", "Test", "Review", "Ship"].map((label, i) => ({
     id: label.toLowerCase(),
@@ -122,7 +219,48 @@ describe("factoryFloor", () => {
     expect(a).not.toBe(none);
     expect(a).not.toBe(b);
   });
+  it("draws the pile's count, and a buried crate costs far less markup than a visible one", () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `WO-${i}`, at: "plan" }));
+    const four = html(items(4)).length;
+    const five = html(items(5));
+    const six = html(items(6));
+    expect(five).toContain(">+1<");
+    expect(six).toContain(">+2<");
+    const visibleCost = (four - html(items(3)).length) / 1;
+    const buriedCost = six.length - five.length;
+    expect(buriedCost).toBeLessThan(visibleCost / 3);
+  });
   it("is deterministic: same data, same markup", () => {
     expect(html([{ id: "WO-1", at: "plan" }])).toBe(html([{ id: "WO-1", at: "plan" }]));
+  });
+});
+
+describe("rover depth bands", () => {
+  it("covers the whole cycle exactly once, however the slots alternate", () => {
+    const bands = depthBands((f) => (f < 0.25 ? -1 : f < 0.5 ? 2 : f < 0.75 ? -1 : 0), 100);
+    expect([...bands.keys()].sort()).toEqual([-1, 0, 2]);
+    expect(bands.get(-1)).toEqual([
+      [0, 0.25],
+      [0.5, 0.75],
+    ]);
+    const spans = [...bands.values()].flat().sort((a, b) => a[0] - b[0]);
+    expect(spans[0][0]).toBe(0);
+    expect(spans[spans.length - 1][1]).toBe(1);
+    spans.slice(1).forEach((s, i) => expect(s[0]).toBe(spans[i][1]));
+  });
+  it("is a single band when the rover never changes slot", () => {
+    expect([...depthBands(() => 3)]).toEqual([[3, [[0, 1]]]]);
+  });
+  it("writes keyframes that show a copy only during its stretches", () => {
+    expect(visibilityFrames([[0, 0.25]])).toBe("0%,100%{visibility:visible}25.00%{visibility:hidden}");
+    expect(visibilityFrames([[0.5, 1]])).toBe("0%,100%{visibility:hidden}50.00%{visibility:visible}");
+    expect(
+      visibilityFrames([
+        [0.1, 0.2],
+        [0.6, 0.7],
+      ]),
+    ).toBe(
+      "0%,100%{visibility:hidden}10.00%{visibility:visible}20.00%{visibility:hidden}60.00%{visibility:visible}70.00%{visibility:hidden}",
+    );
   });
 });

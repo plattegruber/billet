@@ -1,6 +1,6 @@
 import { formatDuration } from "../format";
 import { h } from "../vnode";
-import { niceMax, type ChartFn } from "./kit";
+import { niceMax, type ChartFn, emptyChart, quantile } from "./kit";
 
 export interface CycleStripProps {
   /** One value per completed unit of work (seconds by default). */
@@ -13,14 +13,6 @@ export interface CycleStripProps {
   label: string;
 }
 
-function quantile(sorted: number[], q: number) {
-  if (!sorted.length) return 0;
-  const pos = (sorted.length - 1) * q;
-  const lo = Math.floor(pos),
-    hi = Math.ceil(pos);
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
-}
-
 /**
  * Every unit of work as a dot along a time axis, stacked where they pile up.
  * You see the whole distribution: the typical case (p50), the tail (p95) and each straggler by itself.
@@ -29,6 +21,7 @@ export const cycleStrip: ChartFn<CycleStripProps> = (
   { values, limit, height = 120, format = formatDuration, label },
   { width, pointer },
 ) => {
+  if (!values.length) return emptyChart({ width, height: height, label });
   const m = { t: 18, b: 22, l: 6, r: 6 };
   const r = 3,
     pitch = r * 2 + 1;
@@ -47,8 +40,8 @@ export const cycleStrip: ChartFn<CycleStripProps> = (
     // stack outward from the centre line: 0, -1, +1, -2, +2 …
     return { v, x: m.l + bin * pitch, y: cy + Math.ceil(k / 2) * (k % 2 ? -1 : 1) * pitch };
   });
-  const p50 = quantile(sorted, 0.5),
-    p95 = quantile(sorted, 0.95);
+  const p50 = quantile(values, 0.5),
+    p95 = quantile(values, 0.95);
   const close = Math.abs(x(p95) - x(p50)) < 110;
 
   let hover: number | null = null;

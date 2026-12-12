@@ -1,6 +1,6 @@
 import { TONE_VAR, type Tone } from "../status";
 import { h } from "../vnode";
-import { clamp, linePath, texturePattern, type ChartFn } from "./kit";
+import { clamp, emptyChart, finite, linePath, texturePattern, type ChartFn } from "./kit";
 
 export interface SparklineProps {
   data: number[];
@@ -16,9 +16,11 @@ export interface SparklineProps {
 
 /** A word-sized trend line. The last point is marked because "now" is the point that matters. */
 export const sparkline: ChartFn<SparklineProps> = (
-  { data, height = 36, tone = "neutral", area = true, format = String, label },
+  { data: input, height = 36, tone = "neutral", area = true, format = String, label },
   { width, pointer, id },
 ) => {
+  const data = input.filter(finite);
+  if (!data.length) return emptyChart({ width, height, label });
   const pad = 4;
   const min = Math.min(...data),
     max = Math.max(...data);

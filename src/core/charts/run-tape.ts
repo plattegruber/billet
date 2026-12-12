@@ -1,7 +1,7 @@
 import { formatDuration } from "../format";
 import { STATUS_META, TONE_VAR, type Status } from "../status";
 import { h } from "../vnode";
-import { texturePattern, type ChartFn } from "./kit";
+import { texturePattern, type ChartFn, emptyChart } from "./kit";
 
 export interface Run {
   id: string;
@@ -25,6 +25,7 @@ export interface RunTapeProps {
  * Passing runs are quiet ink so that failures (cross-hatched) and rework (hatched) are what you see.
  */
 export const runTape: ChartFn<RunTapeProps> = ({ runs, height = 72, label }, { width, pointer, id }) => {
+  if (!runs.length) return emptyChart({ width, height: height, label });
   const bw = 7,
     gap = 2,
     holes = 10;

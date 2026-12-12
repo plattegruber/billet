@@ -60,10 +60,13 @@ export interface FlowRibbonProps {
 
 - `CHART_TIP_CLASS` — Classes for the hover readout bubble shared by all charts.
 - `texturePattern` — An SVG texture fill. Put it in <defs>; reference with fill="url(#id)".
+- `emptyChart` — What every chart returns when it has nothing to draw (still loading, or filtered down to nothing): a dotted baseline, which is the "waiting" texture, and a caption. Never NaN coordinates, never a thrown formatter.
+- `finite` — True for a real, drawable number (not NaN, not ±Infinity).
 - `niceMax` — Round a max value up to a clean axis bound: 87 → 100, 412 → 500, 0.34 → 0.4.
 - `niceTicks` — Evenly spaced, round tick values from 0 to a `niceMax` bound.
 - `linePath`
 - `clamp`
+- `quantile` — The value below which a share `q` (0–1) of `values` fall, interpolating between neighbours: `quantile(v, 0.5)` is the median, `quantile(v, 0.95)` the p95. Use this one function for a headline and for the chart beside it, so they cannot disagree. Returns 0 for no values.
 
 ```ts
 export interface ChartEnv {
@@ -167,6 +170,8 @@ export interface SparklineProps {
 
 ## src/core/charts/task-graph.ts
 
+- `wrapLayer` — Split one layer into rows of as many nodes as fit across `width` at the minimum node width.
+- `routeAround` — In the top-to-bottom layout, the path of an edge that skips rows: straight down the gaps between the nodes of each row it passes, never behind a node. `rows` are the rows strictly between source and target; `gapY` is the middle of the space below a row. Each row is `{ x0, count, y }`: where its first node starts and how many it has.
 - `taskGraph` — A dependency graph, laid out by how deep each task sits in the chain: left to right, or top to bottom when the container is narrow. An edge into a running task flows; edges out of finished tasks are solid; edges not yet reached are dotted.
 
 ```ts
@@ -271,9 +276,9 @@ export interface YieldGaugeProps {
 
 ## src/core/format.ts
 
-- `formatNumber` — 1234 → "1,234" · 0.5 → "0.5"
+- `formatNumber` — `formatNumber(1234)` → "1,234" · `formatNumber(0.5)` → "1" (whole numbers by default) · `formatNumber(0.5, 1)` → "0.5"
 - `formatDuration` — 95 → "1m 35s" · 3700 → "1h 01m" · 12 → "12s"
-- `formatPercent` — 0.934 → "93.4%"
+- `formatPercent` — `formatPercent(0.934)` → "93%" · `formatPercent(0.934, 1)` → "93.4%"
 
 ## src/core/iso/buildings.ts
 
@@ -355,6 +360,8 @@ export interface IsoCraneProps {
 
 ## src/core/iso/factory-floor.ts
 
+- `FLOOR_SLOTS` — How many crates a station shows side by side. The last place becomes a pile when more are waiting.
+- `placeItems` — Decide where each tracked item sits at its station. Up to `FLOOR_SLOTS` stand in a row in arrival order. Beyond that the last place is a pile: its top crate carries the count of those under it (`more`) and the rest are `hidden`. The highlighted item always gets a place in the row, so the one being followed is never buried. Items at an unknown station are dropped.
 - `factoryFloor` — A whole production line from data: one station per stage, belts between them, queues in front, workers alongside. A belt runs when the station it feeds is running; everything else derives from each station's `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
 
 ```ts
@@ -423,6 +430,10 @@ export interface IsoLaneCrate {
   status?: Status;
   /** Draw it solid, with a pennant. Use for the one item the reader is following. */
   highlight?: boolean;
+  /** Draws "+N" above it: how many more crates are piled in the same spot. */
+  more?: number;
+  /** Buried in a pile. It keeps its place, so it can glide out when its turn comes, but draws nothing. */
+  hidden?: boolean;
 }
 
 export interface IsoLaneProps {
@@ -585,8 +596,8 @@ export interface IsoLabelProps {
 }
 
 export interface IsoPipeProps {
-  /** World points the line passes through, in order of flow. */
-  points: Vec3[];
+  /** World points the line passes through, in order of flow. At least two. */
+  points: [Vec3, Vec3, ...Vec3[]];
   tone?: Tone;
   /** Animate dashes along the line in the direction of flow. */
   flow?: boolean;
@@ -641,11 +652,13 @@ export type IsoPlaneName = "top" | "left" | "right";
 ## src/core/iso/rover.ts
 
 - `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. It is drawn once for each place in the drawing order that its route passes through, and only the copy for where it is now is visible, so it passes behind and in front of other objects without any script.
+- `depthBands` — Walk one cycle (0–1) in `steps` small steps and group it into the stretches spent in each depth slot. `slotAt(f)` says which slot the rover is in at fraction `f`. The stretches of all slots together cover the cycle.
+- `visibilityFrames` — The body of a `step-end` keyframes rule that shows an element only during `show` (fractions of the cycle).
 
 ```ts
 export interface IsoRoverProps {
-  /** Waypoints on the floor in world units (the rover's centre). It drives them in order. */
-  route: Vec3[];
+  /** Waypoints on the floor in world units (the rover's centre). It drives them in order. One waypoint = parked there. */
+  route: [Vec3, ...Vec3[]];
   /** circuit = after the last waypoint, drive back to the first. shuttle = drive to the end and back the same way. */
   loop?: "circuit" | "shuttle";
   /** It drives only while running. Blocked and failed rovers stop where `progress` puts them. */
@@ -790,7 +803,9 @@ export interface BadgeOptions {
 
 - `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit gets a hatched warn bar, so the bottleneck is visible before you read a number.
 - `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
-- `TOUCH_HOLD_MS` — How long a finger must rest on a card before it lifts.
+- `keyboardMove` — Where a keyboard move takes a card: Shift+←/→ to the neighbouring column (at the end), Shift+↑/↓ one place within its column. `columns` are in reading order. Returns null when the key does nothing from there.
+- `dropBefore` — Which card a drop at height `y` lands before: the first card whose middle is below the pointer, not counting the card being dragged. Undefined means the end of the column.
+- `TOUCH_HOLD_MS`
 - `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Touch: press and hold a card, then drag; a short swipe still scrolls the board. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
 
 ```ts
@@ -833,6 +848,7 @@ export interface BoardHandlers {
 - `buttonClass` — Classes for a native `<button>`. A plate you press: the hard shadow is its travel and compresses on press.
 - `BUTTON_PENDING_CLASS` — The moving-hatch overlay shown inside a pending button.
 - `BUTTON_CONTENT_CLASS`
+- `blockWhilePending` — What a pending button must do with a press: nothing, including the browser's own action. Cancelling the click is what stops a `type="submit"` button from submitting the form again. The button stays focusable (it is `aria-disabled`, not `disabled`), so focus is not thrown away while the work runs. Returns true if it blocked.
 
 ```ts
 export interface ButtonOptions {
@@ -950,6 +966,7 @@ export interface LogStreamProps {
 ## src/core/ui/menu.ts
 
 - `menu` — A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work.
+- `nextItemIndex` — Roving-focus arithmetic for a vertical menu: which item a key press moves to (or null to ignore the key).
 - `attachMenu` — Make a rendered `menu` interactive (open state lives on the element as `data-open`, so re-renders do not close it): click or ArrowDown opens it, arrows / Home / End move, Enter or click chooses, Escape or a click outside closes and returns focus to the trigger. Returns a cleanup function.
 
 ```ts
@@ -1094,6 +1111,7 @@ export interface StatusLampProps {
 
 - `TABS` — Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre.
 - `nextTabIndex` — Roving-focus arithmetic for a tab list: which index a key press moves to (or null to ignore the key).
+- `resolveTab` — Which tab is current: the wanted one if it exists and is enabled, otherwise the first enabled tab, so the list always has a keyboard entry point. `undefined` only when every tab is disabled or there are none.
 
 ## src/core/ui/texture.ts
 
@@ -1105,7 +1123,7 @@ export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
 
 ## src/core/ui/toast.ts
 
-- `createToaster` — A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the shell's `Toaster`.
+- `createToaster` — A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the shell's `Toaster`. `max` (at least 1, default 4) is how many show at once; the oldest makes way.
 - `toastList` — The stack of toasts. Each has a dismiss button carrying `data-dismiss`; the shell wires the click.
 
 ```ts
@@ -1140,6 +1158,7 @@ export interface ToastListProps {
 ## src/core/ui/tooltip.ts
 
 - `TOOLTIP_CLASS` — Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation.
+- `describeWith` — Add `id` to an element's `aria-describedby` without disturbing what is already there (a field's hint or error). Returns a cleanup that takes out only that id.
 
 ## src/core/ui/work-order-list.ts
 
