@@ -3,13 +3,26 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
-const walk = (dir) => readdirSync(dir).sort().flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
-const clean = (doc) => doc.replace(/^\/\*\*|\*\/$/g, "").split("\n").map((l) => l.replace(/^\s*\*? ?/, "")).join(" ").replace(/\s+/g, " ").trim();
+const walk = (dir) =>
+  readdirSync(dir)
+    .sort()
+    .flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
+const clean = (doc) =>
+  doc
+    .replace(/^\/\*\*|\*\/$/g, "")
+    .split("\n")
+    .map((l) => l.replace(/^\s*\*? ?/, ""))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 function parse(path) {
   const src = readFileSync(path, "utf8");
   // every exported function/const with the doc comment directly above it
-  const exports = [...src.matchAll(/(\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*)?export (?:function|const) (\w+)/g)].map((m) => ({ name: m[2], doc: m[1] ? clean(m[1].trim()) : "" }));
+  const exports = [...src.matchAll(/(\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*)?export (?:function|const) (\w+)/g)].map((m) => ({
+    name: m[2],
+    doc: m[1] ? clean(m[1].trim()) : "",
+  }));
   const types = [...src.matchAll(/export (?:interface|type) (\w+)[^\n]*(?:\{\n[\s\S]*?\n\}|;)/g)].map((m) => m[0]);
   return { path, exports, types };
 }
@@ -22,7 +35,11 @@ const svelte = walk("src/svelte").filter((f) => !f.endsWith("index.ts"));
 
 const NAMESPACE = "@billet";
 const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-const base = (f) => f.split("/").pop().replace(/\.\w+$/, "");
+const base = (f) =>
+  f
+    .split("/")
+    .pop()
+    .replace(/\.\w+$/, "");
 
 /** Which registry item a source file belongs to. */
 function itemOf(file) {
@@ -55,12 +72,19 @@ for (const file of ["src/styles/billet.css", ...core, ...react, ...svelte]) {
       if (!target) throw new Error(`${file}: cannot resolve ${spec}`);
       if (itemOf(target) !== itemOf(file)) item.needs.add(itemOf(target));
     } else if (spec.startsWith("@/")) {
-      throw new Error(`${file}: library files must use relative imports so they work wherever they are installed (found "${spec}")`);
+      throw new Error(
+        `${file}: library files must use relative imports so they work wherever they are installed (found "${spec}")`,
+      );
     } else if (!FRAMEWORK.has(pkg(spec))) item.npm.add(pkg(spec));
   }
 }
 ensure("core").needs.add("theme");
-ensure("theme").npm = new Set(["tailwindcss", "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-sans-condensed", "@fontsource/ibm-plex-mono"]);
+ensure("theme").npm = new Set([
+  "tailwindcss",
+  "@fontsource/ibm-plex-sans",
+  "@fontsource/ibm-plex-sans-condensed",
+  "@fontsource/ibm-plex-mono",
+]);
 // bundles: everything for one framework, plus the barrel files
 for (const shell of ["react", "svelte"]) {
   const all = ensure(shell);
@@ -68,8 +92,17 @@ for (const shell of ["react", "svelte"]) {
   for (const name of items.keys()) if (name.startsWith("core") || name.startsWith(`${shell}-`)) all.needs.add(name);
 }
 
-const DESCRIBE = { theme: "Design tokens, textures and motion. Import billet.css once in your app.", core: "Status vocabulary, VNode, cn and formatters. Everything depends on it.", react: "Every Billet component for React 19.", svelte: "Every Billet component for Svelte 5." };
-const describe = (name) => DESCRIBE[name] ?? (name.startsWith("core-") ? `Framework-free drawing and logic for ${name.slice(5)}.` : `${name.replace(/^(react|svelte)-/, "")} for ${name.startsWith("react") ? "React 19" : "Svelte 5"}: a thin shell over the core.`);
+const DESCRIBE = {
+  theme: "Design tokens, textures and motion. Import billet.css once in your app.",
+  core: "Status vocabulary, VNode, cn and formatters. Everything depends on it.",
+  react: "Every Billet component for React 19.",
+  svelte: "Every Billet component for Svelte 5.",
+};
+const describe = (name) =>
+  DESCRIBE[name] ??
+  (name.startsWith("core-")
+    ? `Framework-free drawing and logic for ${name.slice(5)}.`
+    : `${name.replace(/^(react|svelte)-/, "")} for ${name.startsWith("react") ? "React 19" : "Svelte 5"}: a thin shell over the core.`);
 /** Files install under billet/ and keep their layout, so the relative imports between them keep working. */
 const target = (path) => `billet/${path.replace(/^src\//, "")}`;
 const toItem = (name, { files, npm, needs }, withContent) => ({
@@ -80,11 +113,21 @@ const toItem = (name, { files, npm, needs }, withContent) => ({
   description: describe(name),
   dependencies: [...npm].sort(),
   registryDependencies: [...needs].sort().map((n) => `${NAMESPACE}/${n}`),
-  files: files.map((path) => ({ path, type: "registry:file", target: target(path), ...(withContent && { content: readFileSync(path, "utf8") }) })),
+  files: files.map((path) => ({
+    path,
+    type: "registry:file",
+    target: target(path),
+    ...(withContent && { content: readFileSync(path, "utf8") }),
+  })),
 });
 
 const sorted = [...items].sort(([a], [b]) => a.localeCompare(b));
-const registry = { $schema: "https://ui.shadcn.com/schema/registry.json", name: "billet", homepage: "https://github.com/plattegruber/billet", items: sorted.map(([n, it]) => toItem(n, it, false)) };
+const registry = {
+  $schema: "https://ui.shadcn.com/schema/registry.json",
+  name: "billet",
+  homepage: "https://github.com/plattegruber/billet",
+  items: sorted.map(([n, it]) => toItem(n, it, false)),
+};
 writeFileSync("registry.json", JSON.stringify(registry, null, 2) + "\n");
 // r/<name>.json: what `npx shadcn add @billet/<name>` fetches, with file contents inlined
 rmSync("r", { recursive: true, force: true });
@@ -92,7 +135,13 @@ mkdirSync("r");
 for (const [n, it] of sorted) writeFileSync(`r/${n}.json`, JSON.stringify(toItem(n, it, true), null, 2) + "\n");
 
 const svelteNames = svelte.filter((f) => f.endsWith(".svelte")).map((f) => f.split("/").pop().replace(".svelte", ""));
-const reactNames = [...new Set(react.filter((f) => f.endsWith(".tsx")).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/export (?:function|const) ([A-Z]\w+)/g)].map((m) => m[1])))].sort();
+const reactNames = [
+  ...new Set(
+    react
+      .filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/export (?:function|const) ([A-Z]\w+)/g)].map((m) => m[1])),
+  ),
+].sort();
 
 let llms = `# Billet
 

@@ -39,7 +39,10 @@ export function h(tag: string, attrs?: Record<string, AttrValue> | null, ...chil
 /** `{ width: "4px", "--x": 1 }` → `"width:4px;--x:1"` */
 export function styleToString(style: StyleMap | undefined) {
   if (!style) return "";
-  return Object.entries(style).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}:${v}`).join(";");
+  return Object.entries(style)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(";");
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

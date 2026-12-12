@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-field",
+  "type": "registry:item",
+  "title": "react-field",
+  "description": "field for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field"
+  ],
+  "files": [
+    {
+      "path": "src/react/field.tsx",
+      "type": "registry:file",
+      "target": "billet/react/field.tsx",
+      "content": "import { type ReactNode } from \"react\";\nimport { FIELD } from \"../core/ui/field\";\n\nexport interface FieldProps {\n  label: string;\n  /** Helper text under the control. */\n  hint?: string;\n  /** Validation message; replaces the hint and is announced. Also set `invalid` on the control. */\n  error?: string;\n  className?: string;\n  /** One control. The label wraps it, so no `id` wiring is needed. */\n  children: ReactNode;\n}\nexport function Field({ label, hint, error, className, children }: FieldProps) {\n  return (\n    <label className={FIELD.root(className)}>\n      <span data-part=\"label\" className={FIELD.label}>\n        {label}\n      </span>\n      {children}\n      {error ? (\n        <span role=\"alert\" data-part=\"error\" className={FIELD.error}>\n          {error}\n        </span>\n      ) : (\n        hint && (\n          <span data-part=\"hint\" className={FIELD.hint}>\n            {hint}\n          </span>\n        )\n      )}\n    </label>\n  );\n}\n"
+    }
+  ]
+}

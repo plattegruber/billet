@@ -14,6 +14,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div bind:this={el} role="log" aria-live="polite" tabindex="0" class={logStreamClass(className)} onscroll={() => (pinned = isPinnedToBottom(el))}>
+<div
+  bind:this={el}
+  role="log"
+  aria-live="polite"
+  tabindex="0"
+  class={logStreamClass(className)}
+  onscroll={() => (pinned = isPinnedToBottom(el))}
+>
   <View node={logStreamLines({ lines, live })} />
 </div>

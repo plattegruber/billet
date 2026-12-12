@@ -28,12 +28,14 @@ export interface BoardProps {
   columns: BoardColumn[];
   cards: BoardCard[];
   selectedId?: string;
+  /** Cards can be dragged and keyboard-moved. Set by the shell when `onMove` is passed; without it the board is a live read-out. */
+  movable?: boolean;
   /** Accessible name for the board. */
   label: string;
   class?: string;
 }
 
-function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNode {
+function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, movable: boolean): VNode {
   const meta = STATUS_META[card.status];
   const tone = TONE_TEXT[meta.tone === "neutral" ? "info" : meta.tone];
   // Only exceptions are spelled out; the column already says where a healthy card is.
@@ -44,14 +46,15 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNo
     {
       key: card.id,
       "data-card": card.id,
-      draggable: "true",
+      draggable: movable ? "true" : undefined,
       tabindex: 0,
       "aria-label": `${card.id}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.`,
-      "aria-keyshortcuts": "Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown",
+      "aria-keyshortcuts": movable ? "Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" : undefined,
       "aria-current": selected ? "true" : undefined,
       class: cn(
-        "relative flex animate-enter cursor-grab flex-col gap-1.5 rounded-sm border bg-surface px-3 pt-2.5 pb-3 outline-none transition-[border-color,box-shadow,opacity] duration-150",
-        "hover:border-ink-3 focus-visible:focus-ring active:cursor-grabbing data-dragging:opacity-35",
+        "relative flex animate-enter flex-col gap-1.5 rounded-sm border bg-surface px-3 pt-2.5 pb-3 outline-none transition-[border-color,box-shadow,opacity] duration-150",
+        "hover:border-ink-3 focus-visible:focus-ring data-dragging:opacity-35",
+        movable ? "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing" : "cursor-default",
         // insertion marker while a card is dragged over this one
         "data-before:before:absolute data-before:before:inset-x-0 data-before:before:-top-[5px] data-before:before:h-0.5 data-before:before:bg-ink",
         selected ? "border-ink shadow-plate hover:border-ink" : "border-line",
@@ -60,25 +63,48 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNo
     h(
       "div",
       { class: "flex items-center gap-1.5 text-[11px] leading-4" },
-      h("svg", { viewBox: "0 0 12 12", "aria-hidden": "true", class: cn("size-2.5 shrink-0", card.status === "idle" ? "text-ink-3" : tone) }, statusGlyph(card.status)),
-      h("span", { class: "num text-ink-3" }, card.id),
+      h(
+        "svg",
+        {
+          viewBox: "0 0 12 12",
+          "aria-hidden": "true",
+          class: cn("size-2.5 shrink-0", card.status === "idle" ? "text-ink-3" : tone),
+        },
+        statusGlyph(card.status),
+      ),
+      h("span", { "data-part": "id", class: "num text-ink-3" }, card.id),
       exception && h("span", { key: "ex", class: cn("label text-[10px]", tone) }, meta.label),
       card.age && h("span", { key: "age", class: "num ml-auto text-ink-3" }, card.age),
     ),
-    h("div", { class: cn("text-[13px] leading-[1.4] font-medium text-pretty", card.status === "done" ? "text-ink-2" : "text-ink") }, card.title),
+    h(
+      "div",
+      {
+        "data-part": "title",
+        class: cn(
+          "text-[13px] leading-[1.4] font-medium text-pretty",
+          card.status === "done" ? "text-ink-2" : "text-ink",
+        ),
+      },
+      card.title,
+    ),
     (card.assignee || card.tags?.length) &&
       h(
         "div",
         { key: "foot", class: "mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-ink-3" },
         card.assignee && identityPlate(card.assignee, false, "size-3.5 p-px border-ink-3 text-ink-2"),
         card.assignee && h("span", { class: "num min-w-0 truncate text-ink-2" }, card.assignee),
-        card.tags && card.tags.length > 0 && h("span", { key: "tags", class: cn("shrink-0", card.assignee && "ml-auto") }, card.tags.join(" · ")),
+        card.tags &&
+          card.tags.length > 0 &&
+          h("span", { key: "tags", class: cn("shrink-0", card.assignee && "ml-auto") }, card.tags.join(" · ")),
       ),
     pct !== undefined &&
       h(
         "div",
         { key: "progress", "aria-hidden": "true", class: "absolute inset-x-0 bottom-0 h-[3px] bg-line" },
-        h("div", { class: cn("h-full bg-current transition-[width] duration-500 ease-settle", tone), style: { width: `${pct}%` } }),
+        h("div", {
+          class: cn("h-full bg-current transition-[width] duration-500 ease-settle", tone),
+          style: { width: `${pct}%` },
+        }),
       ),
   );
 }
@@ -87,40 +113,73 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNo
  * A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit
  * gets a hatched warn bar, so the bottleneck is visible before you read a number.
  */
-export function board({ columns, cards, selectedId, label, class: className }: BoardProps): VNode {
+export function board({ columns, cards, selectedId, movable = false, label, class: className }: BoardProps): VNode {
   return h(
     "div",
-    { role: "group", "aria-label": label, class: cn("flex gap-3 overflow-x-auto pb-1", className) },
+    { role: "group", "aria-label": label, "data-board": "", class: cn("flex gap-3 overflow-x-auto pb-1", className) },
     columns.map((col) => {
       const mine = cards.filter((c) => c.column === col.id);
       const over = col.limit !== undefined && mine.length > col.limit;
       return h(
         "section",
-        { key: col.id, "data-column": col.id, "data-label": col.label, "aria-label": `${col.label}, ${mine.length} cards`, class: "group/col flex min-w-40 flex-1 sm:min-w-52 basis-0 flex-col gap-2" },
+        {
+          key: col.id,
+          "data-column": col.id,
+          "data-label": col.label,
+          "aria-label": `${col.label}, ${mine.length} cards`,
+          class: "group/col flex min-w-40 flex-1 sm:min-w-52 basis-0 flex-col gap-2",
+        },
         h(
           "header",
           { class: "flex items-center gap-2 px-0.5" },
-          h("h4", { class: cn("label", over ? "text-warn" : "text-ink") }, col.label),
+          h("div", { "data-part": "column-title", class: cn("label", over ? "text-warn" : "text-ink") }, col.label),
           col.limit !== undefined &&
             h(
               "span",
               { key: "pips", "aria-hidden": "true", class: "flex gap-0.5" },
               Array.from({ length: Math.max(col.limit, mine.length) }, (_, i) =>
-                h("span", { class: cn("size-1.5", i < mine.length ? (i >= col.limit! ? "bg-warn" : "bg-ink") : "border border-ink-3") }),
+                h("span", {
+                  class: cn(
+                    "size-1.5",
+                    i < mine.length ? (i >= col.limit! ? "bg-warn" : "bg-ink") : "border border-ink-3",
+                  ),
+                }),
               ),
             ),
-          h("span", { class: cn("num ml-auto text-xs", over ? "text-warn" : "text-ink-3") }, col.limit !== undefined ? `${mine.length} / ${col.limit}` : String(mine.length)),
+          h(
+            "span",
+            { class: cn("num ml-auto text-xs", over ? "text-warn" : "text-ink-3") },
+            col.limit !== undefined ? `${mine.length} / ${col.limit}` : String(mine.length),
+          ),
         ),
         h(
           "div",
-          { class: cn("relative flex min-h-28 flex-1 flex-col rounded-sm bg-sunk outline-1 outline-transparent transition-[outline-color] duration-100 group-data-drop/col:outline-dashed group-data-drop/col:outline-ink") },
+          {
+            class: cn(
+              "relative flex min-h-28 flex-1 flex-col rounded-sm bg-sunk outline-1 outline-transparent transition-[outline-color] duration-100 group-data-drop/col:outline-dashed group-data-drop/col:outline-ink",
+            ),
+          },
           // over the limit: a hatched warn bar across the top of the lane, clear of the cards
-          over && h("div", { key: "over", "aria-hidden": "true", class: cn("tx-hatch-dense h-1.5 rounded-t-sm", TONE_TEXT.warn) }),
+          over &&
+            h("div", {
+              key: "over",
+              "aria-hidden": "true",
+              class: cn("tx-hatch-dense h-1.5 rounded-t-sm", TONE_TEXT.warn),
+            }),
           h(
             "ul",
             { class: "relative flex flex-1 flex-col gap-1.5 p-1.5" },
-            mine.map((c) => boardCard(c, col, c.id === selectedId)),
-            mine.length === 0 && h("li", { key: "empty", "aria-hidden": "true", class: "tx-dots label flex flex-1 items-center justify-center rounded-xs text-ink-3" }, h("span", { class: "bg-sunk px-1.5" }, "Empty")),
+            mine.map((c) => boardCard(c, col, c.id === selectedId, movable)),
+            mine.length === 0 &&
+              h(
+                "li",
+                {
+                  key: "empty",
+                  "aria-hidden": "true",
+                  class: "tx-dots label flex flex-1 items-center justify-center rounded-xs text-ink-3",
+                },
+                h("span", { class: "bg-sunk px-1.5" }, "Empty"),
+              ),
           ),
         ),
       );
@@ -141,6 +200,9 @@ export function moveCard<T extends BoardCard>(cards: T[], id: string, column: st
   return rest;
 }
 
+/** How long a finger must rest on a card before it lifts. */
+export const TOUCH_HOLD_MS = 320;
+
 export interface BoardHandlers {
   /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
   onMove?: (id: string, column: string, beforeId?: string) => void;
@@ -150,6 +212,7 @@ export interface BoardHandlers {
 
 /**
  * Make a rendered board interactive. Mouse: drag a card to any column or between cards.
+ * Touch: press and hold a card, then drag; a short swipe still scrolls the board.
  * Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced.
  * Call once on the element that contains the board; returns a cleanup function.
  */
@@ -175,33 +238,129 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     e.dataTransfer.setData("text/plain", dragId);
     requestAnimationFrame(() => card.setAttribute("data-dragging", ""));
   };
-  const dragover = (e: DragEvent) => {
-    const col = colOf(e.target);
-    if (!dragId || !col) return;
-    e.preventDefault();
+  /** Mark the column under the pointer and the card the drop would land before. */
+  const hover = (col: HTMLElement, y: number) => {
     clear();
     col.setAttribute("data-drop", "");
     const before = [...col.querySelectorAll<HTMLElement>("[data-card]")].find((c) => {
       const r = c.getBoundingClientRect();
-      return c.dataset.card !== dragId && e.clientY < r.top + r.height / 2;
+      return c.dataset.card !== dragId && y < r.top + r.height / 2;
     });
     before?.setAttribute("data-before", "");
+  };
+  const commit = (col: HTMLElement) => {
+    if (!dragId) return;
+    on.onMove?.(dragId, col.dataset.column!, col.querySelector<HTMLElement>("[data-before]")?.dataset.card);
+    announce(dragId, col);
+  };
+  const dragover = (e: DragEvent) => {
+    const col = colOf(e.target);
+    if (!dragId || !col) return;
+    e.preventDefault();
+    hover(col, e.clientY);
   };
   const drop = (e: DragEvent) => {
     const col = colOf(e.target);
     if (!dragId || !col) return;
     e.preventDefault();
-    on.onMove?.(dragId, col.dataset.column!, col.querySelector<HTMLElement>("[data-before]")?.dataset.card);
-    announce(dragId, col);
+    commit(col);
   };
   const dragend = () => {
     clear();
     all("[data-dragging]").forEach((e) => e.removeAttribute("data-dragging"));
     dragId = null;
   };
+
+  // Touch has no native drag-and-drop. Press and hold lifts the card; moving first means the reader is scrolling.
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  let ghost: HTMLElement | null = null;
+  let start = { x: 0, y: 0 };
+  let grab = { x: 0, y: 0 };
+  let touchCol: HTMLElement | null = null;
+  let swallowClick = false;
+  // Touch events keep firing on the element first touched, even if a re-render detaches it, so listen there.
+  let touched: EventTarget | null = null;
+  const touchReset = () => {
+    touched?.removeEventListener("touchmove", touchmove as EventListener);
+    touched?.removeEventListener("touchend", touchend as EventListener);
+    touched?.removeEventListener("touchcancel", touchReset);
+    touched = null;
+    clearTimeout(hold);
+    hold = undefined;
+    ghost?.remove();
+    ghost = null;
+    touchCol = null;
+    dragend();
+  };
+  const touchstart = (e: TouchEvent) => {
+    const card = cardOf(e.target);
+    touchReset();
+    if (!card?.draggable || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    start = { x: t.clientX, y: t.clientY };
+    touched = e.target;
+    touched?.addEventListener("touchmove", touchmove as EventListener, { passive: false });
+    touched?.addEventListener("touchend", touchend as EventListener);
+    touched?.addEventListener("touchcancel", touchReset);
+    hold = setTimeout(() => {
+      hold = undefined;
+      if (!card.isConnected) return;
+      const r = card.getBoundingClientRect();
+      dragId = card.dataset.card!;
+      grab = { x: start.x - r.left, y: start.y - r.top };
+      ghost = card.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute("data-card");
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, {
+        position: "fixed",
+        left: "0",
+        top: "0",
+        width: `${r.width}px`,
+        margin: "0",
+        zIndex: "60",
+        pointerEvents: "none",
+        transform: `translate(${r.left}px, ${r.top}px) rotate(1.5deg)`,
+      });
+      document.body.append(ghost);
+      card.setAttribute("data-dragging", "");
+      navigator.vibrate?.(10);
+    }, TOUCH_HOLD_MS);
+  };
+  function touchmove(e: TouchEvent) {
+    const t = e.touches[0];
+    if (hold && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) touchReset();
+    if (!ghost || !dragId) return;
+    e.preventDefault(); // the card is lifted: stop the page scrolling under it
+    ghost.style.transform = `translate(${t.clientX - grab.x}px, ${t.clientY - grab.y}px) rotate(1.5deg)`;
+    const scroller = root.querySelector<HTMLElement>("[data-board]");
+    if (scroller) {
+      const r = scroller.getBoundingClientRect();
+      if (t.clientX > r.right - 36) scroller.scrollLeft += 14;
+      else if (t.clientX < r.left + 36) scroller.scrollLeft -= 14;
+    }
+    touchCol = colOf(document.elementFromPoint(t.clientX, t.clientY));
+    if (touchCol && root.contains(touchCol)) hover(touchCol, t.clientY);
+    else {
+      touchCol = null;
+      clear();
+    }
+  }
+  function touchend(e: TouchEvent) {
+    if (ghost && dragId) {
+      e.preventDefault(); // no synthetic click after a drag
+      swallowClick = true;
+      setTimeout(() => (swallowClick = false), 400);
+      if (touchCol) commit(touchCol);
+    }
+    touchReset();
+  }
+  const contextmenu = (e: Event) => {
+    if (hold || ghost) e.preventDefault();
+  };
+
   const click = (e: MouseEvent) => {
     const card = cardOf(e.target);
-    if (card) on.onSelect?.(card.dataset.card!);
+    if (card && !swallowClick) on.onSelect?.(card.dataset.card!);
   };
   const keydown = (e: KeyboardEvent) => {
     const card = cardOf(e.target);
@@ -213,7 +372,7 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
       on.onSelect?.(id);
       return;
     }
-    if (!e.shiftKey) return;
+    if (!e.shiftKey || !card.draggable) return;
     const cols = all("[data-column]");
     const siblings = [...col.querySelectorAll<HTMLElement>("[data-card]")];
     const i = siblings.indexOf(card);
@@ -229,7 +388,9 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     on.onMove?.(id, target.dataset.column!, before);
     announce(id, target);
     // the shell re-renders; put focus back on the moved card
-    requestAnimationFrame(() => requestAnimationFrame(() => root.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus()));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus()),
+    );
   };
 
   root.addEventListener("dragstart", dragstart);
@@ -238,7 +399,12 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
   root.addEventListener("dragend", dragend);
   root.addEventListener("click", click);
   root.addEventListener("keydown", keydown);
+  root.addEventListener("touchstart", touchstart, { passive: true });
+  root.addEventListener("contextmenu", contextmenu);
   return () => {
+    touchReset();
+    root.removeEventListener("touchstart", touchstart);
+    root.removeEventListener("contextmenu", contextmenu);
     root.removeEventListener("dragstart", dragstart);
     root.removeEventListener("dragover", dragover);
     root.removeEventListener("drop", drop);

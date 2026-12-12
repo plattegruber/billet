@@ -14,9 +14,9 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, Badge, Board, Button, Chart, Checkbox, CycleStrip, DataTable, Dialog, FactoryFloor, Field, FlowRibbon, Input, IsoScene, Kbd, LoadMatrix, LogStream, Menu, Meter, NumberTicker, Panel, Pipeline, RunTape, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, Badge, Board, Button, Chart, Checkbox, CycleStrip, DataTable, Dialog, FactoryFloor, Field, FlowRibbon, Input, IsoScene, Kbd, LoadMatrix, LogStream, Menu, Meter, NumberTicker, Panel, Pipeline, RunTape, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
 
 ## src/core/charts/cycle-strip.ts
 
@@ -117,6 +117,8 @@ export interface LoadMatrixProps {
   columns: string[];
   /** Values at or above this are saturated and drawn in the signal colour. Default 0.9. */
   saturation?: number;
+  /** What the rows are, for the table's first header cell. Default "Row". */
+  rowHeading?: string;
   /** Accessible summary. */
   label: string;
 }
@@ -638,7 +640,7 @@ export type IsoPlaneName = "top" | "left" | "right";
 
 ## src/core/iso/rover.ts
 
-- `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. It is drawn once per depth band its route crosses, and only the copy for the band it is in is visible, so it passes behind and in front of other objects correctly without any script.
+- `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. It is drawn once for each place in the drawing order that its route passes through, and only the copy for where it is now is visible, so it passes behind and in front of other objects without any script.
 
 ```ts
 export interface IsoRoverProps {
@@ -664,6 +666,7 @@ export interface IsoRoverProps {
 
 ## src/core/iso/scene.ts
 
+- `drawOrder` — The order a scene will draw these parts in, back to front. Useful for testing a part you wrote.
 - `isoGroup` — Move a set of parts together and sort them as one unit. This is how you build your own machines.
 - `isoScene` — The canvas for isometric parts. Give it the world bounds to frame and a list of parts; it works out the viewBox, supplies the textures and depth-sorts. `id` must be unique in the document (shells pass one).
 
@@ -690,10 +693,16 @@ export interface IsoPart {
   key?: string;
   render: (ctx: IsoCtx) => VNode;
   /**
-   * For parts that move across the floor. Given the sort depths of the other objects in the scene, return
-   * several parts to draw instead of this one (see `isoRover`, which shows one copy per depth band it crosses).
+   * For parts that move across the floor. Given the ground bounds of the scene's other objects in drawing
+   * order, return the copies to draw instead of this one, each with the index of the object it is drawn after
+   * (-1 = before them all). See `isoRover`, which shows one copy per position in the order that it passes through.
    */
-  expand?: (depths: number[]) => IsoPart[];
+  expand?: (objects: IsoBounds[]) => { after: number; part: IsoPart }[];
+}
+
+export interface IsoBounds {
+  min: [x: number, y: number];
+  max: [x: number, y: number];
 }
 
 export type IsoChild = IsoPart | null | undefined | false | IsoChild[];
@@ -781,7 +790,8 @@ export interface BadgeOptions {
 
 - `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit gets a hatched warn bar, so the bottleneck is visible before you read a number.
 - `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
-- `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
+- `TOUCH_HOLD_MS` — How long a finger must rest on a card before it lifts.
+- `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Touch: press and hold a card, then drag; a short swipe still scrolls the board. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
 
 ```ts
 export interface BoardColumn {
@@ -803,6 +813,8 @@ export interface BoardProps {
   columns: BoardColumn[];
   cards: BoardCard[];
   selectedId?: string;
+  /** Cards can be dragged and keyboard-moved. Set by the shell when `onMove` is passed; without it the board is a live read-out. */
+  movable?: boolean;
   /** Accessible name for the board. */
   label: string;
   class?: string;
@@ -829,6 +841,74 @@ export interface ButtonOptions {
   size?: "sm" | "md";
   /** Shows a moving hatch (work in progress) and blocks presses. */
   pending?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/data-table.ts
+
+- `dataTable` — A dense table for runs, orders and agents. Rows are already formatted; sorting is reported, not performed.
+- `sortRows` — Pure helper: the rows in sorted order. Numbers inside text sort numerically; `sortValue` wins when given.
+- `nextSort` — Pure helper: the sort you get by pressing a column header (same column flips direction).
+- `tableIntent` — Read what a click inside a rendered `dataTable` meant: a header sort, a row choice, or nothing.
+
+```ts
+export interface TableColumn {
+  id: string;
+  label: string;
+  /** Right-aligned and set in the tabular mono face. */
+  numeric?: boolean;
+  /** Renders a button in the header; the shell reports clicks through `onSort`. */
+  sortable?: boolean;
+  /** Tailwind width class for the column, e.g. "w-24". */
+  width?: string;
+}
+
+export type TableCell = string | { text: string; status?: Status; sortValue?: number };
+
+export interface TableRow {
+  id: string;
+  cells: Record<string, TableCell>;
+}
+
+export interface TableSort {
+  column: string;
+  direction: "asc" | "desc";
+}
+
+export interface DataTableProps {
+  columns: TableColumn[];
+  rows: TableRow[];
+  sort?: TableSort;
+  selectedId?: string;
+  /** Makes rows pressable. Set by the shell when `onSelect` is passed. */
+  selectable?: boolean;
+  /** Accessible caption. */
+  label: string;
+  /** Shown when there are no rows. */
+  empty?: string;
+  class?: string;
+}
+```
+
+## src/core/ui/dialog.ts
+
+- `DIALOG` — Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it).
+- `isBackdropClick` — True when a click on the dialog element landed on its backdrop, not its content.
+
+## src/core/ui/field.ts
+
+- `inputClass` — Classes for a native `<input>`.
+- `textareaClass` — Classes for a native `<textarea>`.
+- `SELECT` — Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it.
+- `CHECKBOX` — Classes for a checkbox built on `<label><input type="checkbox">`. The mark is a drawn tick, not a colour change alone.
+- `FIELD` — Classes for a labelled form row: label, control, then a hint or an error.
+
+```ts
+export interface InputOptions {
+  /** Marks the control as failing validation: fail-tone border, and `aria-invalid` in the shells. */
+  invalid?: boolean;
+  size?: "sm" | "md";
   class?: string;
 }
 ```
@@ -863,6 +943,32 @@ export interface LogStreamProps {
   /** Still receiving output: shows a cursor on the last line. */
   live?: boolean;
   /** Give it a height, e.g. "h-56". */
+  class?: string;
+}
+```
+
+## src/core/ui/menu.ts
+
+- `menu` — A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work.
+- `attachMenu` — Make a rendered `menu` interactive (open state lives on the element as `data-open`, so re-renders do not close it): click or ArrowDown opens it, arrows / Home / End move, Enter or click chooses, Escape or a click outside closes and returns focus to the trigger. Returns a cleanup function.
+
+```ts
+export interface MenuItem {
+  id: string;
+  label: string;
+  /** Shortcut hint shown on the right, e.g. "⌘K". */
+  kbd?: string;
+  /** A destructive action: fail tone. */
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
+  /** Text of the trigger button. */
+  label: string;
+  items: MenuItem[];
+  /** Which edge of the trigger the menu lines up with. Default "start". */
+  align?: "start" | "end";
   class?: string;
 }
 ```
@@ -995,6 +1101,40 @@ export interface StatusLampProps {
 
 ```ts
 export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
+```
+
+## src/core/ui/toast.ts
+
+- `createToaster` — A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the shell's `Toaster`.
+- `toastList` — The stack of toasts. Each has a dismiss button carrying `data-dismiss`; the shell wires the click.
+
+```ts
+export interface Toast {
+  id: string;
+  title: string;
+  detail?: string;
+  /** Sets the glyph and edge colour. Default `done`. */
+  status?: Status;
+}
+
+export interface ToastInput extends Omit<Toast, "id"> {
+  /** Milliseconds before it leaves on its own. 0 keeps it until dismissed. Default 5000; failures default to 0. */
+  timeout?: number;
+}
+
+export interface Toaster {
+  /** The toasts currently showing, oldest first. A new array whenever it changes. */
+  get: () => Toast[];
+  push: (toast: ToastInput) => string;
+  dismiss: (id: string) => void;
+  /** Call `listener` whenever the list changes. Returns an unsubscribe function. */
+  subscribe: (listener: () => void) => () => void;
+}
+
+export interface ToastListProps {
+  toasts: Toast[];
+  class?: string;
+}
 ```
 
 ## src/core/ui/tooltip.ts

@@ -31,7 +31,18 @@ export interface IsoCraneProps {
  * A gantry crane: two end frames, a beam and a trolley that carries work across. Place it over belts, stacks
  * or docks. Returns two parts (the far frame, and the rest) so things underneath sort between them.
  */
-export function isoCrane({ at = [0, 0, 0], span, axis = "x", width = 1.4, height = 2.1, status = "idle", carrying, period = 5, progress = 0.5, key }: IsoCraneProps): IsoPart[] {
+export function isoCrane({
+  at = [0, 0, 0],
+  span,
+  axis = "x",
+  width = 1.4,
+  height = 2.1,
+  status = "idle",
+  carrying,
+  period = 5,
+  progress = 0.5,
+  key,
+}: IsoCraneProps): IsoPart[] {
   const [x, y, z] = at;
   const alongX = axis === "x";
   const POST = 0.16;
@@ -64,10 +75,13 @@ export function isoCrane({ at = [0, 0, 0], span, axis = "x", width = 1.4, height
     render: (ctx) => {
       const { unit, offset } = ctx;
       const T = 0.44; // trolley length
-      const a0 = POST + 0.15, a1 = span - POST - 0.15 - T;
+      const a0 = POST + 0.15,
+        a1 = span - POST - 0.15 - T;
       const c = (width - 0.4) / 2;
-      const from = project(add(offset, P(a0, c, 0)), unit), to = project(add(offset, P(a1, c, 0)), unit);
-      const dx = to[0] - from[0], dy = to[1] - from[1];
+      const from = project(add(offset, P(a0, c, 0)), unit),
+        to = project(add(offset, P(a1, c, 0)), unit);
+      const dx = to[0] - from[0],
+        dy = to[1] - from[1];
       const hang = height * 0.42;
       const [cx, cy] = project(add(offset, P(a0 + T / 2, width / 2, height - 0.12)), unit);
       const drop = hang * unit;
@@ -75,19 +89,48 @@ export function isoCrane({ at = [0, 0, 0], span, axis = "x", width = 1.4, height
       return h(
         "g",
         null,
-        drawBox(ctx, { at: P(0, (width - 0.26) / 2, height + 0.14), size: S(span, 0.26, 0.2), tone: meta.tone, left: alongX ? (status === "idle" ? "paper" : "tint") : "paper", right: alongX ? "dense" : status === "idle" ? "hatch" : "tint" }),
+        drawBox(ctx, {
+          at: P(0, (width - 0.26) / 2, height + 0.14),
+          size: S(span, 0.26, 0.2),
+          tone: meta.tone,
+          left: alongX ? (status === "idle" ? "paper" : "tint") : "paper",
+          right: alongX ? "dense" : status === "idle" ? "hatch" : "tint",
+        }),
         h(
           "g",
           {
             style: meta.active
-              ? { "--iso-dx": `${dx.toFixed(1)}px`, "--iso-dy": `${dy.toFixed(1)}px`, animation: `iso-travel ${period}s ease-in-out infinite alternate` }
+              ? {
+                  "--iso-dx": `${dx.toFixed(1)}px`,
+                  "--iso-dy": `${dy.toFixed(1)}px`,
+                  animation: `iso-travel ${period}s ease-in-out infinite alternate`,
+                }
               : { transform: `translate(${(dx * still).toFixed(1)}px, ${(dy * still).toFixed(1)}px)` },
           },
           h("line", { x1: cx, y1: cy, x2: cx, y2: cy + drop, stroke: INK, "stroke-width": 1.25 }),
           carrying
-            ? drawBox(ctx, { at: P(a0 + T / 2 - 0.19, width / 2 - 0.19, height - 0.12 - hang - 0.38), size: [0.38, 0.38, 0.38], tone: carrying, top: "tint", left: "tint", right: "hatch" })
-            : h("path", { key: "hook", d: `M${cx} ${cy + drop}v4a3.5 3.5 0 1 1-6 0`, fill: "none", stroke: INK, "stroke-width": 1.5 }),
-          drawBox(ctx, { at: P(a0, c, height - 0.12), size: S(T, 0.4, 0.2), tone: meta.tone, top: status === "idle" ? "paper" : "solid", right: "dense" }),
+            ? drawBox(ctx, {
+                at: P(a0 + T / 2 - 0.19, width / 2 - 0.19, height - 0.12 - hang - 0.38),
+                size: [0.38, 0.38, 0.38],
+                tone: carrying,
+                top: "tint",
+                left: "tint",
+                right: "hatch",
+              })
+            : h("path", {
+                key: "hook",
+                d: `M${cx} ${cy + drop}v4a3.5 3.5 0 1 1-6 0`,
+                fill: "none",
+                stroke: INK,
+                "stroke-width": 1.5,
+              }),
+          drawBox(ctx, {
+            at: P(a0, c, height - 0.12),
+            size: S(T, 0.4, 0.2),
+            tone: meta.tone,
+            top: status === "idle" ? "paper" : "solid",
+            right: "dense",
+          }),
         ),
         frame(ctx, span - POST),
         drawBeacon(ctx, { at: P(span - POST / 2, width - POST / 2, height + 0.14), status }),

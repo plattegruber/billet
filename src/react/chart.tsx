@@ -38,7 +38,11 @@ export function Chart<P>({ chart, props, className }: { chart: ChartFn<P>; props
     >
       {render(svg)}
       {tip && (
-        <div aria-hidden className={cn(CHART_TIP_CLASS, tip.flip ? "-translate-x-[calc(100%+8px)]" : "translate-x-2")} style={{ left: tip.x, top: tip.y }}>
+        <div
+          aria-hidden
+          className={cn(CHART_TIP_CLASS, tip.flip ? "-translate-x-[calc(100%+8px)]" : "translate-x-2")}
+          style={{ left: tip.x, top: tip.y }}
+        >
           {tip.title && <div className="opacity-70">{tip.title}</div>}
           {tip.rows.map((row, i) => (
             <div key={i} className="flex items-center gap-1.5">
@@ -53,8 +57,24 @@ export function Chart<P>({ chart, props, className }: { chart: ChartFn<P>; props
         <div className="sr-only">
           <table>
             <caption>{table.caption}</caption>
-            {table.head && <thead><tr>{table.head.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>}
-            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+            {table.head && (
+              <thead>
+                <tr>
+                  {table.head.map((c, i) => (
+                    <th key={i}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {table.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((c, j) => (
+                    <td key={j}>{c}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       )}

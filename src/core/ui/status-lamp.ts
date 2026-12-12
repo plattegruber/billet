@@ -44,9 +44,16 @@ export function statusLamp({ status, showLabel = true, label, size = "md", class
     h(
       "span",
       { class: "relative inline-flex shrink-0", style: { width: `${px}px`, height: `${px}px` } },
-      meta.active && h("span", { "aria-hidden": "true", class: "absolute inset-0 animate-lamp rounded-full bg-current" }),
-      h("svg", { viewBox: "0 0 12 12", width: px, height: px, "aria-hidden": "true", class: "relative" }, statusGlyph(status)),
+      meta.active &&
+        h("span", { "aria-hidden": "true", class: "absolute inset-0 animate-lamp rounded-full bg-current" }), // rules-ignore: a round lamp halo, not a pill
+      h(
+        "svg",
+        { viewBox: "0 0 12 12", width: px, height: px, "aria-hidden": "true", class: "relative" },
+        statusGlyph(status),
+      ),
     ),
-    showLabel ? h("span", { class: "label text-ink" }, label ?? meta.label) : h("span", { class: "sr-only" }, meta.label),
+    showLabel
+      ? h("span", { class: "label text-ink" }, label ?? meta.label)
+      : h("span", { class: "sr-only" }, meta.label),
   );
 }

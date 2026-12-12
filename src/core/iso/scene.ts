@@ -29,27 +29,114 @@ export interface IsoPart {
   key?: string;
   render: (ctx: IsoCtx) => VNode;
   /**
-   * For parts that move across the floor. Given the sort depths of the other objects in the scene, return
-   * several parts to draw instead of this one (see `isoRover`, which shows one copy per depth band it crosses).
+   * For parts that move across the floor. Given the ground bounds of the scene's other objects in drawing
+   * order, return the copies to draw instead of this one, each with the index of the object it is drawn after
+   * (-1 = before them all). See `isoRover`, which shows one copy per position in the order that it passes through.
    */
-  expand?: (depths: number[]) => IsoPart[];
+  expand?: (objects: IsoBounds[]) => { after: number; part: IsoPart }[];
+}
+
+/** A part's footprint on the ground: its far corner and its near corner. */
+export interface IsoBounds {
+  min: [x: number, y: number];
+  max: [x: number, y: number];
 }
 
 /** What a parts list accepts: a part, a list of parts (flattened), or a falsy value (skipped). */
 export type IsoChild = IsoPart | null | undefined | false | IsoChild[];
 
-const flatten = (parts: IsoChild[]): (IsoPart | null | undefined | false)[] => parts.flatMap((p) => (Array.isArray(p) ? flatten(p) : [p]));
+const flatten = (parts: IsoChild[]): (IsoPart | null | undefined | false)[] =>
+  parts.flatMap((p) => (Array.isArray(p) ? flatten(p) : [p]));
 
 const depthOf = (p: IsoPart) => p.depth ?? p.at[0] + p.footprint[0] / 2 + p.at[1] + p.footprint[1] / 2 + p.at[2] * 0.01;
+const boundsOf = (p: IsoPart): IsoBounds => ({
+  min: [p.at[0], p.at[1]],
+  max: [p.at[0] + p.footprint[0], p.at[1] + p.footprint[1]],
+});
 
-/** Painter's algorithm: lower layers first, then things further from the viewer (smaller x + y). */
-function sortParts(parts: IsoChild[]) {
-  const flat = flatten(parts).filter((p): p is IsoPart => !!p);
-  const depths = flat.filter((p) => !p.expand && p.layer === 0 && p.footprint[0] + p.footprint[1] > 0).map(depthOf);
-  return flat
-    .flatMap((p) => (p.expand ? p.expand(depths) : [p]))
-    .map((p, i) => ({ p, i, depth: depthOf(p) }))
+interface Sortable {
+  p: IsoPart;
+  i: number;
+  depth: number;
+}
+
+/**
+ * Order objects back to front. Two objects whose footprints do not overlap are ordered exactly: whichever lies
+ * wholly beyond the other's far edge (in x or in y) is behind it. Only overlapping footprints, and parts with
+ * an explicit `depth`, fall back to comparing centre points.
+ */
+function orderObjects(items: Sortable[]): Sortable[] {
+  const EPS = 1e-6;
+  const byDepth = (a: Sortable, b: Sortable) => a.depth - b.depth || a.i - b.i;
+  const bounds = items.map((s) => boundsOf(s.p));
+  // before[b] = how many objects must be drawn before b; after[a] = the objects that wait for a
+  const before = items.map(() => 0);
+  const after = items.map((): number[] => []);
+  for (let a = 0; a < items.length; a++) {
+    for (let b = a + 1; b < items.length; b++) {
+      const A = bounds[a],
+        B = bounds[b];
+      let first: number | null;
+      if (items[a].p.depth !== undefined || items[b].p.depth !== undefined)
+        first = byDepth(items[a], items[b]) <= 0 ? a : b;
+      else {
+        const aBehind = A.max[0] <= B.min[0] + EPS || A.max[1] <= B.min[1] + EPS;
+        const bBehind = B.max[0] <= A.min[0] + EPS || B.max[1] <= A.min[1] + EPS;
+        if (aBehind && bBehind)
+          first = null; // side by side: they cannot overlap on screen
+        else if (aBehind) first = a;
+        else if (bBehind) first = b;
+        else first = byDepth(items[a], items[b]) <= 0 ? a : b;
+      }
+      if (first === null) continue;
+      const second = first === a ? b : a;
+      after[first].push(second);
+      before[second]++;
+    }
+  }
+  const out: Sortable[] = [];
+  const left = new Set(items.map((_, k) => k));
+  while (left.size) {
+    const ready = [...left].filter((k) => before[k] === 0);
+    // a cycle (three objects each partly in front of the next) has no right answer: take the furthest
+    const next = (ready.length ? ready : [...left]).reduce((best, k) =>
+      byDepth(items[k], items[best]) < 0 ? k : best,
+    );
+    left.delete(next);
+    out.push(items[next]);
+    for (const k of after[next]) before[k]--;
+  }
+  return out;
+}
+
+/** Painter's algorithm: lower layers first; within the object layer, back to front. */
+function sortParts(parts: IsoChild[]): Sortable[] {
+  const flat = flatten(parts)
+    .filter((p): p is IsoPart => !!p)
+    .map((p, i) => ({ p, i, depth: depthOf(p) }));
+  const fixed = flat.filter((s) => !s.p.expand);
+  const below = fixed
+    .filter((s) => s.p.layer < 0)
     .sort((a, b) => a.p.layer - b.p.layer || a.depth - b.depth || a.i - b.i);
+  const above = fixed
+    .filter((s) => s.p.layer > 0)
+    .sort((a, b) => a.p.layer - b.p.layer || a.depth - b.depth || a.i - b.i);
+  const objects = orderObjects(fixed.filter((s) => s.p.layer === 0));
+  // moving parts slot their copies in between the objects
+  const slots = new Map<number, Sortable[]>();
+  const bounds = objects.map((s) => boundsOf(s.p));
+  for (const mover of flat.filter((s) => s.p.expand)) {
+    mover.p.expand!(bounds).forEach(({ after, part }, n) => {
+      const at = Math.max(-1, Math.min(objects.length - 1, after));
+      slots.set(at, [...(slots.get(at) ?? []), { p: part, i: mover.i + n / 1000, depth: 0 }]);
+    });
+  }
+  return [...below, ...(slots.get(-1) ?? []), ...objects.flatMap((s, k) => [s, ...(slots.get(k) ?? [])]), ...above];
+}
+
+/** The order a scene will draw these parts in, back to front. Useful for testing a part you wrote. */
+export function drawOrder(parts: IsoChild[]): IsoPart[] {
+  return sortParts(parts).map((s) => s.p);
 }
 
 function renderParts(parts: IsoChild[], ctx: IsoCtx) {
@@ -71,7 +158,14 @@ export interface IsoGroupProps {
 
 /** Move a set of parts together and sort them as one unit. This is how you build your own machines. */
 export function isoGroup({ at = [0, 0, 0], size = [0, 0], depth, key }: IsoGroupProps, parts: IsoChild[]): IsoPart {
-  return { at, footprint: size, layer: 0, depth, key, render: (ctx) => h("g", null, renderParts(parts, { ...ctx, offset: add(ctx.offset, at) })) };
+  return {
+    at,
+    footprint: size,
+    layer: 0,
+    depth,
+    key,
+    render: (ctx) => h("g", null, renderParts(parts, { ...ctx, offset: add(ctx.offset, at) })),
+  };
 }
 
 const TONES: Tone[] = ["neutral", "signal", "info", "ok", "warn", "fail"];
@@ -85,10 +179,27 @@ function scenePatterns(pid: string) {
       const line = { stroke: color, "stroke-width": 1 };
       const diag = { patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" };
       return [
-        h("pattern", { id: `${pid}-hatch-${tone}`, width: 5, height: 5, ...diag }, h("line", { x1: 0, y1: 0, x2: 0, y2: 5, ...line })),
-        h("pattern", { id: `${pid}-dense-${tone}`, width: 3, height: 3, ...diag }, h("line", { x1: 0, y1: 0, x2: 0, y2: 3, ...line })),
-        h("pattern", { id: `${pid}-cross-${tone}`, width: 5, height: 5, ...diag }, h("line", { x1: 0, y1: 0, x2: 0, y2: 5, ...line }), h("line", { x1: 0, y1: 0, x2: 5, y2: 0, ...line })),
-        h("pattern", { id: `${pid}-dots-${tone}`, width: 6, height: 6, patternUnits: "userSpaceOnUse" }, h("circle", { cx: 3, cy: 3, r: 0.9, fill: color })),
+        h(
+          "pattern",
+          { id: `${pid}-hatch-${tone}`, width: 5, height: 5, ...diag },
+          h("line", { x1: 0, y1: 0, x2: 0, y2: 5, ...line }),
+        ),
+        h(
+          "pattern",
+          { id: `${pid}-dense-${tone}`, width: 3, height: 3, ...diag },
+          h("line", { x1: 0, y1: 0, x2: 0, y2: 3, ...line }),
+        ),
+        h(
+          "pattern",
+          { id: `${pid}-cross-${tone}`, width: 5, height: 5, ...diag },
+          h("line", { x1: 0, y1: 0, x2: 0, y2: 5, ...line }),
+          h("line", { x1: 0, y1: 0, x2: 5, y2: 0, ...line }),
+        ),
+        h(
+          "pattern",
+          { id: `${pid}-dots-${tone}`, width: 6, height: 6, patternUnits: "userSpaceOnUse" },
+          h("circle", { cx: 3, cy: 3, r: 0.9, fill: color }),
+        ),
       ];
     }),
   );
@@ -112,7 +223,10 @@ export interface IsoSceneProps {
  * The canvas for isometric parts. Give it the world bounds to frame and a list of parts; it works out the
  * viewBox, supplies the textures and depth-sorts. `id` must be unique in the document (shells pass one).
  */
-export function isoScene({ extent, parts, unit = 32, padding = 16, label, class: className }: IsoSceneProps, id: string): VNode {
+export function isoScene(
+  { extent, parts, unit = 32, padding = 16, label, class: className }: IsoSceneProps,
+  id: string,
+): VNode {
   const [w, d, hgt] = extent;
   const minX = -d * ISO_COS * unit - padding;
   const maxX = w * ISO_COS * unit + padding;

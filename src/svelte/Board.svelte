@@ -3,9 +3,9 @@
   import { attachBoard, board, type BoardHandlers, type BoardProps } from "../core/ui/board";
   import View from "./View.svelte";
 
-  let { onMove, onSelect, ...props }: BoardProps & BoardHandlers = $props();
+  let { onMove, onSelect, ...props }: Omit<BoardProps, "movable"> & BoardHandlers = $props();
   let el: HTMLDivElement;
   $effect(() => attachBoard(el, { onMove: (...a) => onMove?.(...a), onSelect: (id) => onSelect?.(id) }));
 </script>
 
-<div bind:this={el}><View node={board(props)} /></div>
+<div bind:this={el}><View node={board({ ...props, movable: !!onMove })} /></div>

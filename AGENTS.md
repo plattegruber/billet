@@ -12,7 +12,9 @@ src/styles/billet.css   tokens, textures, keyframes: the only file with raw colo
 src/core/               framework-free TypeScript: ALL drawing, geometry, logic, class recipes and prop types
   vnode.ts              h() and VNode: a plain description of markup; toHtml() serialises it
   ui/<component>.ts     2D components, one file each: view functions (data in, VNode out) and class recipes
-  ui/board.ts           kanban: board() draws, attachBoard() adds drag and keyboard to the DOM, moveCard() updates
+  ui/board.ts           kanban: board() draws, attachBoard() adds drag, touch and keyboard to the DOM, moveCard() updates
+  ui/field.ts …         form recipes (inputClass, SELECT, CHECKBOX, FIELD), DIALOG, dataTable(), menu() + attachMenu(),
+                        createToaster() + toastList()
   charts/               one pure function per chart: (props, env) => { svg, tip, table }
   iso/                  projection maths, scene, parts (isoBox, isoStation …), rover, crane, buildings, factoryFloor
 src/react/              React 19 shell, one file per component: renders core output, wires events and children
@@ -46,14 +48,15 @@ Svelte 5 (runes). Charts and scenes are hand-written SVG: do not add a chart or 
    choreography. Durations: 100–200 ms for feedback, up to 700 ms for data. Everything must still make sense with
    `prefers-reduced-motion`.
 6. **Signal orange is rationed.** `signal` marks what is moving now, and the single primary action. One primary
-   `Button` per view.
+   `Button` per view. `signal` is a fill: for small orange text use `text-signal-ink`, which is readable on paper.
 7. **Drawn, not floated.** 1px hairlines, 2px radius, hard offset shadows (`shadow-plate`). No blur shadows,
    gradients, glass or rounded-full pills.
 8. **Type roles.** Chrome text uses the `label` utility. Anything numeric uses `num` (mono, tabular).
    Prose uses the default sans. Do not set font families directly.
 9. **Class names are literal.** Write full Tailwind class strings and combine with `cn()`. No string-built class
    names (`bg-${tone}`); use the lookup tables in `status.ts` (`TONE_TEXT`, `TONE_VAR`).
-10. **Accessibility.** Use the native element where one exists (`<button>`, `<input type="checkbox" role="switch">`).
+10. **Accessibility.** Use the native element where one exists (`<button>`, `<dialog>`, `<select>`,
+    `<input type="checkbox" role="switch">`). Do not hard-code heading levels inside components.
     Charts and scenes take a required `label`; charts return a `table` the shell renders visually hidden.
 
 ## One file per component, relative imports
@@ -82,6 +85,9 @@ that needs). The registry is generated from the import graph, so:
 - Interaction that is more than a click (drag-and-drop, roving keys) is a framework-free DOM controller in the
   core that returns a cleanup function (`attachBoard(root, handlers)`); shells call it from an effect.
   State stays with the app: the controller reports intent (`onMove`), a pure helper applies it (`moveCard`).
+- Inner elements a consumer may want to restyle carry `data-part="<name>"` (`title`, `id`, `label`, `value` …).
+  That is the styling hook: `className="[&_[data-part=title]]:text-base"`. Add one when you add such an element;
+  do not add per-part class props.
 - One prop shape per idea, everywhere: `status`, `tone`, `label`, `size`, `at`.
 
 ## Shell conventions
@@ -102,8 +108,9 @@ that needs). The registry is generated from the import graph, so:
   `render(ctx)` using `drawBox` / `drawPlane` / `drawPolygon` / `drawBeacon`. Set `footprint` so sorting works.
   Return an array of parts when pieces must sort separately (`isoCrane` returns its far frame and the rest).
 - Moving parts stay pure CSS. `isoRover` implements `expand` and is drawn once per depth band of its route, so
-  it passes behind and in front of things correctly. Sorting compares centre points, so keep routes clear of
-  very long objects.
+  it passes behind and in front of things correctly. The scene orders objects by their footprints (what is
+  wholly behind is drawn first), so long objects sort correctly; footprints that overlap fall back to comparing
+  centres, so do not overlap them. `drawOrder(parts)` returns the order, for testing a part you wrote.
 - Tracked work is `isoLane`: every lane gets the same list of crates and shows only those inside its own volume.
   A crate whose position changes glides there; between lanes it is hidden, which is how it "enters" a machine.
   `FactoryFloor` does this for you from `items` (`{ id, at: stationId, status }`).
@@ -117,5 +124,10 @@ that needs). The registry is generated from the import graph, so:
 1. Write the drawing, logic, classes and props in its own file in `src/core`; export from `src/core/index.ts`.
 2. Add the thin wrapper to **both** shells and export it from each `index.ts`.
 3. Add it to both docs pages.
-4. Run `npm run typecheck && npm run registry` (regenerates `registry.json`, `r/*.json` and `llms.txt`).
-5. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`).
+4. Add a test in `tests/` for any logic (a pure helper, a DOM controller).
+5. Run `npm run format && npm run check && npm run registry`. `check` is types, the rule checker
+   (`scripts/check-rules.mjs`, which enforces the rules above that a machine can check), tests and formatting;
+   `registry` regenerates `registry.json`, `r/*.json` and `llms.txt`. CI runs the same and fails on drift.
+6. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`), and run
+   `npm run a11y` (axe in a real browser, both themes). New text colours must reach 4.5:1 on paper, surface and
+   sunk; `tests/tokens.test.ts` checks the tokens.

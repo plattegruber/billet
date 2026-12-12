@@ -56,12 +56,18 @@ export function workOrderList({ items, selectable, selectedId, class: className 
               selectable && "group-hover:scale-x-100",
             ),
           }),
-          h("span", { class: "num w-16 shrink-0 text-xs text-ink-3" }, item.id),
-          h("span", { class: "min-w-0 flex-1 truncate text-sm text-ink" }, item.title),
+          h("span", { "data-part": "id", class: "num w-16 shrink-0 text-xs text-ink-3" }, item.id),
+          h("span", { "data-part": "title", class: "min-w-0 flex-1 truncate text-sm text-ink" }, item.title),
           item.assignee && h("span", { class: "num hidden shrink-0 text-xs text-ink-3 sm:inline" }, item.assignee),
-          item.stage && h("span", { class: badgeClass({ class: "hidden shrink-0 sm:inline-flex" }) }, h("span", { class: badgeTextClass() }, item.stage)),
+          item.stage &&
+            h(
+              "span",
+              { class: badgeClass({ class: "hidden shrink-0 sm:inline-flex" }) },
+              h("span", { class: badgeTextClass() }, item.stage),
+            ),
           statusLamp({ status: item.status, class: "w-20 shrink-0" }),
-          item.age && h("span", { class: "num w-14 shrink-0 text-right text-xs text-ink-2" }, item.age),
+          item.age &&
+            h("span", { "data-part": "age", class: "num w-14 shrink-0 text-right text-xs text-ink-2" }, item.age),
         ),
       );
     }),

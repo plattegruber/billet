@@ -2,7 +2,8 @@ import { cn } from "../cn";
 
 /** Classes for the parts of a Panel: a hairline sheet with registration ticks in the corners. */
 export const PANEL = {
-  root: (grain?: boolean, className?: string) => cn("relative min-w-0 rounded-sm border border-line bg-surface", grain && "tx-grain", className),
+  root: (grain?: boolean, className?: string) =>
+    cn("relative min-w-0 rounded-sm border border-line bg-surface", grain && "tx-grain", className),
   header: "relative z-1 flex min-h-10 items-center gap-2 border-b border-line px-3.5 py-2",
   code: "num text-[11px] text-ink-3",
   title: "label text-ink",

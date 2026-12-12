@@ -20,7 +20,10 @@ export interface YieldGaugeProps {
  */
 export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, caption, size = 220 }, { id }) => {
   const v = clamp(value, 0, 1);
-  const r = 80, cx = 100, cy = 96, sw = 14;
+  const r = 80,
+    cx = 100,
+    cy = 96,
+    sw = 14;
   const len = Math.PI * r;
   const tone: Tone = target !== undefined && v < target ? (v < target - 0.1 ? "fail" : "warn") : "ok";
   const arc = `M${cx - r} ${cy}A${r} ${r} 0 0 1 ${cx + r} ${cy}`;
@@ -42,13 +45,23 @@ export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, cap
       "g",
       null,
       h("line", { x1, y1, x2, y2, stroke: "var(--color-ink)", "stroke-width": 2 }),
-      h("text", { x: tx, y: ty, "text-anchor": target > 0.5 ? "start" : "end", class: "label fill-ink-2 text-[9px]" }, Math.round(target * 100)),
+      h(
+        "text",
+        { x: tx, y: ty, "text-anchor": target > 0.5 ? "start" : "end", class: "label fill-ink-2 text-[9px]" },
+        Math.round(target * 100),
+      ),
     );
   }
   return {
     svg: h(
       "svg",
-      { viewBox: `-16 -8 232 ${caption ? 138 : 122}`, width: size, role: "img", "aria-label": `${label}: ${(v * 100).toFixed(1)}%${target !== undefined ? `, target ${Math.round(target * 100)}%` : ""}`, class: "block h-auto max-w-full" },
+      {
+        viewBox: `-16 -8 232 ${caption ? 138 : 122}`,
+        width: size,
+        role: "img",
+        "aria-label": `${label}: ${(v * 100).toFixed(1)}%${target !== undefined ? `, target ${Math.round(target * 100)}%` : ""}`,
+        class: "block h-auto max-w-full",
+      },
       h("defs", null, texturePattern(id, "cross", "var(--color-ink-3)", 4)),
       // scrap: the whole track, hatched
       h("path", { d: arc, fill: "none", stroke: "var(--color-sunk)", "stroke-width": sw }),
@@ -63,7 +76,12 @@ export const yieldGauge: ChartFn<YieldGaugeProps> = ({ value, target, label, cap
         "stroke-dashoffset": len * (1 - v),
         style: { transition: "stroke-dashoffset 700ms var(--ease-snap), stroke 300ms" },
       }),
-      h("path", { d: `M${cx - r - sw / 2} ${cy}A${r + sw / 2} ${r + sw / 2} 0 0 1 ${cx + r + sw / 2} ${cy}`, fill: "none", stroke: "var(--color-ink)", "stroke-width": 1 }),
+      h("path", {
+        d: `M${cx - r - sw / 2} ${cy}A${r + sw / 2} ${r + sw / 2} 0 0 1 ${cx + r + sw / 2} ${cy}`,
+        fill: "none",
+        stroke: "var(--color-ink)",
+        "stroke-width": 1,
+      }),
       ticks,
       needle,
       h("text", { x: cx, y: 58, "text-anchor": "middle", class: "label fill-ink-3 text-[10px]" }, label),

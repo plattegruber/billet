@@ -9,7 +9,14 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "rules": "node scripts/check-rules.mjs",
+    "a11y": "node scripts/a11y.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "registry": "node scripts/build-registry.mjs",
+    "registry:check": "node scripts/build-registry.mjs && git diff --exit-code -- registry.json r llms.txt",
+    "check": "npm run typecheck && npm run rules && npm test && npm run format:check",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -25,14 +32,21 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
+    "jsdom": "^31.2.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.60.2",
     "svelte-check": "^4.8.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vite": "^8.4.2",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
   }
 }

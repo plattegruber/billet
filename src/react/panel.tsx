@@ -12,15 +12,22 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   flush?: boolean;
   /** Adds paper grain to the surface. */
   grain?: boolean;
+  /** Heading level of the title, to fit the page outline. Default 3. */
+  level?: 2 | 3 | 4 | 5;
 }
-export function Panel({ title, code, actions, flush, grain, className, children, ...props }: PanelProps) {
+export function Panel({ title, code, actions, flush, grain, level = 3, className, children, ...props }: PanelProps) {
+  const Heading = `h${level}` as const;
   return (
     <section {...props} className={PANEL.root(grain, className)}>
-      {PANEL.ticks.map((c) => <span key={c} aria-hidden className={c} />)}
+      {PANEL.ticks.map((c) => (
+        <span key={c} aria-hidden className={c} />
+      ))}
       {(title || actions) && (
         <header className={PANEL.header}>
           {code && <span className={PANEL.code}>{code}</span>}
-          <h3 className={PANEL.title}>{title}</h3>
+          <Heading data-part="title" className={PANEL.title}>
+            {title}
+          </Heading>
           <div className={PANEL.actions}>{actions}</div>
         </header>
       )}

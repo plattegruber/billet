@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-field",
+  "type": "registry:item",
+  "title": "svelte-field",
+  "description": "field for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Field.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Field.svelte",
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { FIELD } from \"../core/ui/field\";\n\n  interface Props {\n    label: string;\n    /** Helper text under the control. */\n    hint?: string;\n    /** Validation message; replaces the hint and is announced. Also set `invalid` on the control. */\n    error?: string;\n    class?: string;\n    /** One control. The label wraps it, so no `id` wiring is needed. */\n    children?: Snippet;\n  }\n  let { label, hint, error, class: className, children }: Props = $props();\n</script>\n\n<label class={FIELD.root(className)}>\n  <span data-part=\"label\" class={FIELD.label}>{label}</span>\n  {@render children?.()}\n  {#if error}\n    <span role=\"alert\" data-part=\"error\" class={FIELD.error}>{error}</span>\n  {:else if hint}\n    <span data-part=\"hint\" class={FIELD.hint}>{hint}</span>\n  {/if}\n</label>\n"
+    }
+  ]
+}

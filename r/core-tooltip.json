@@ -11,7 +11,7 @@
       "path": "src/core/ui/tooltip.ts",
       "type": "registry:file",
       "target": "billet/core/ui/tooltip.ts",
-      "content": "\n/** Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation. */\nexport const TOOLTIP_CLASS = \"max-w-64 rounded-xs bg-ink px-2 py-1 text-xs text-paper\";\n"
+      "content": "/** Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation. */\nexport const TOOLTIP_CLASS = \"max-w-64 rounded-xs bg-ink px-2 py-1 text-xs text-paper\";\n"
     }
   ]
 }

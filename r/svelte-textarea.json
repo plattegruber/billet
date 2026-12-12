@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-textarea",
+  "type": "registry:item",
+  "title": "svelte-textarea",
+  "description": "textarea for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Textarea.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Textarea.svelte",
+      "content": "<script lang=\"ts\">\n  import type { HTMLTextareaAttributes } from \"svelte/elements\";\n  import { textareaClass, type InputOptions } from \"../core/ui/field\";\n\n  let {\n    invalid,\n    class: className,\n    value = $bindable(),\n    ...rest\n  }: Omit<InputOptions, \"size\"> & Omit<HTMLTextareaAttributes, \"class\"> = $props();\n</script>\n\n<textarea {...rest} bind:value aria-invalid={invalid || undefined} class={textareaClass({ invalid, class: className })}\n></textarea>\n"
+    }
+  ]
+}

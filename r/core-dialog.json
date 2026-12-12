@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-dialog",
+  "type": "registry:item",
+  "title": "core-dialog",
+  "description": "Framework-free drawing and logic for dialog.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/dialog.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/dialog.ts",
+      "content": "import { cn } from \"../cn\";\n\n/** Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it). */\nexport const DIALOG = {\n  root: (className?: string) =>\n    cn(\n      \"m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-sm border border-ink bg-surface p-0 text-ink shadow-plate backdrop:bg-ink/45 open:animate-enter\",\n      className,\n    ),\n  header: \"flex min-h-11 items-center gap-2 border-b border-line px-4 py-2\",\n  title: \"label text-ink\",\n  close: \"ml-auto\",\n  body: \"p-4 text-sm leading-6 text-ink-2\",\n  footer: \"flex justify-end gap-2 border-t border-line px-4 py-3\",\n};\n\n/** True when a click on the dialog element landed on its backdrop, not its content. */\nexport function isBackdropClick(e: {\n  target: EventTarget | null;\n  currentTarget: EventTarget | null;\n  clientX: number;\n  clientY: number;\n}) {\n  if (e.target !== e.currentTarget || !(e.currentTarget instanceof Element)) return false;\n  const r = e.currentTarget.getBoundingClientRect();\n  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;\n}\n"
+    }
+  ]
+}

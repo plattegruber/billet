@@ -1,0 +1,155 @@
+import { cn } from "../cn";
+import { h, type VNode } from "../vnode";
+import { buttonClass, type ButtonOptions } from "./button";
+import { KBD_CLASS } from "./kbd";
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  /** Shortcut hint shown on the right, e.g. "⌘K". */
+  kbd?: string;
+  /** A destructive action: fail tone. */
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
+  /** Text of the trigger button. */
+  label: string;
+  items: MenuItem[];
+  /** Which edge of the trigger the menu lines up with. Default "start". */
+  align?: "start" | "end";
+  class?: string;
+}
+
+/** A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work. */
+export function menu({ label, items, align = "start", variant, size, class: className }: MenuProps): VNode {
+  return h(
+    "div",
+    { "data-menu": "", class: cn("relative inline-flex", className) },
+    h(
+      "button",
+      {
+        type: "button",
+        "data-menu-trigger": "",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        class: buttonClass({ variant, size }),
+      },
+      h(
+        "span",
+        { class: "relative inline-flex items-center gap-[inherit]" },
+        label,
+        h(
+          "svg",
+          { viewBox: "0 0 12 12", "aria-hidden": "true", class: "size-2.5" },
+          h("path", { d: "M2.5 4.5 6 8l3.5-3.5", fill: "none", stroke: "currentColor", "stroke-width": 1.5 }),
+        ),
+      ),
+    ),
+    h(
+      "div",
+      {
+        role: "menu",
+        "aria-label": label,
+        class: cn(
+          "absolute top-full z-30 mt-1.5 hidden min-w-44 animate-enter data-open:block rounded-sm border border-ink bg-surface p-1 shadow-plate",
+          align === "end" ? "right-0" : "left-0",
+        ),
+      },
+      items.map((item) =>
+        h(
+          "button",
+          {
+            key: item.id,
+            type: "button",
+            role: "menuitem",
+            tabindex: -1,
+            "data-id": item.id,
+            disabled: item.disabled || undefined,
+            class: cn(
+              "flex w-full cursor-default items-center gap-3 rounded-xs px-2 py-1.5 text-left text-sm outline-none hover:bg-sunk focus-visible:bg-sunk focus-visible:focus-ring disabled:opacity-40",
+              item.danger ? "text-fail" : "text-ink",
+            ),
+          },
+          h("span", { class: "flex-1 whitespace-nowrap" }, item.label),
+          item.kbd && h("kbd", { key: "kbd", class: KBD_CLASS }, item.kbd),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Make a rendered `menu` interactive (open state lives on the element as `data-open`, so re-renders do not close it): click or ArrowDown opens it, arrows / Home / End move, Enter or click
+ * chooses, Escape or a click outside closes and returns focus to the trigger. Returns a cleanup function.
+ */
+export function attachMenu(root: HTMLElement, on: { onSelect?: (id: string) => void }): () => void {
+  const trigger = () => root.querySelector<HTMLElement>("[data-menu-trigger]");
+  const list = () => root.querySelector<HTMLElement>("[role=menu]");
+  const items = () => [...root.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)")];
+  const isOpen = () => !!list()?.hasAttribute("data-open");
+  const open = (focusLast = false) => {
+    const l = list();
+    if (!l) return;
+    l.setAttribute("data-open", "");
+    trigger()?.setAttribute("aria-expanded", "true");
+    const all = items();
+    all[focusLast ? all.length - 1 : 0]?.focus();
+  };
+  const close = (refocus = true) => {
+    const l = list();
+    if (!l || !l.hasAttribute("data-open")) return;
+    l.removeAttribute("data-open");
+    trigger()?.setAttribute("aria-expanded", "false");
+    if (refocus) trigger()?.focus();
+  };
+  const click = (e: MouseEvent) => {
+    const t = e.target as Element;
+    if (t.closest("[data-menu-trigger]")) return isOpen() ? close() : open();
+    const item = t.closest<HTMLElement>("[role=menuitem]");
+    if (item) {
+      close();
+      on.onSelect?.(item.dataset.id!);
+    }
+  };
+  const keydown = (e: KeyboardEvent) => {
+    if (!isOpen()) {
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && (e.target as Element).closest("[data-menu-trigger]")) {
+        e.preventDefault();
+        open(e.key === "ArrowUp");
+      }
+      return;
+    }
+    const all = items();
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to =
+      e.key === "ArrowDown"
+        ? (i + 1) % all.length
+        : e.key === "ArrowUp"
+          ? (i - 1 + all.length) % all.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? all.length - 1
+              : -1;
+    if (to >= 0) {
+      e.preventDefault();
+      all[to]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Tab") close(false);
+  };
+  const outside = (e: PointerEvent) => {
+    if (!root.contains(e.target as Node)) close(false);
+  };
+  root.addEventListener("click", click);
+  root.addEventListener("keydown", keydown);
+  document.addEventListener("pointerdown", outside);
+  return () => {
+    root.removeEventListener("click", click);
+    root.removeEventListener("keydown", keydown);
+    document.removeEventListener("pointerdown", outside);
+  };
+}

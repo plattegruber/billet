@@ -31,7 +31,7 @@ export function stamp({ verdict, by, settled, class: className }: StampProps): V
     {
       class: cn(
         "inline-flex flex-col items-center rounded-sm border-2 border-current px-2.5 py-1 outline-1 outline-offset-2 outline-current",
-        "mask-[radial-gradient(circle_at_30%_40%,#000_55%,rgba(0,0,0,.72)_100%)]",
+        "stamp-ink",
         settled ? "" : "animate-stamp",
         TONE_TEXT[v.tone],
         className,
@@ -39,6 +39,6 @@ export function stamp({ verdict, by, settled, class: className }: StampProps): V
       style: settled ? { rotate: v.tilt } : { "--bl-stamp-tilt": v.tilt },
     },
     h("span", { class: "font-label text-base leading-5 font-bold tracking-[0.14em] uppercase" }, v.text),
-    by && h("span", { class: "num text-[10px] leading-3 opacity-80" }, by),
+    by && h("span", { class: "num text-[10px] leading-3" }, by),
   );
 }

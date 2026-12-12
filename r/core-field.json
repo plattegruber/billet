@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-field",
+  "type": "registry:item",
+  "title": "core-field",
+  "description": "Framework-free drawing and logic for field.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/field.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/field.ts",
+      "content": "import { cn } from \"../cn\";\n\nexport interface InputOptions {\n  /** Marks the control as failing validation: fail-tone border, and `aria-invalid` in the shells. */\n  invalid?: boolean;\n  size?: \"sm\" | \"md\";\n  class?: string;\n}\n\nconst CONTROL =\n  \"w-full rounded-sm border bg-surface text-ink outline-none transition-[border-color] duration-150 placeholder:text-ink-3 hover:border-ink-3 focus-visible:border-ink focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-45\";\n\n/** Classes for a native `<input>`. */\nexport function inputClass({ invalid, size = \"md\", class: className }: InputOptions = {}) {\n  return cn(\n    CONTROL,\n    size === \"sm\" ? \"h-7 px-2 text-xs\" : \"h-9 px-2.5 text-sm\",\n    invalid ? \"border-fail\" : \"border-line\",\n    className,\n  );\n}\n\n/** Classes for a native `<textarea>`. */\nexport function textareaClass({ invalid, class: className }: InputOptions = {}) {\n  return cn(CONTROL, \"min-h-20 px-2.5 py-2 text-sm leading-5\", invalid ? \"border-fail\" : \"border-line\", className);\n}\n\n/** Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it. */\nexport const SELECT = {\n  root: (className?: string) => cn(\"relative inline-flex w-full\", className),\n  select: (o: InputOptions = {}) => inputClass({ ...o, class: cn(\"cursor-default appearance-none pr-8\", o.class) }),\n  chevron: \"pointer-events-none absolute top-1/2 right-2.5 size-3 -translate-y-1/2 text-ink-2\",\n  /** Path for the chevron, in a 12×12 viewBox. */\n  chevronPath: \"M2.5 4.5 6 8l3.5-3.5\",\n};\n\n/** Classes for a checkbox built on `<label><input type=\"checkbox\">`. The mark is a drawn tick, not a colour change alone. */\nexport const CHECKBOX = {\n  root: (className?: string) =>\n    cn(\"group inline-flex cursor-default items-center gap-2 text-sm text-ink has-disabled:opacity-45\", className),\n  input: \"peer sr-only\",\n  box: \"flex size-4 shrink-0 items-center justify-center rounded-xs border border-ink bg-surface text-surface transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:focus-ring\",\n  /** Path for the tick, in a 12×12 viewBox. */\n  markPath: \"M2.5 6.2 5 8.7 9.5 3.6\",\n};\n\n/** Classes for a labelled form row: label, control, then a hint or an error. */\nexport const FIELD = {\n  root: (className?: string) => cn(\"flex min-w-0 flex-col gap-1.5\", className),\n  label: \"label text-ink-2\",\n  hint: \"text-xs leading-4 text-ink-3\",\n  error: \"flex items-center gap-1.5 text-xs leading-4 text-fail\",\n};\n"
+    }
+  ]
+}

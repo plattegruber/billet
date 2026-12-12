@@ -13,7 +13,7 @@
       "path": "src/svelte/Badge.svelte",
       "type": "registry:file",
       "target": "billet/svelte/Badge.svelte",
-      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { badgeClass, badgeTextClass, type BadgeOptions } from \"../core/ui/badge\";\n\n  let { tone, variant, class: className, children }: BadgeOptions & { children?: Snippet } = $props();\n</script>\n\n<span class={badgeClass({ tone, variant, class: className })}><span class={badgeTextClass(variant)}>{@render children?.()}</span></span>\n"
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { badgeClass, badgeTextClass, type BadgeOptions } from \"../core/ui/badge\";\n\n  let { tone, variant, class: className, children }: BadgeOptions & { children?: Snippet } = $props();\n</script>\n\n<span class={badgeClass({ tone, variant, class: className })}>\n  <span class={badgeTextClass(variant)}>{@render children?.()}</span>\n</span>\n"
     }
   ]
 }

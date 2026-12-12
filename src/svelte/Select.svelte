@@ -1,0 +1,24 @@
+<script lang="ts">
+  // A native <select> with Billet's border and chevron. Pass <option> elements as children.
+  import type { Snippet } from "svelte";
+  import type { HTMLSelectAttributes } from "svelte/elements";
+  import { SELECT, type InputOptions } from "../core/ui/field";
+
+  let {
+    invalid,
+    size,
+    class: className,
+    value = $bindable(),
+    children,
+    ...rest
+  }: InputOptions & Omit<HTMLSelectAttributes, "class" | "size"> & { children?: Snippet } = $props();
+</script>
+
+<span class={SELECT.root(className)}>
+  <select {...rest} bind:value aria-invalid={invalid || undefined} class={SELECT.select({ invalid, size })}>
+    {@render children?.()}
+  </select>
+  <svg viewBox="0 0 12 12" aria-hidden="true" class={SELECT.chevron}>
+    <path d={SELECT.chevronPath} fill="none" stroke="currentColor" stroke-width="1.5" />
+  </svg>
+</span>

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types (core, React shell, Svelte shell)
+        run: npm run typecheck
+      - name: Design rules from AGENTS.md
+        run: npm run rules
+      - name: Unit and DOM tests
+        run: npm test
+      - name: Formatting
+        run: npm run format:check
+      - name: Registry and llms.txt are up to date
+        run: npm run registry:check
+      - name: Build
+        run: npx vite build
+      - name: Accessibility audit (axe, both themes)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run a11y

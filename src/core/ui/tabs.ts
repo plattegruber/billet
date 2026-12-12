@@ -10,7 +10,8 @@ export const TABS = {
       "hover:text-ink data-selected:text-ink focus-visible:focus-ring data-focus-visible:focus-ring disabled:opacity-40 data-disabled:opacity-40",
       className,
     ),
-  marker: "absolute inset-x-2 bottom-0 h-0.5 origin-center scale-x-0 bg-signal transition-transform duration-200 ease-snap group-data-selected:scale-x-100",
+  marker:
+    "absolute inset-x-2 bottom-0 h-0.5 origin-center scale-x-0 bg-signal transition-transform duration-200 ease-snap group-data-selected:scale-x-100",
   panel: (className?: string) => cn("pt-3.5 outline-none focus-visible:focus-ring", className),
 };
 

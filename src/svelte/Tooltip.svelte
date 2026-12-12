@@ -4,7 +4,12 @@
   import { cn } from "../core/cn";
   import { TOOLTIP_CLASS } from "../core/ui/tooltip";
 
-  let { content, delay = 300, class: className, children }: { content: string; delay?: number; class?: string; children?: Snippet } = $props();
+  let {
+    content,
+    delay = 300,
+    class: className,
+    children,
+  }: { content: string; delay?: number; class?: string; children?: Snippet } = $props();
   const id = $props.id();
   let open = $state(false);
   let host: HTMLSpanElement;
@@ -35,5 +40,16 @@
   onkeydown={(e) => e.key === "Escape" && hide()}
 >
   {@render children?.()}
-  <span {id} role="tooltip" class={cn(TOOLTIP_CLASS, "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 w-max -translate-x-1/2", open ? "animate-enter" : "hidden", className)}>{content}</span>
+  <span
+    {id}
+    role="tooltip"
+    class={cn(
+      TOOLTIP_CLASS,
+      "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 w-max -translate-x-1/2",
+      open ? "animate-enter" : "hidden",
+      className,
+    )}
+  >
+    {content}
+  </span>
 </span>

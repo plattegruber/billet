@@ -5,7 +5,7 @@ import { add, project, type Vec3 } from "./projection";
 import type { IsoPart } from "./scene";
 
 const SIZE = 0.36;
-const STEP = 350; // ms: the short first leg of a move; the main leg takes twice as long
+const STEP = 230; // ms: the short first leg of a move; the main leg takes twice as long (690 ms in all)
 
 export interface IsoLaneCrate {
   /** Identity. A crate with the same id glides to its new position when `at` changes. */
@@ -48,10 +48,23 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
       const { unit, offset } = ctx;
       const [x, y, z] = add(offset, at);
       const [w, d] = size;
-      const P = (px: number, py: number, pz: number) => project([px, py, pz], unit).map((n) => n.toFixed(1)).join(",");
+      const P = (px: number, py: number, pz: number) =>
+        project([px, py, pz], unit)
+          .map((n) => n.toFixed(1))
+          .join(",");
       // silhouette of the box above the surface
-      const outline = [P(x, y + d, z + height), P(x, y, z + height), P(x + w, y, z + height), P(x + w, y, z), P(x + w, y + d, z), P(x, y + d, z)].join(" ");
-      const clip = `${ctx.pid}-lane-${[x, y, z].map((n) => n.toFixed(2)).join("_").replace(/[.-]/g, "p")}`;
+      const outline = [
+        P(x, y + d, z + height),
+        P(x, y, z + height),
+        P(x + w, y, z + height),
+        P(x + w, y, z),
+        P(x + w, y + d, z),
+        P(x, y + d, z),
+      ].join(" ");
+      const clip = `${ctx.pid}-lane-${[x, y, z]
+        .map((n) => n.toFixed(2))
+        .join("_")
+        .replace(/[.-]/g, "p")}`;
       const local = { ...ctx, offset: [0, 0, 0] as Vec3 };
       const [tx, ty] = project([SIZE / 2, SIZE / 2, SIZE], unit);
       const move = (delay: number, ms: number) => `transform ${ms}ms cubic-bezier(0.45, 0, 0.55, 1) ${delay}ms`;
@@ -67,20 +80,49 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
           // Three nested moves, one per world axis, so a crate turns corners instead of cutting across.
           return h(
             "g",
-            { key: c.id, style: { transform: shift(project([cx, 0, 0], unit)), transition: alongX ? move(STEP, STEP * 2) : move(0, STEP) } },
+            {
+              key: c.id,
+              style: {
+                transform: shift(project([cx, 0, 0], unit)),
+                transition: alongX ? move(STEP, STEP * 2) : move(0, STEP),
+              },
+            },
             h(
               "g",
-              { style: { transform: shift(project([0, cy, 0], unit)), transition: alongX ? move(0, STEP) : move(STEP, STEP * 2) } },
+              {
+                style: {
+                  transform: shift(project([0, cy, 0], unit)),
+                  transition: alongX ? move(0, STEP) : move(STEP, STEP * 2),
+                },
+              },
               h(
                 "g",
                 { style: { transform: shift(project([0, 0, cz], unit)), transition: move(STEP, STEP * 2) } },
-                drawBox(local, { size: [SIZE, SIZE, SIZE], tone: c.highlight ? "signal" : tone, top: c.highlight ? "solid" : "tint", left: c.highlight ? "solid" : "tint", right: "hatch" }),
+                drawBox(local, {
+                  size: [SIZE, SIZE, SIZE],
+                  tone: c.highlight ? "signal" : tone,
+                  top: c.highlight ? "solid" : "tint",
+                  left: c.highlight ? "solid" : "tint",
+                  right: "hatch",
+                }),
                 c.highlight &&
                   h(
                     "g",
                     { key: "pennant" },
-                    h("line", { x1: tx, y1: ty, x2: tx, y2: ty - 13, stroke: "var(--color-ink)", "stroke-width": 1.25 }),
-                    h("path", { d: `M${tx} ${ty - 13}l8 3.5-8 3.5Z`, fill: "var(--color-signal)", stroke: "var(--color-ink)", "stroke-width": 1 }),
+                    h("line", {
+                      x1: tx,
+                      y1: ty,
+                      x2: tx,
+                      y2: ty - 13,
+                      stroke: "var(--color-ink)",
+                      "stroke-width": 1.25,
+                    }),
+                    h("path", {
+                      d: `M${tx} ${ty - 13}l8 3.5-8 3.5Z`,
+                      fill: "var(--color-signal)",
+                      stroke: "var(--color-ink)",
+                      "stroke-width": 1,
+                    }),
                   ),
               ),
             ),

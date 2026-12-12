@@ -1,0 +1,9 @@
+# generated
+r/
+registry.json
+llms.txt
+dist/
+dist-single*/
+package-lock.json
+# whitespace between rendered nodes is significant here
+src/svelte/View.svelte

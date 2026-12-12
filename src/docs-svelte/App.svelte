@@ -2,6 +2,7 @@
   // The Svelte shell, exercised end to end with the same simulation as the React docs.
   import {
     STATUSES,
+    createToaster,
     formatDuration,
     formatNumber,
     isoAgent,
@@ -12,7 +13,10 @@
     isoStack,
     isoStation,
     moveCard,
+    nextSort,
+    sortRows,
     type Status,
+    type TableSort,
     type Verdict,
   } from "@/core";
   import {
@@ -20,17 +24,24 @@
     Badge,
     Board,
     Button,
+    Checkbox,
     CycleStrip,
+    DataTable,
+    Dialog,
     FactoryFloor,
+    Field,
     FlowRibbon,
+    Input,
     IsoScene,
     Kbd,
     LoadMatrix,
     LogStream,
+    Menu,
     Meter,
     Panel,
     Pipeline,
     RunTape,
+    Select,
     Sparkline,
     Stamp,
     Stat,
@@ -42,13 +53,47 @@
     Tabs,
     TaskGraph,
     Texture,
+    Textarea,
     Timeline,
+    Toaster,
     Tooltip,
     TrendChart,
     WorkOrderList,
     YieldGauge,
   } from "@/svelte";
+  import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "../docs/basics";
   import { yardScene } from "../docs/yard";
+
+  const toaster = createToaster();
+  let formTitle = $state("");
+  let formTouched = $state(false);
+  let formStation = $state("Build");
+  let formReview = $state(true);
+  let formMissing = $derived(formTouched && !formTitle.trim());
+  let dialogOpen = $state(false);
+  let tableSort = $state<TableSort | undefined>({ column: "duration", direction: "desc" });
+  let tableSelected = $state("R-2293");
+  function submitOrder(e: SubmitEvent) {
+    e.preventDefault();
+    formTouched = true;
+    if (!formTitle.trim()) return;
+    toaster.push({
+      title: `Queued “${formTitle.trim()}”`,
+      detail: `Starts at ${formStation}${formReview ? ", with human review" : ""}.`,
+      status: "queued",
+    });
+    formTitle = "";
+    formTouched = false;
+  }
+  function orderAction(id: string) {
+    if (id === "scrap") dialogOpen = true;
+    else
+      toaster.push({
+        title: id === "retry" ? "Retry dispatched" : "Requeued",
+        detail: "WO-1093 · Builder-1",
+        status: id === "retry" ? "running" : "queued",
+      });
+  }
   import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "../docs/project";
   import { floorItems, initialState, step } from "../docs/sim";
 
@@ -81,16 +126,23 @@
   const matrix = ["Plan", "Build", "Test", "Review"].map((name, r) => ({
     id: name,
     label: name,
-    values: HOURS.map((_, c) => Math.min(1, Math.max(0.04, 0.5 + Math.sin((c + r * 5) / 3.2) * 0.38 + (r === 1 ? 0.18 : 0) + Math.cos(c * (r + 2)) * 0.1))),
+    values: HOURS.map((_, c) =>
+      Math.min(
+        1,
+        Math.max(0.04, 0.5 + Math.sin((c + r * 5) / 3.2) * 0.38 + (r === 1 ? 0.18 : 0) + Math.cos(c * (r + 2)) * 0.1),
+      ),
+    ),
   }));
 </script>
 
 <div class="tx-grain min-h-screen bg-paper text-ink">
-  <header class="sticky top-0 z-20 border-b border-ink bg-paper/90 backdrop-blur-sm">
+  <header class="sticky top-0 z-20 border-b border-ink bg-paper">
     <div class="mx-auto flex h-12 max-w-[1180px] items-center gap-4 px-5">
       <span class="font-label text-lg font-bold tracking-[0.18em] uppercase">Billet</span>
       <Badge tone="signal">Svelte<span class="max-sm:hidden">&nbsp;shell</span></Badge>
-      <a href="./" class="label text-ink-3 outline-none hover:text-ink focus-visible:focus-ring max-sm:hidden">React docs →</a>
+      <a href="./" class="label text-ink-3 outline-none hover:text-ink focus-visible:focus-ring max-sm:hidden">
+        React docs →
+      </a>
       <div class="ml-auto flex items-center gap-3">
         <Switch bind:checked={live}><span class="label">Running</span></Switch>
         <Switch bind:checked={dark}><span class="label">Night</span></Switch>
@@ -101,13 +153,21 @@
   <main class="relative z-1 mx-auto flex max-w-[1180px] flex-col gap-4 px-5 pt-8 pb-24">
     <div class="flex flex-col gap-2 pb-2">
       <h1 class="text-3xl font-medium tracking-tight">The same core, rendered by Svelte 5.</h1>
-      <p class="max-w-2xl text-sm leading-6 text-ink-2">Every drawing, class recipe and prop type on this page comes from <span class="num text-ink">src/core</span>. The Svelte files only render what the core returns and wire up events.</p>
+      <p class="max-w-2xl text-sm leading-6 text-ink-2">
+        Every drawing, class recipe and prop type on this page comes from <span class="num text-ink">src/core</span>.
+        The Svelte files only render what the core returns and wire up events.
+      </p>
     </div>
 
-    <Panel code="A-00" title="Line 1 · live" flush>
+    <Panel level={2} code="A-00" title="Line 1 · live" flush>
       {#snippet actions()}
-        {#if sim.incident}<Badge tone={sim.incident.kind === "failed" ? "fail" : "warn"} variant="solid">{sim.incident.kind === "failed" ? "Test failing" : "Awaiting approval"}</Badge>{/if}
-        <StatusLamp status={live ? (sim.incident ? sim.incident.kind : "running") : "idle"} label={live ? undefined : "Paused"} />
+        {#if sim.incident}<Badge tone={sim.incident.kind === "failed" ? "fail" : "warn"} variant="solid">
+            {sim.incident.kind === "failed" ? "Test failing" : "Awaiting approval"}
+          </Badge>{/if}
+        <StatusLamp
+          status={live ? (sim.incident ? sim.incident.kind : "running") : "idle"}
+          label={live ? undefined : "Paused"}
+        />
       {/snippet}
       <div class="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
         <FactoryFloor
@@ -115,29 +175,67 @@
           items={floorItems(sim.orders)}
           highlight={sim.orders[0].id}
           title="LINE 1 — MAIN"
-          stations={live ? sim.stations : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
+          stations={live
+            ? sim.stations
+            : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
           rework={{ from: "test", to: "build", active: sim.incident?.station === "test" }}
           class="shrink-0"
         />
       </div>
       <div class="grid grid-cols-2 border-t border-line md:grid-cols-4">
-        <Stat class="border-line p-3.5 md:border-r" label="Shipped today" value={formatNumber(sim.shipped)} unit="PRs" delta={0.124}>
+        <Stat
+          class="border-line p-3.5 md:border-r"
+          label="Shipped today"
+          value={formatNumber(sim.shipped)}
+          unit="PRs"
+          delta={0.124}
+        >
           <Sparkline data={sim.throughput} label="Throughput, last 24 hours" format={(v) => `${v}/h`} />
         </Stat>
-        <Stat class="border-line p-3.5 md:border-r" label="First-pass yield" value={(yieldRatio * 100).toFixed(1)} unit="%" delta={-0.011}>
-          <Meter size="sm" value={yieldRatio} target={0.95} tone={yieldRatio < 0.93 ? "warn" : "ok"} ariaLabel="Yield vs target" />
+        <Stat
+          class="border-line p-3.5 md:border-r"
+          label="First-pass yield"
+          value={(yieldRatio * 100).toFixed(1)}
+          unit="%"
+          delta={-0.011}
+        >
+          <Meter
+            size="sm"
+            value={yieldRatio}
+            target={0.95}
+            tone={yieldRatio < 0.93 ? "warn" : "ok"}
+            ariaLabel="Yield vs target"
+          />
         </Stat>
-        <Stat class="border-line p-3.5 md:border-r" label="Cycle time p50" value={formatDuration(p50)} delta={-0.082} lowerIsBetter>
-          <Sparkline data={sim.cycle.slice(-30)} tone="info" label="Recent cycle times" format={(v) => formatDuration(v)} />
+        <Stat
+          class="border-line p-3.5 md:border-r"
+          label="Cycle time p50"
+          value={formatDuration(p50)}
+          delta={-0.082}
+          lowerIsBetter
+        >
+          <Sparkline
+            data={sim.cycle.slice(-30)}
+            tone="info"
+            label="Recent cycle times"
+            format={(v) => formatDuration(v)}
+          />
         </Stat>
         <Stat class="p-3.5" label="Work in progress" value={String(wip)} unit="orders" delta={0}>
-          <Meter size="sm" value={wip / 50} tone="info" active={live} valueLabel={`${wip} / 50`} ariaLabel="WIP limit" />
+          <Meter
+            size="sm"
+            value={wip / 50}
+            tone="info"
+            active={live}
+            valueLabel={`${wip} / 50`}
+            ariaLabel="WIP limit"
+          />
         </Stat>
       </div>
     </Panel>
 
     <div class="grid gap-4 md:grid-cols-2">
-      <Panel code="C-01" title="Button · Badge · Kbd · Tooltip · Switch">
+      <Panel level={2} code="C-01" title="Button · Badge · Kbd · Tooltip · Switch">
         <div class="flex flex-col gap-4">
           <div class="flex flex-wrap items-center gap-3">
             <Button
@@ -146,7 +244,10 @@
               onclick={() => {
                 pending = true;
                 setTimeout(() => (pending = false), 1800);
-              }}>{pending ? "Dispatching…" : "Dispatch run"}</Button>
+              }}
+            >
+              {pending ? "Dispatching…" : "Dispatch run"}
+            </Button>
             <Button>Pause line</Button>
             <Button variant="danger">Scrap order</Button>
             <Button size="sm" disabled>Disabled</Button>
@@ -156,15 +257,19 @@
             <Badge tone="signal" variant="hatch">draft</Badge>
             <Badge tone="fail" variant="solid">3 failing</Badge>
             <span class="flex items-center gap-1 text-sm text-ink-2">Dispatch <Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
-            <Tooltip content="Stops intake. Work already on the line finishes."><Button size="sm" variant="ghost">Hover for a hint</Button></Tooltip>
+            <Tooltip content="Stops intake. Work already on the line finishes.">
+              <Button size="sm" variant="ghost">Hover for a hint</Button>
+            </Tooltip>
             <Switch checked>Auto-merge</Switch>
           </div>
         </div>
       </Panel>
 
-      <Panel code="C-02" title="Status · Texture · Stamp">
+      <Panel level={2} code="C-02" title="Status · Texture · Stamp">
         <div class="flex flex-col gap-4">
-          <div class="grid grid-cols-3 gap-x-4 gap-y-2">{#each STATUSES as s}<StatusLamp status={s} />{/each}</div>
+          <div class="grid grid-cols-3 gap-x-4 gap-y-2">
+            {#each STATUSES as s}<StatusLamp status={s} />{/each}
+          </div>
           <div class="grid grid-cols-5 gap-2">
             <Texture kind="hatch" tone="signal" class="h-6 rounded-xs border border-current" />
             <Texture kind="dots" tone="info" class="h-6 rounded-xs border border-current" />
@@ -179,13 +284,22 @@
         </div>
       </Panel>
 
-      <Panel code="C-03" title="Pipeline · Meter" class="md:col-span-2">
+      <Panel level={2} code="C-03" title="Pipeline · Meter" class="md:col-span-2">
         <div class="flex flex-col gap-5">
           <Pipeline
             stages={["Plan", "Build", "Test", "Review", "Ship"].map((label, i) => ({
               id: label.toLowerCase(),
               label,
-              status: i < stage ? "done" : i === stage ? (sim.incident?.station === label.toLowerCase() ? sim.incident.kind : "running") : i === stage + 1 && live ? "queued" : "idle",
+              status:
+                i < stage
+                  ? "done"
+                  : i === stage
+                    ? sim.incident?.station === label.toLowerCase()
+                      ? sim.incident.kind
+                      : "running"
+                    : i === stage + 1 && live
+                      ? "queued"
+                      : "idle",
             }))}
           />
           <div class="grid gap-4 md:grid-cols-3">
@@ -196,73 +310,207 @@
         </div>
       </Panel>
 
-      <Panel code="C-04" title="Agent card" class="md:col-span-2">
+      <Panel level={2} code="C-04" title="Agent card" class="md:col-span-2">
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {#each sim.agents as a (a.name)}
-            <AgentCard name={a.name} role={a.role} status={live ? a.status : "idle"} task={a.task} progress={a.task ? a.progress : undefined} meta={[{ label: "Tokens", value: formatNumber(a.tokens) }, { label: "Station", value: a.station }]} />
+            <AgentCard
+              name={a.name}
+              role={a.role}
+              status={live ? a.status : "idle"}
+              task={a.task}
+              progress={a.task ? a.progress : undefined}
+              meta={[
+                { label: "Tokens", value: formatNumber(a.tokens) },
+                { label: "Station", value: a.station },
+              ]}
+            />
           {/each}
         </div>
       </Panel>
 
-      <Panel code="C-05" title="Work order list" flush>
+      <Panel level={2} code="C-05" title="Work order list" flush>
         {#snippet actions()}<Badge>{sim.orders.length} open</Badge>{/snippet}
         <WorkOrderList items={sim.orders} selectedId={selected} onSelect={(id) => (selected = id)} />
       </Panel>
 
-      <Panel code="C-06" title="Log stream" flush>
+      <Panel level={2} code="C-06" title="Log stream" flush>
         {#snippet actions()}<StatusLamp status={run} label={live ? "Tailing" : "Paused"} />{/snippet}
         <LogStream lines={sim.log} {live} class="h-[281px]" />
       </Panel>
 
-      <Panel code="C-07" title="Tabs" class="md:col-span-2">
+      <Panel level={2} code="C-07" title="Tabs" class="md:col-span-2">
         <Tabs>
           <TabList aria-label="Work order detail">
             <Tab id="plan">Plan</Tab>
             <Tab id="diff">Diff</Tab>
             <Tab id="checks">Checks</Tab>
           </TabList>
-          <TabPanel id="plan" class="text-sm leading-6 text-ink-2">Four steps across two files. Estimated 9 minutes and 180k tokens.</TabPanel>
-          <TabPanel id="diff" class="num text-xs leading-5 text-ink-2"><span class="text-ok">+ retries = 3</span><br /><span class="text-fail">− no retries</span></TabPanel>
-          <TabPanel id="checks" class="flex flex-wrap gap-4"><StatusLamp status="done" label="Lint" /><StatusLamp status="running" label="Tests · 38s" /><StatusLamp status="queued" label="Review" /></TabPanel>
+          <TabPanel id="plan" class="text-sm leading-6 text-ink-2">
+            Four steps across two files. Estimated 9 minutes and 180k tokens.
+          </TabPanel>
+          <TabPanel id="diff" class="num text-xs leading-5 text-ink-2">
+            <span class="text-ok">+ retries = 3</span><br /><span class="text-fail">− no retries</span>
+          </TabPanel>
+          <TabPanel id="checks" class="flex flex-wrap gap-4">
+            <StatusLamp status="done" label="Lint" /><StatusLamp status="running" label="Tests · 38s" /><StatusLamp
+              status="queued"
+              label="Review"
+            />
+          </TabPanel>
         </Tabs>
+      </Panel>
+
+      <Panel level={2} code="C-08" title="Form fields">
+        <form class="flex flex-col gap-4" onsubmit={submitOrder}>
+          <Field
+            label="Title"
+            error={formMissing ? "A work order needs a title." : undefined}
+            hint="One line. The planner writes the rest."
+          >
+            <Input
+              bind:value={formTitle}
+              invalid={formMissing}
+              placeholder="Add retry with backoff"
+              onblur={() => (formTouched = true)}
+            />
+          </Field>
+          <Field label="Start at">
+            <Select bind:value={formStation}>
+              {#each STATIONS as s (s)}<option>{s}</option>{/each}
+            </Select>
+          </Field>
+          <Field label="Notes">
+            <Textarea placeholder="Constraints, links, acceptance checks" />
+          </Field>
+          <Checkbox bind:checked={formReview}>Require human review before ship</Checkbox>
+          <div><Button type="submit" size="sm">Queue work order</Button></div>
+        </form>
+      </Panel>
+
+      <Panel level={2} code="C-09" title="Dialog, menu and toasts">
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <Menu label="Order actions" items={ORDER_ACTIONS} onSelect={orderAction} />
+            <Button onclick={() => (dialogOpen = true)}>Open dialog</Button>
+            <Button
+              variant="ghost"
+              onclick={() =>
+                toaster.push({
+                  title: "Tests failed on WO-1094",
+                  detail: "3 of 212 specs. Stays until dismissed.",
+                  status: "failed",
+                })}
+            >
+              Raise a failure
+            </Button>
+          </div>
+          <p class="text-sm leading-6 text-ink-2">
+            The menu opens with <Kbd>↓</Kbd> and closes with <Kbd>Esc</Kbd>. The dialog is the native element, so focus
+            stays inside it. Failures stay until dismissed; everything else leaves after five seconds.
+          </p>
+          <Dialog open={dialogOpen} onClose={() => (dialogOpen = false)} title="Scrap WO-1093?">
+            The branch is kept for seven days, then deleted. Two downstream orders that wait on this one will be
+            blocked.
+            {#snippet footer()}
+              <Button onclick={() => (dialogOpen = false)}>Keep it</Button>
+              <Button
+                variant="danger"
+                onclick={() => {
+                  dialogOpen = false;
+                  toaster.push({ title: "WO-1093 scrapped", detail: "Branch kept for 7 days.", status: "idle" });
+                }}
+              >
+                Scrap order
+              </Button>
+            {/snippet}
+          </Dialog>
+        </div>
+      </Panel>
+
+      <Panel level={2} code="C-10" title="Data table" flush class="md:col-span-2">
+        <DataTable
+          label="Recent runs"
+          columns={RUN_COLUMNS}
+          rows={sortRows(RUN_ROWS, tableSort)}
+          sort={tableSort}
+          selectedId={tableSelected}
+          onSelect={(id) => (tableSelected = id)}
+          onSort={(c) => (tableSort = nextSort(tableSort, c))}
+        />
       </Panel>
     </div>
 
     <div class="grid gap-4 md:grid-cols-6">
-      <Panel code="G-01" title="Trend chart" class="md:col-span-4">
-        <TrendChart label="Work orders shipped and reworked per hour" xLabels={HOURS} series={[{ id: "shipped", label: "Shipped", data: sim.throughput }, { id: "rework", label: "Rework", data: sim.rework }]} target={{ value: 16, label: "Target 16/h" }} />
+      <Panel level={2} code="G-01" title="Trend chart" class="md:col-span-4">
+        <TrendChart
+          label="Work orders shipped and reworked per hour"
+          xLabels={HOURS}
+          series={[
+            { id: "shipped", label: "Shipped", data: sim.throughput },
+            { id: "rework", label: "Rework", data: sim.rework },
+          ]}
+          target={{ value: 16, label: "Target 16/h" }}
+        />
       </Panel>
-      <Panel code="G-02" title="Yield gauge" class="md:col-span-2">
-        <YieldGauge class="pt-2 [&>svg]:mx-auto" value={yieldRatio} target={0.95} label="First pass" caption={`${sim.shipped} of ${sim.entered} merged`} />
+      <Panel level={2} code="G-02" title="Yield gauge" class="md:col-span-2">
+        <YieldGauge
+          class="pt-2 [&>svg]:mx-auto"
+          value={yieldRatio}
+          target={0.95}
+          label="First pass"
+          caption={`${sim.shipped} of ${sim.entered} merged`}
+        />
       </Panel>
-      <Panel code="G-03" title="Flow ribbon" class="md:col-span-3">
-        <FlowRibbon label="Work orders surviving each stage" stages={[["Intake", 1], ["Planned", 0.97], ["Built", 0.9], ["Tested", 0.78], ["Shipped", 0.74]].map(([label, k]) => ({ id: String(label), label: String(label), count: Math.round(sim.entered * Number(k)) }))} />
+      <Panel level={2} code="G-03" title="Flow ribbon" class="md:col-span-3">
+        <FlowRibbon
+          label="Work orders surviving each stage"
+          stages={[
+            ["Intake", 1],
+            ["Planned", 0.97],
+            ["Built", 0.9],
+            ["Tested", 0.78],
+            ["Shipped", 0.74],
+          ].map(([label, k]) => ({
+            id: String(label),
+            label: String(label),
+            count: Math.round(sim.entered * Number(k)),
+          }))}
+        />
       </Panel>
-      <Panel code="G-04" title="Cycle strip" class="md:col-span-3">
+      <Panel level={2} code="G-04" title="Cycle strip" class="md:col-span-3">
         <CycleStrip values={sim.cycle} limit={900} label="Cycle time per work order" height={200} />
       </Panel>
-      <Panel code="G-05" title="Run tape" class="md:col-span-3">
+      <Panel level={2} code="G-05" title="Run tape" class="md:col-span-3">
         <RunTape runs={sim.runs} label="Recent runs" />
       </Panel>
-      <Panel code="G-06" title="Load matrix" class="md:col-span-3">
-        <LoadMatrix label="Station utilisation by hour" columns={HOURS} rows={matrix} />
+      <Panel level={2} code="G-06" title="Load matrix" class="md:col-span-3">
+        <LoadMatrix label="Station utilisation by hour" rowHeading="Station" columns={HOURS} rows={matrix} />
       </Panel>
     </div>
 
     <div class="grid gap-4 md:grid-cols-5">
-      <Panel code="P-01" title="Board" class="md:col-span-5">
-        {#snippet actions()}<span class="label flex items-center gap-1.5 text-ink-3 max-sm:hidden">Drag, or focus a card and press <Kbd>Shift</Kbd><Kbd>←</Kbd><Kbd>→</Kbd></span>{/snippet}
-        <Board label="Work orders by stage" columns={BOARD_COLUMNS} {cards} selectedId={boardSelected} onSelect={(id) => (boardSelected = id)} onMove={(id, column, before) => (cards = moveCard(cards, id, column, before))} />
+      <Panel level={2} code="P-01" title="Board" class="md:col-span-5">
+        {#snippet actions()}<span class="label flex items-center gap-1.5 text-ink-3 max-sm:hidden">
+            Drag, or focus a card and press <Kbd>Shift</Kbd><Kbd>←</Kbd><Kbd>→</Kbd>
+          </span>{/snippet}
+        <Board
+          label="Work orders by stage"
+          columns={BOARD_COLUMNS}
+          {cards}
+          selectedId={boardSelected}
+          onSelect={(id) => (boardSelected = id)}
+          onMove={(id, column, before) => (cards = moveCard(cards, id, column, before))}
+        />
       </Panel>
-      <Panel code="P-02" title="Timeline" class="md:col-span-2">
+      <Panel level={2} code="P-02" title="Timeline" class="md:col-span-2">
         <Timeline label="Schedule for the session migration, 09:00 to 17:00" {...SCHEDULE} />
       </Panel>
-      <Panel code="P-03" title="Task graph" class="md:col-span-3">
+      <Panel level={2} code="P-03" title="Task graph" class="md:col-span-3">
         <TaskGraph label="Plan for the session migration: tasks and what each waits for" nodes={PLAN} />
       </Panel>
     </div>
 
-    <Panel code="I-01" title="Compose your own cell" flush>
+    <Panel level={2} code="I-01" title="Compose your own cell" flush>
       <div class="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
         <IsoScene
           extent={[11, 7.4, 2.6]}
@@ -274,13 +522,38 @@
             isoStation({ at: [1, 0.8, 0], variant: "press", status: run, code: "B1" }),
             isoStation({ at: [1, 4.4, 0], variant: "press", status: sim.incident ? "blocked" : run, code: "B2" }),
             isoConveyor({ at: [3, 1.45, 0], length: 4.65, running: live, items: 3, period: 5 }),
-            isoConveyor({ at: [3, 5.05, 0], length: 3.6, running: live && !sim.incident, items: 2, tone: sim.incident ? "warn" : "signal" }),
-            isoConveyor({ at: [6.6, 2.15, 0], axis: "y", length: 2.9, reverse: true, running: live && !sim.incident, items: 2, tone: sim.incident ? "warn" : "signal" }),
+            isoConveyor({
+              at: [3, 5.05, 0],
+              length: 3.6,
+              running: live && !sim.incident,
+              items: 2,
+              tone: sim.incident ? "warn" : "signal",
+            }),
+            isoConveyor({
+              at: [6.6, 2.15, 0],
+              axis: "y",
+              length: 2.9,
+              reverse: true,
+              running: live && !sim.incident,
+              items: 2,
+              tone: sim.incident ? "warn" : "signal",
+            }),
             isoStation({ at: [7.65, 0.8, 0], status: run, load: sim.stations[3].load, code: "T1" }),
             isoStack({ at: [7.7, 3.3, 0], count: sim.stations[3].queue ?? 4 }),
             isoAgent({ at: [3.4, 3, 0], status: run }),
             isoAgent({ at: [4.3, 3.4, 0], status: sim.incident ? "blocked" : "idle" }),
-            isoPipe({ points: [[9.65, 1.8, 0], [10.4, 1.8, 0], [10.4, 6.6, 0], [2, 6.6, 0], [2, 6.45, 0]], tone: "warn", dashed: true, flow: !!sim.incident }),
+            isoPipe({
+              points: [
+                [9.65, 1.8, 0],
+                [10.4, 1.8, 0],
+                [10.4, 6.6, 0],
+                [2, 6.6, 0],
+                [2, 6.45, 0],
+              ],
+              tone: "warn",
+              dashed: true,
+              flow: !!sim.incident,
+            }),
             isoLabel({ at: [1.2, 1, 1.46], title: "Build A", status: run }),
             isoLabel({ at: [1.2, 4.6, 1.46], side: "left", title: "Build B", status: sim.incident ? "blocked" : run }),
             isoLabel({ at: [7.9, 1, 1.3], title: "Test", detail: `${sim.stations[3].queue ?? 0} queued`, status: run }),
@@ -289,10 +562,19 @@
       </div>
     </Panel>
 
-    <Panel code="I-02" title="A yard: rovers, a crane and buildings" flush>
+    <Panel level={2} code="I-02" title="A yard: rovers, a crane and buildings" flush>
       <div class="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
-        <IsoScene {...yardScene({ run, blocked: !!sim.incident, load: sim.stations[2].load ?? 0.6, queue: sim.stations[3].queue ?? 3 })} class="shrink-0" />
+        <IsoScene
+          {...yardScene({
+            run,
+            blocked: !!sim.incident,
+            load: sim.stations[2].load ?? 0.6,
+            queue: sim.stations[3].queue ?? 3,
+          })}
+          class="shrink-0"
+        />
       </div>
     </Panel>
   </main>
 </div>
+<Toaster {toaster} />

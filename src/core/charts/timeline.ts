@@ -31,16 +31,22 @@ export interface TimelineProps {
   label: string;
 }
 
-const clip = (s: string, px: number, per = 6.3) => (s.length * per <= px ? s : `${s.slice(0, Math.max(1, Math.floor(px / per) - 1))}…`);
+const clip = (s: string, px: number, per = 6.3) =>
+  s.length * per <= px ? s : `${s.slice(0, Math.max(1, Math.floor(px / per) - 1))}…`;
 
 /**
  * A schedule (Gantt) view. The fill tells you the state of each bar without a legend lookup:
  * solid = done, solid + hatch = running (done part + remaining part), dots = waiting, hatch = blocked,
  * cross-hatch = failed, dashed outline = not started.
  */
-export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now, format = String, label }, { width, pointer, id }) => {
+export const timeline: ChartFn<TimelineProps> = (
+  { rows, start, end, ticks, now, format = String, label },
+  { width, pointer, id },
+) => {
   const labelW = Math.min(180, Math.max(90, width * 0.32));
-  const rowH = 26, top = 24, barH = 14;
+  const rowH = 26,
+    top = 24,
+    barH = 14;
   const height = top + rows.length * rowH + 6;
   const iw = Math.max(10, width - labelW - 8);
   const x = (t: number) => labelW + ((t - start) / (end - start || 1)) * iw;
@@ -51,7 +57,8 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
   const pat = (k: string) => `url(#${id}${k})`;
 
   const bar = (r: TimelineRow, i: number): VNode => {
-    const x1 = x(Math.max(r.start, start)), x2 = x(Math.min(r.end, end));
+    const x1 = x(Math.max(r.start, start)),
+      x2 = x(Math.min(r.end, end));
     const box = { x: x1, y: yOf(i) + (rowH - barH) / 2, width: Math.max(3, x2 - x1), height: barH };
     const color = TONE_VAR[STATUS_META[r.status].tone];
     switch (r.status) {
@@ -59,7 +66,13 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
         return h("rect", { ...box, fill: "var(--color-ink)" });
       case "running": {
         const p = Math.min(1, Math.max(0, r.progress ?? 0.5));
-        return h("g", null, h("rect", { ...box, fill: pat("run") }), h("rect", { ...box, width: box.width * p, fill: color }), h("rect", { ...box, fill: "none", stroke: color, "stroke-width": 1.25 }));
+        return h(
+          "g",
+          null,
+          h("rect", { ...box, fill: pat("run") }),
+          h("rect", { ...box, width: box.width * p, fill: color }),
+          h("rect", { ...box, fill: "none", stroke: color, "stroke-width": 1.25 }),
+        );
       }
       case "queued":
         return h("rect", { ...box, fill: pat("wait"), stroke: color, "stroke-width": 1.25 });
@@ -68,7 +81,13 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
       case "failed":
         return h("rect", { ...box, fill: pat("fail"), stroke: color, "stroke-width": 1.25 });
       default:
-        return h("rect", { ...box, fill: "none", stroke: "var(--color-ink-3)", "stroke-width": 1.25, "stroke-dasharray": "3 3" });
+        return h("rect", {
+          ...box,
+          fill: "none",
+          stroke: "var(--color-ink-3)",
+          "stroke-width": 1.25,
+          "stroke-dasharray": "3 3",
+        });
     }
   };
 
@@ -79,7 +98,8 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
       if (j === undefined) return;
       // drop from the predecessor's edge, then run along the successor's row into its start
       const p = rows[j];
-      const xs = x(Math.max(r.start, start)), yt = yOf(i) + rowH / 2;
+      const xs = x(Math.max(r.start, start)),
+        yt = yOf(i) + rowH / 2;
       const xv = Math.max(x(Math.max(p.start, start)) + 3, Math.min(x(Math.min(p.end, end)) - 3, xs - 9));
       const ys = yOf(j) + rowH / 2 + (i > j ? barH / 2 : -barH / 2);
       const lit = hover === i || hover === j;
@@ -87,7 +107,12 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
         h(
           "g",
           { key: `${dep}>${r.id}`, opacity: hover === null || lit ? 1 : 0.3 },
-          h("path", { d: `M${xv} ${ys}V${yt}H${xs - 1}`, fill: "none", stroke: lit ? "var(--color-ink)" : "var(--color-ink-3)", "stroke-width": 1 }),
+          h("path", {
+            d: `M${xv} ${ys}V${yt}H${xs - 1}`,
+            fill: "none",
+            stroke: lit ? "var(--color-ink)" : "var(--color-ink-3)",
+            "stroke-width": 1,
+          }),
           h("path", { d: `M${xs - 1} ${yt}l-5-3v6Z`, fill: lit ? "var(--color-ink)" : "var(--color-ink-3)" }),
         ),
       );
@@ -107,14 +132,32 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
         texturePattern(`${id}block`, "hatch", "var(--color-warn)", 4),
         texturePattern(`${id}fail`, "cross", "var(--color-fail)", 4),
       ),
-      hover !== null && h("rect", { key: "hover", x: 0, y: yOf(hover), width, height: rowH, fill: "var(--color-sunk)" }),
+      hover !== null &&
+        h("rect", { key: "hover", x: 0, y: yOf(hover), width, height: rowH, fill: "var(--color-sunk)" }),
       ticks.map((t) =>
         h(
           "g",
           { key: `t${t.at}` },
-          h("line", { x1: x(t.at), x2: x(t.at), y1: top - 4, y2: height - 6, stroke: "var(--color-line)", "stroke-dasharray": "1 3" }),
+          h("line", {
+            x1: x(t.at),
+            x2: x(t.at),
+            y1: top - 4,
+            y2: height - 6,
+            stroke: "var(--color-line)",
+            "stroke-dasharray": "1 3",
+          }),
           !(now !== undefined && Math.abs(x(t.at) - x(now)) < 34) &&
-            h("text", { key: "t", x: x(t.at) + (x(t.at) > width - 40 ? -3 : 3), y: 11, "text-anchor": x(t.at) > width - 40 ? "end" : "start", class: "num fill-ink-3 text-[10px]" }, t.label),
+            h(
+              "text",
+              {
+                key: "t",
+                x: x(t.at) + (x(t.at) > width - 40 ? -3 : 3),
+                y: 11,
+                "text-anchor": x(t.at) > width - 40 ? "end" : "start",
+                class: "num fill-ink-3 text-[10px]",
+              },
+              t.label,
+            ),
         ),
       ),
       h("line", { x1: 0, x2: width, y1: top - 4.5, y2: top - 4.5, stroke: "var(--color-ink)" }),
@@ -122,7 +165,14 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
         h(
           "g",
           { key: `l${r.id}` },
-          h("g", { transform: `translate(2 ${yOf(i) + rowH / 2 - 5}) scale(0.83)`, style: { color: TONE_VAR[STATUS_META[r.status].tone] } }, statusGlyph(r.status)),
+          h(
+            "g",
+            {
+              transform: `translate(2 ${yOf(i) + rowH / 2 - 5}) scale(0.83)`,
+              style: { color: TONE_VAR[STATUS_META[r.status].tone] },
+            },
+            statusGlyph(r.status),
+          ),
           h("text", { x: 18, y: yOf(i) + rowH / 2 + 3.5, class: "fill-ink text-[11px]" }, clip(r.label, labelW - 26)),
         ),
       ),
@@ -134,12 +184,36 @@ export const timeline: ChartFn<TimelineProps> = ({ rows, start, end, ticks, now,
         h(
           "g",
           { key: "now" },
-          h("line", { x1: x(now), x2: x(now), y1: top - 4, y2: height - 4, stroke: "var(--color-signal)", "stroke-width": 1.5 }),
+          h("line", {
+            x1: x(now),
+            x2: x(now),
+            y1: top - 4,
+            y2: height - 4,
+            stroke: "var(--color-signal)",
+            "stroke-width": 1.5,
+          }),
           h("rect", { x: x(now) - 14, y: top - 16, width: 28, height: 12, fill: "var(--color-signal)" }),
-          h("text", { x: x(now), y: top - 7, "text-anchor": "middle", class: "label fill-on-signal text-[9px]" }, "Now"),
+          h(
+            "text",
+            { x: x(now), y: top - 7, "text-anchor": "middle", class: "label fill-on-signal text-[9px]" },
+            "Now",
+          ),
         ),
     ),
-    tip: hr && pointer ? { x: Math.max(labelW, pointer.x), y: yOf(hover!) - 30, flip: pointer.x > width * 0.6, title: hr.label, rows: [{ label: `${format(hr.start)} – ${format(hr.end)}`, value: STATUS_META[hr.status].label }] } : undefined,
-    table: { caption: label, head: ["Item", "Start", "End", "Status"], rows: rows.map((r) => [r.label, format(r.start), format(r.end), STATUS_META[r.status].label]) },
+    tip:
+      hr && pointer
+        ? {
+            x: Math.max(labelW, pointer.x),
+            y: yOf(hover!) - 30,
+            flip: pointer.x > width * 0.6,
+            title: hr.label,
+            rows: [{ label: `${format(hr.start)} – ${format(hr.end)}`, value: STATUS_META[hr.status].label }],
+          }
+        : undefined,
+    table: {
+      caption: label,
+      head: ["Item", "Start", "End", "Status"],
+      rows: rows.map((r) => [r.label, format(r.start), format(r.end), STATUS_META[r.status].label]),
+    },
   };
 };

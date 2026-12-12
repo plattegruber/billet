@@ -4,7 +4,11 @@
   import { TABS } from "../core/ui/tabs";
   import { setTabs } from "./tabs-context";
 
-  let { selected = $bindable(), class: className, children }: { selected?: string; class?: string; children?: Snippet } = $props();
+  let {
+    selected = $bindable(),
+    class: className,
+    children,
+  }: { selected?: string; class?: string; children?: Snippet } = $props();
   const baseId = $props.id();
   setTabs({
     baseId,

@@ -1,7 +1,16 @@
 import { formatPercent } from "../format";
 import { STATUS_META, type Status } from "../status";
 import { isoLane, type IsoLaneCrate } from "./lane";
-import { isoAgent, isoConveyor, isoFloor, isoLabel, isoPipe, isoStack, isoStation, type IsoStationProps } from "./parts";
+import {
+  isoAgent,
+  isoConveyor,
+  isoFloor,
+  isoLabel,
+  isoPipe,
+  isoStack,
+  isoStation,
+  type IsoStationProps,
+} from "./parts";
 import type { Vec3 } from "./projection";
 import { isoRover } from "./rover";
 import type { IsoChild, IsoSceneProps } from "./scene";
@@ -55,14 +64,28 @@ export interface FactoryFloorProps {
   class?: string;
 }
 
-const W = 2, D = 2, GAP = 2.6, MARGIN = 1.2, BELT = 0.7;
+const W = 2,
+  D = 2,
+  GAP = 2.6,
+  MARGIN = 1.2,
+  BELT = 0.7;
 
 /**
  * A whole production line from data: one station per stage, belts between them, queues in front, workers
  * alongside. A belt runs when the station it feeds is running; everything else derives from each station's
  * `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
  */
-export function factoryFloor({ stations, layout, rework, items, highlight, rovers = 0, title, unit = 32, class: className }: FactoryFloorProps): IsoSceneProps {
+export function factoryFloor({
+  stations,
+  layout,
+  rework,
+  items,
+  highlight,
+  rovers = 0,
+  title,
+  unit = 32,
+  class: className,
+}: FactoryFloorProps): IsoSceneProps {
   const n = stations.length;
   const u = (layout ?? (n > 4 ? "u" : "line")) === "u";
   const cols = u ? Math.ceil(n / 2) : n;
@@ -73,27 +96,40 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
   const cell = (i: number) => (i < cols ? { col: i, row: 0 } : { col: cols - 1 - (i - cols), row: 1 });
   const pos = (i: number): [number, number] => [MARGIN + cell(i).col * (W + GAP), MARGIN + cell(i).row * (D + GAP)];
   const aisle = MARGIN + D + 2.05;
-  const summary = stations.map((s) => `${s.label} ${STATUS_META[s.status].label.toLowerCase()}${s.queue ? `, ${s.queue} queued` : ""}`).join("; ");
+  const summary = stations
+    .map((s) => `${s.label} ${STATUS_META[s.status].label.toLowerCase()}${s.queue ? `, ${s.queue} queued` : ""}`)
+    .join("; ");
 
   const parts: IsoChild[] = [isoFloor({ size: [floorW, floorD], title })];
 
   const fromI = rework ? stations.findIndex((s) => s.id === rework.from) : -1;
   const toI = rework ? stations.findIndex((s) => s.id === rework.to) : -1;
   if (fromI >= 0 && toI >= 0) {
-    const [fx, fy] = pos(fromI), [tx, ty] = pos(toI);
+    const [fx, fy] = pos(fromI),
+      [tx, ty] = pos(toI);
     // Leave toward the aisle, travel along it, arrive at the target's aisle-side edge.
     const edge = (i: number, y: number) => (cell(i).row === 0 ? y + D : y);
-    const route: Vec3[] = [[fx + W / 2, edge(fromI, fy), 0], [fx + W / 2, aisle, 0], [tx + W + 0.45, aisle, 0], [tx + W + 0.45, edge(toI, ty) + (cell(toI).row === 0 ? 0.12 : -0.12), 0]];
+    const route: Vec3[] = [
+      [fx + W / 2, edge(fromI, fy), 0],
+      [fx + W / 2, aisle, 0],
+      [tx + W + 0.45, aisle, 0],
+      [tx + W + 0.45, edge(toI, ty) + (cell(toI).row === 0 ? 0.12 : -0.12), 0],
+    ];
     parts.push(isoPipe({ key: "rework", tone: "warn", flow: rework?.active, dashed: true, points: route }));
   }
 
   // Tracked items: where each one rests, and the lanes (one per belt and pad) that show them.
-  const C = 0.36, PITCH = 0.45, BELT_H = 0.4, PAD_H = 0.22;
+  const C = 0.36,
+    PITCH = 0.45,
+    BELT_H = 0.4,
+    PAD_H = 0.22;
   const rest = (i: number, k: number): Pick<IsoLaneCrate, "at" | "arrive"> => {
     const [x, y] = pos(i);
     const { row } = cell(i);
     // rest a little back from the machine, whose cap would otherwise hide the nearest crate
-    const n = Math.min(k, 3) * PITCH, BACK = 0.55, mid = y + (D - C) / 2;
+    const n = Math.min(k, 3) * PITCH,
+      BACK = 0.55,
+      mid = y + (D - C) / 2;
     if (stations[i].variant === "dock") return { at: [row === 0 ? x + W - 0.5 - n : x + 0.15 + n, mid, PAD_H] };
     if (i > 0 && cell(i - 1).row !== row) return { at: [x + (W - C) / 2, y - BACK - C - n, BELT_H], arrive: "y" };
     return { at: [row === 0 ? x - BACK - C - n : x + W + 0.2 + n, mid, i === 0 ? 0 : BELT_H] };
@@ -106,7 +142,8 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
     seen.set(i, k + 1);
     return [{ id: item.id, status: item.status, highlight: item.id === highlight, ...rest(i, k) }];
   });
-  const lane = (key: string, at: Vec3, size: [number, number]) => items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates }));
+  const lane = (key: string, at: Vec3, size: [number, number]) =>
+    items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates }));
 
   stations.forEach((s, i) => {
     const [x, y] = pos(i);
@@ -115,7 +152,14 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
     const active = STATUS_META[s.status].active;
     const next = stations[i + 1];
     parts.push(
-      isoStation({ key: s.id, at: [x, y, 0], variant: s.variant, status: s.status, load: s.load, code: String(i + 1).padStart(2, "0") }),
+      isoStation({
+        key: s.id,
+        at: [x, y, 0],
+        variant: s.variant,
+        status: s.status,
+        load: s.load,
+        code: String(i + 1).padStart(2, "0"),
+      }),
       isoLabel({
         key: `${s.id}-label`,
         at: row === 0 ? [x + 0.2, y + 0.2, hgt] : [x + 0.2, y + D - 0.2, hgt],
@@ -131,7 +175,8 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
         length: GAP,
         running: STATUS_META[next.status].active,
         items: items || next.status === "idle" ? 0 : 2,
-        tone: next.status === "failed" || next.status === "blocked" ? STATUS_META[next.status].tone : ("signal" as const),
+        tone:
+          next.status === "failed" || next.status === "blocked" ? STATUS_META[next.status].tone : ("signal" as const),
         period: 3.2,
       };
       const alongY = cell(i + 1).row !== row;
@@ -141,9 +186,16 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
     }
     if (s.variant === "dock") lane(s.id, [x, y, PAD_H], [W, D]);
     else if (i === 0) lane(s.id, [x - GAP, y + (D - BELT) / 2, 0], [GAP, BELT]);
-    if (s.queue && !items) parts.push(isoStack({ key: `${s.id}-queue`, at: [x - 0.2, y + D + 0.4, 0], count: s.queue }));
+    if (s.queue && !items)
+      parts.push(isoStack({ key: `${s.id}-queue`, at: [x - 0.2, y + D + 0.4, 0], count: s.queue }));
     for (let a = 0; a < Math.min(s.agents ?? 0, 3); a++) {
-      parts.push(isoAgent({ key: `${s.id}-agent${a}`, at: [x + 1.5 + a * 0.5, y + D + 0.35 + (a % 2) * 0.4, 0], status: active ? "running" : "idle" }));
+      parts.push(
+        isoAgent({
+          key: `${s.id}-agent${a}`,
+          at: [x + 1.5 + a * 0.5, y + D + 0.35 + (a % 2) * 0.4, 0],
+          status: active ? "running" : "idle",
+        }),
+      );
     }
   });
 
@@ -154,7 +206,10 @@ export function factoryFloor({ stations, layout, rework, items, highlight, rover
     parts.push(
       isoRover({
         key: `rover${r}`,
-        route: [[MARGIN + 0.3, roverY + r * 0.1, 0], [floorW - MARGIN - (u ? W : 0.3), roverY + r * 0.1, 0]],
+        route: [
+          [MARGIN + 0.3, roverY + r * 0.1, 0],
+          [floorW - MARGIN - (u ? W : 0.3), roverY + r * 0.1, 0],
+        ],
         loop: "shuttle",
         status: working ? "running" : "idle",
         carrying: r % 2 === 0 ? "info" : undefined,

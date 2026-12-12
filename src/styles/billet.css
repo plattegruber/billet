@@ -15,14 +15,15 @@
   --bl-sunk: #e9e5da; /* wells, tracks */
   --bl-ink: #15171c; /* text, line work */
   --bl-ink-2: #4a4e57; /* secondary text */
-  --bl-ink-3: #71757d; /* muted text, axes */
+  --bl-ink-3: #5e626a; /* muted text, axes: 4.5:1 or better on paper, surface and sunk */
   --bl-line: #d3cec1; /* hairlines */
-  --bl-signal: #f0501a; /* the one loud colour: "this is moving" */
+  --bl-signal: #f0501a; /* the one loud colour: "this is moving". A fill, not a text colour */
+  --bl-signal-ink: #b83a0c; /* signal for small text: readable on paper */
   --bl-on-signal: #15171c;
   --bl-info: #2747e8;
-  --bl-ok: #17854b;
-  --bl-warn: #b47800;
-  --bl-fail: #d42a2a;
+  --bl-ok: #127040;
+  --bl-warn: #855a00;
+  --bl-fail: #c42222;
   /* categorical series, fixed order — validated for CVD separation on --bl-surface */
   --bl-series-1: #2747e8;
   --bl-series-2: #f0501a;
@@ -37,9 +38,10 @@
   --bl-sunk: #0b0d10;
   --bl-ink: #ece8dd;
   --bl-ink-2: #a9a79f;
-  --bl-ink-3: #7d7e83;
+  --bl-ink-3: #8b8c91;
   --bl-line: #2c303a;
   --bl-signal: #f26430;
+  --bl-signal-ink: #f26430;
   --bl-on-signal: #101216;
   --bl-info: #6e8bff;
   --bl-ok: #3fbf7f;
@@ -61,6 +63,7 @@
   --color-ink-3: var(--bl-ink-3);
   --color-line: var(--bl-line);
   --color-signal: var(--bl-signal);
+  --color-signal-ink: var(--bl-signal-ink);
   --color-on-signal: var(--bl-on-signal);
   --color-info: var(--bl-info);
   --color-ok: var(--bl-ok);
@@ -96,29 +99,57 @@
   --animate-grow: bl-grow 0.6s var(--ease-snap) both;
 
   @keyframes bl-lamp {
-    0% { transform: scale(1); opacity: 0.7; }
-    100% { transform: scale(2.6); opacity: 0; }
+    0% {
+      transform: scale(1);
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
   }
   @keyframes bl-belt {
-    to { background-position: var(--bl-belt-shift, 12px) 0; }
+    to {
+      background-position: var(--bl-belt-shift, 12px) 0;
+    }
   }
   @keyframes bl-enter {
-    from { opacity: 0; transform: translateY(4px); }
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
   }
   @keyframes bl-stamp {
-    0% { opacity: 0; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1.7); }
-    60% { opacity: 1; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(0.96); }
-    100% { opacity: 1; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1); }
+    0% {
+      opacity: 0;
+      transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1.7);
+    }
+    60% {
+      opacity: 1;
+      transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(0.96);
+    }
+    100% {
+      opacity: 1;
+      transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1);
+    }
   }
   @keyframes bl-blink {
-    50% { opacity: 0.25; }
+    50% {
+      opacity: 0.25;
+    }
   }
   @keyframes bl-draw {
-    from { stroke-dashoffset: var(--bl-draw-len, 1); }
-    to { stroke-dashoffset: 0; }
+    from {
+      stroke-dashoffset: var(--bl-draw-len, 1);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
   }
   @keyframes bl-grow {
-    from { transform: scaleY(0); }
+    from {
+      transform: scaleY(0);
+    }
   }
 }
 
@@ -143,6 +174,11 @@
  *   dots   → waiting / capacity              grain → physical surface
  * Colour comes from `currentColor`, so `text-signal tx-hatch` gives an orange hatch.
  */
+/* Uneven ink on a rubber stamp: full strength at the upper left, thinner towards the edges. */
+@utility stamp-ink {
+  mask-image: radial-gradient(circle at 30% 40%, #000 55%, rgb(0 0 0 / 0.72) 100%);
+}
+
 @utility tx-hatch {
   background-image: repeating-linear-gradient(
     -45deg,
@@ -226,37 +262,79 @@
 
 /* ── 5. Isometric scene motion (SVG) ─────────────────────────────────────── */
 @keyframes iso-travel {
-  from { transform: translate(0px, 0px); }
-  to { transform: translate(var(--iso-dx), var(--iso-dy)); }
+  from {
+    transform: translate(0px, 0px);
+  }
+  to {
+    transform: translate(var(--iso-dx), var(--iso-dy));
+  }
 }
 @keyframes iso-press {
-  0%, 100% { transform: translateY(0); }
-  45%, 55% { transform: translateY(var(--iso-stroke, 8px)); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45%,
+  55% {
+    transform: translateY(var(--iso-stroke, 8px));
+  }
 }
 @keyframes iso-hover {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
 }
 @keyframes iso-flow {
-  to { stroke-dashoffset: -16; }
+  to {
+    stroke-dashoffset: -16;
+  }
 }
 @keyframes iso-ring {
-  0% { transform: scale(0.6); opacity: 0.9; }
-  100% { transform: scale(2.4); opacity: 0; }
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
 }
 @keyframes iso-shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-1.2px); }
-  75% { transform: translateX(1.2px); }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1.2px);
+  }
+  75% {
+    transform: translateX(1.2px);
+  }
 }
 @keyframes iso-route {
-  from { offset-distance: 0%; }
-  to { offset-distance: 100%; }
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
 }
 @keyframes iso-puff {
-  0% { transform: translateY(0) scale(0.6); opacity: 0; }
-  20% { opacity: 0.9; }
-  100% { transform: translateY(-16px) scale(1.5); opacity: 0; }
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-16px) scale(1.5);
+    opacity: 0;
+  }
 }
 .iso-ring {
   transform-box: fill-box;
@@ -266,7 +344,9 @@
 
 /* ── 6. Motion is information, so it can be turned off without losing any ── */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;

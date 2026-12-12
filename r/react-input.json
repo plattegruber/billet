@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-input",
+  "type": "registry:item",
+  "title": "react-input",
+  "description": "input for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/input.tsx",
+      "type": "registry:file",
+      "target": "billet/react/input.tsx",
+      "content": "import { type InputHTMLAttributes, type TextareaHTMLAttributes } from \"react\";\nimport { inputClass, textareaClass, type InputOptions } from \"../core/ui/field\";\nimport { type ReactProps } from \"./view\";\n\nexport type InputProps = ReactProps<InputOptions> & Omit<InputHTMLAttributes<HTMLInputElement>, \"size\">;\nexport function Input({ invalid, size, className, ...props }: InputProps) {\n  return (\n    <input {...props} aria-invalid={invalid || undefined} className={inputClass({ invalid, size, class: className })} />\n  );\n}\n\nexport type TextareaProps = ReactProps<Omit<InputOptions, \"size\">> & TextareaHTMLAttributes<HTMLTextAreaElement>;\nexport function Textarea({ invalid, className, ...props }: TextareaProps) {\n  return (\n    <textarea {...props} aria-invalid={invalid || undefined} className={textareaClass({ invalid, class: className })} />\n  );\n}\n"
+    }
+  ]
+}

@@ -2,9 +2,11 @@ import { cn } from "../cn";
 
 /** Classes for a breaker switch built on `<label><input type="checkbox" role="switch">`. */
 export const SWITCH = {
-  root: (className?: string) => cn("group inline-flex cursor-default items-center gap-2 text-sm text-ink has-disabled:opacity-45", className),
+  root: (className?: string) =>
+    cn("group inline-flex cursor-default items-center gap-2 text-sm text-ink has-disabled:opacity-45", className),
   input: "peer sr-only",
   track:
     "tx-hatch relative h-5 w-9 shrink-0 rounded-xs border border-ink bg-sunk text-ink-3 transition-colors duration-150 peer-checked:bg-signal peer-checked:bg-none peer-focus-visible:focus-ring peer-checked:*:translate-x-4 group-active:*:scale-x-125",
-  handle: "absolute top-0.5 left-0.5 size-3.5 rounded-xs border border-ink bg-surface transition-transform duration-200 ease-settle",
+  handle:
+    "absolute top-0.5 left-0.5 size-3.5 rounded-xs border border-ink bg-surface transition-transform duration-200 ease-settle",
 };

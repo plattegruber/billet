@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-dialog",
+  "type": "registry:item",
+  "title": "react-dialog",
+  "description": "dialog for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-button",
+    "@billet/core-dialog"
+  ],
+  "files": [
+    {
+      "path": "src/react/dialog.tsx",
+      "type": "registry:file",
+      "target": "billet/react/dialog.tsx",
+      "content": "import { useEffect, useId, useRef, type ReactNode } from \"react\";\nimport { buttonClass } from \"../core/ui/button\";\nimport { DIALOG, isBackdropClick } from \"../core/ui/dialog\";\n\nexport interface DialogProps {\n  open: boolean;\n  /** Called on Escape, a backdrop click or the close button. Set `open` to false in response. */\n  onClose: () => void;\n  title: string;\n  /** Buttons for the bottom edge, primary action last. */\n  footer?: ReactNode;\n  className?: string;\n  children?: ReactNode;\n}\n/** A modal on the native `<dialog>`: the browser provides the focus trap, Escape and the inert page behind. */\nexport function Dialog({ open, onClose, title, footer, className, children }: DialogProps) {\n  const ref = useRef<HTMLDialogElement>(null);\n  const id = useId();\n  useEffect(() => {\n    const el = ref.current!;\n    if (open && !el.open) el.showModal();\n    else if (!open && el.open) el.close();\n  }, [open]);\n  return (\n    <dialog\n      ref={ref}\n      aria-labelledby={id}\n      className={DIALOG.root(className)}\n      onCancel={(e) => {\n        e.preventDefault();\n        onClose();\n      }}\n      onClick={(e) => isBackdropClick(e) && onClose()}\n    >\n      <header className={DIALOG.header}>\n        <h2 id={id} data-part=\"title\" className={DIALOG.title}>\n          {title}\n        </h2>\n        <button\n          type=\"button\"\n          aria-label=\"Close\"\n          onClick={onClose}\n          className={buttonClass({ variant: \"ghost\", size: \"sm\", class: DIALOG.close })}\n        >\n          <svg viewBox=\"0 0 12 12\" aria-hidden className=\"size-2.5\">\n            <path d=\"M2 2 10 10M10 2 2 10\" fill=\"none\" stroke=\"currentColor\" strokeWidth={1.5} />\n          </svg>\n        </button>\n      </header>\n      <div data-part=\"body\" className={DIALOG.body}>\n        {children}\n      </div>\n      {footer && <footer className={DIALOG.footer}>{footer}</footer>}\n    </dialog>\n  );\n}\n"
+    }
+  ]
+}

@@ -13,7 +13,14 @@
 </script>
 
 <label class={SWITCH.root(className)}>
-  <input type="checkbox" role="switch" class={SWITCH.input} bind:checked {disabled} onchange={() => onChange?.(checked)} />
+  <input
+    type="checkbox"
+    role="switch"
+    class={SWITCH.input}
+    bind:checked
+    {disabled}
+    onchange={() => onChange?.(checked)}
+  />
   <span class={SWITCH.track}><span class={SWITCH.handle}></span></span>
   {@render children?.()}
 </label>

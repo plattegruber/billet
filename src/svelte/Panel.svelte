@@ -13,10 +13,12 @@
     flush?: boolean;
     /** Adds paper grain to the surface. */
     grain?: boolean;
+    /** Heading level of the title, to fit the page outline. Default 3. */
+    level?: 2 | 3 | 4 | 5;
     class?: string;
     children?: Snippet;
   }
-  let { title, code, actions, flush, grain, class: className, children }: Props = $props();
+  let { title, code, actions, flush, grain, level = 3, class: className, children }: Props = $props();
 </script>
 
 <section class={PANEL.root(grain, className)}>
@@ -24,7 +26,7 @@
   {#if title || actions}
     <header class={PANEL.header}>
       {#if code}<span class={PANEL.code}>{code}</span>{/if}
-      <h3 class={PANEL.title}>{title}</h3>
+      <svelte:element this={`h${level}`} data-part="title" class={PANEL.title}>{title}</svelte:element>
       <div class={PANEL.actions}>{@render actions?.()}</div>
     </header>
   {/if}

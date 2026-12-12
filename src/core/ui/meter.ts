@@ -21,7 +21,17 @@ export interface MeterProps {
 }
 
 /** A level gauge for progress, budget and capacity. Solid = settled, moving hatch = still changing. */
-export function meter({ value, label, valueLabel, ariaLabel, tone = "signal", active, target, size = "md", class: className }: MeterProps): VNode {
+export function meter({
+  value,
+  label,
+  valueLabel,
+  ariaLabel,
+  tone = "signal",
+  active,
+  target,
+  size = "md",
+  class: className,
+}: MeterProps): VNode {
   const v = Math.min(1, Math.max(0, value));
   return h(
     "div",
@@ -30,8 +40,8 @@ export function meter({ value, label, valueLabel, ariaLabel, tone = "signal", ac
       h(
         "div",
         { class: "flex items-baseline justify-between gap-2" },
-        h("span", { class: "label text-ink-2" }, label),
-        h("span", { class: "num text-xs text-ink-2" }, valueLabel ?? `${Math.round(v * 100)}%`),
+        h("span", { "data-part": "label", class: "label text-ink-2" }, label),
+        h("span", { "data-part": "value", class: "num text-xs text-ink-2" }, valueLabel ?? `${Math.round(v * 100)}%`),
       ),
     h(
       "div",
@@ -45,11 +55,19 @@ export function meter({ value, label, valueLabel, ariaLabel, tone = "signal", ac
       },
       h(
         "div",
-        { class: "absolute inset-y-0 left-0 bg-current transition-[width] duration-500 ease-snap", style: { width: `${v * 100}%` } },
+        {
+          class: "absolute inset-y-0 left-0 bg-current transition-[width] duration-500 ease-snap",
+          style: { width: `${v * 100}%` },
+        },
         active && h("div", { key: "belt", class: "tx-belt absolute inset-0 text-surface opacity-60" }),
         v > 0 && v < 1 && h("div", { key: "edge", class: "absolute inset-y-0 -right-px w-px bg-ink" }),
       ),
-      target !== undefined && h("div", { "aria-hidden": "true", class: "absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-ink", style: { left: `${target * 100}%` } }),
+      target !== undefined &&
+        h("div", {
+          "aria-hidden": "true",
+          class: "absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-ink",
+          style: { left: `${target * 100}%` },
+        }),
     ),
   );
 }

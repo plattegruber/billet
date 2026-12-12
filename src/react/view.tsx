@@ -2,6 +2,18 @@ import { createElement, type CSSProperties, type ReactNode } from "react";
 import type { StyleMap, VChild } from "../core/vnode";
 
 const RENAME: Record<string, string> = { class: "className", for: "htmlFor", tabindex: "tabIndex" };
+// The core writes a true boolean attribute as "" (as HTML does); React wants `true` for these.
+const BOOLEAN = new Set([
+  "disabled",
+  "hidden",
+  "checked",
+  "selected",
+  "open",
+  "readonly",
+  "required",
+  "multiple",
+  "inert",
+]);
 const camel = (s: string) => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 
 function toStyle(style: StyleMap): CSSProperties {
@@ -16,7 +28,8 @@ export function render(node: VChild | VChild[], index = 0): ReactNode {
   if (typeof node === "string") return node;
   const props: Record<string, unknown> = { key: node.key ?? index };
   for (const [k, v] of Object.entries(node.attrs)) {
-    props[RENAME[k] ?? (k.startsWith("aria-") || k.startsWith("data-") ? k : camel(k))] = v;
+    props[RENAME[k] ?? (k.startsWith("aria-") || k.startsWith("data-") ? k : camel(k))] =
+      v === "" && BOOLEAN.has(k) ? true : v;
   }
   if (node.style) props.style = toStyle(node.style);
   return createElement(node.tag, props, ...node.children.map((c, i) => render(c, i)));

@@ -5,7 +5,13 @@ import { add, planeMatrix, project, type IsoPlaneName, type Vec3 } from "./proje
 import type { IsoCtx, IsoPart } from "./scene";
 
 const INK = "var(--color-ink)";
-const part = (at: Vec3, footprint: [number, number], render: IsoPart["render"], extra?: Partial<IsoPart>): IsoPart => ({ at, footprint, layer: 0, render, ...extra });
+const part = (at: Vec3, footprint: [number, number], render: IsoPart["render"], extra?: Partial<IsoPart>): IsoPart => ({
+  at,
+  footprint,
+  layer: 0,
+  render,
+  ...extra,
+});
 
 /* ── Box and plane ───────────────────────────────────────────────────────── */
 
@@ -35,8 +41,12 @@ export interface IsoPlaneProps {
 }
 
 /** Draw a single flat face. Anything in `decal` lies on that face. (A drawing helper: returns a VNode, not a part.) */
-export function drawPlane(ctx: IsoCtx, { plane, at, size, fill = "paper", tone = "neutral", outline = true, decal }: IsoPlaneProps): VNode {
-  const w = size[0] * ctx.unit, hgt = size[1] * ctx.unit;
+export function drawPlane(
+  ctx: IsoCtx,
+  { plane, at, size, fill = "paper", tone = "neutral", outline = true, decal }: IsoPlaneProps,
+): VNode {
+  const w = size[0] * ctx.unit,
+    hgt = size[1] * ctx.unit;
   const color = TONE_VAR[tone];
   const box = { width: w, height: hgt };
   return h(
@@ -44,7 +54,10 @@ export function drawPlane(ctx: IsoCtx, { plane, at, size, fill = "paper", tone =
     { transform: planeMatrix(plane, project(add(ctx.offset, at), ctx.unit)) },
     h("rect", { ...box, fill: fill === "solid" ? color : "var(--color-surface)" }),
     fill === "tint" && h("rect", { key: "tint", ...box, fill: color, opacity: 0.18 }),
-    fill !== "paper" && fill !== "solid" && fill !== "tint" && h("rect", { key: "tx", ...box, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
+    fill !== "paper" &&
+      fill !== "solid" &&
+      fill !== "tint" &&
+      h("rect", { key: "tx", ...box, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
     decal ? h("g", { key: "decal" }, decal) : null,
     outline && h("rect", { key: "line", ...box, fill: "none", stroke: INK, "stroke-width": 1.25 }),
   );
@@ -59,14 +72,23 @@ export interface IsoPolygonProps {
 
 /** Draw a flat polygon between any world points. Textures on it are not skewed to the face. (A drawing helper.) */
 export function drawPolygon(ctx: IsoCtx, { points, fill = "paper", tone = "neutral" }: IsoPolygonProps): VNode {
-  const pts = points.map((p) => project(add(ctx.offset, p), ctx.unit).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const pts = points
+    .map((p) =>
+      project(add(ctx.offset, p), ctx.unit)
+        .map((n) => n.toFixed(1))
+        .join(","),
+    )
+    .join(" ");
   const color = TONE_VAR[tone];
   return h(
     "g",
     null,
     h("polygon", { points: pts, fill: fill === "solid" ? color : "var(--color-surface)" }),
     fill === "tint" && h("polygon", { key: "tint", points: pts, fill: color, opacity: 0.18 }),
-    fill !== "paper" && fill !== "solid" && fill !== "tint" && h("polygon", { key: "tx", points: pts, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
+    fill !== "paper" &&
+      fill !== "solid" &&
+      fill !== "tint" &&
+      h("polygon", { key: "tx", points: pts, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
     h("polygon", { key: "line", points: pts, fill: "none", stroke: INK, "stroke-width": 1.25 }),
   );
 }
@@ -89,21 +111,36 @@ export interface IsoBoxProps {
 }
 
 /** Draw a box. (A drawing helper for building parts: returns a VNode.) */
-export function drawBox(ctx: IsoCtx, { at = [0, 0, 0], size, tone = "neutral", top = "paper", left = "paper", right = "hatch", decals }: IsoBoxProps): VNode {
+export function drawBox(
+  ctx: IsoCtx,
+  { at = [0, 0, 0], size, tone = "neutral", top = "paper", left = "paper", right = "hatch", decals }: IsoBoxProps,
+): VNode {
   const [x, y, z] = at;
   const [w, d, hgt] = size;
   return h(
     "g",
     null,
-    hgt > 0 && drawPlane(ctx, { plane: "left", at: [x, y + d, z + hgt], size: [w, hgt], fill: left, tone, decal: decals?.left }),
-    hgt > 0 && drawPlane(ctx, { plane: "right", at: [x + w, y + d, z + hgt], size: [d, hgt], fill: right, tone, decal: decals?.right }),
+    hgt > 0 &&
+      drawPlane(ctx, { plane: "left", at: [x, y + d, z + hgt], size: [w, hgt], fill: left, tone, decal: decals?.left }),
+    hgt > 0 &&
+      drawPlane(ctx, {
+        plane: "right",
+        at: [x + w, y + d, z + hgt],
+        size: [d, hgt],
+        fill: right,
+        tone,
+        decal: decals?.right,
+      }),
     drawPlane(ctx, { plane: "top", at: [x, y, z + hgt], size: [w, d], fill: top, tone, decal: decals?.top }),
   );
 }
 
 /** The basic solid. Everything else in the kit is made of these. */
 export function isoBox(props: IsoBoxProps): IsoPart {
-  return part(props.at ?? [0, 0, 0], [props.size[0], props.size[1]], (ctx) => drawBox(ctx, props), { depth: props.depth, key: props.key });
+  return part(props.at ?? [0, 0, 0], [props.size[0], props.size[1]], (ctx) => drawBox(ctx, props), {
+    depth: props.depth,
+    key: props.key,
+  });
 }
 
 /* ── Floor ───────────────────────────────────────────────────────────────── */
@@ -133,14 +170,23 @@ export function isoFloor({ at = [0, 0, 0], size, grid = "grid", thickness = 0.18
         for (let i = 1; i < w; i++) marks.push(h("line", { x1: i * u, x2: i * u, y1: 0, y2: d * u }));
         for (let j = 1; j < d; j++) marks.push(h("line", { y1: j * u, y2: j * u, x1: 0, x2: w * u }));
       } else if (grid === "dots") {
-        for (let i = 1; i < w; i++) for (let j = 1; j < d; j++) marks.push(h("circle", { cx: i * u, cy: j * u, r: 1, fill: "var(--color-ink-3)", stroke: "none" }));
+        for (let i = 1; i < w; i++)
+          for (let j = 1; j < d; j++)
+            marks.push(h("circle", { cx: i * u, cy: j * u, r: 1, fill: "var(--color-ink-3)", stroke: "none" }));
       }
       return drawBox(ctx, {
         at: [at[0], at[1], at[2] - thickness],
         size: [w, d, thickness],
         left: "dense",
         right: "cross",
-        decals: { top: h("g", { stroke: "var(--color-line)", "stroke-width": 1 }, marks, title && h("text", { x: 10, y: d * u - 10, stroke: "none", class: "label fill-ink-3 text-[11px]" }, title)) },
+        decals: {
+          top: h(
+            "g",
+            { stroke: "var(--color-line)", "stroke-width": 1 },
+            marks,
+            title && h("text", { x: 10, y: d * u - 10, stroke: "none", class: "label fill-ink-3 text-[11px]" }, title),
+          ),
+        },
       });
     },
     { layer: -2 },
@@ -193,11 +239,24 @@ export function isoStack({ at = [0, 0, 0], count, max = 12, tone = "info", depth
       const shown = Math.min(count, max);
       const crates: VNode[] = [];
       for (let i = 0; i < shown; i++) {
-        const layer = Math.floor(i / 4), slot = i % 4;
-        const cx = slot % 2, cy = Math.floor(slot / 2);
-        crates.push(drawCrate(ctx, { at: [x + 0.07 + cx * (CRATE + gap), y + 0.07 + cy * (CRATE + gap), z + 0.08 + layer * CRATE], tone, fill: count > max && i >= shown - 4 ? "dense" : "tint" }));
+        const layer = Math.floor(i / 4),
+          slot = i % 4;
+        const cx = slot % 2,
+          cy = Math.floor(slot / 2);
+        crates.push(
+          drawCrate(ctx, {
+            at: [x + 0.07 + cx * (CRATE + gap), y + 0.07 + cy * (CRATE + gap), z + 0.08 + layer * CRATE],
+            tone,
+            fill: count > max && i >= shown - 4 ? "dense" : "tint",
+          }),
+        );
       }
-      return h("g", null, drawBox(ctx, { at, size: [0.92, 0.92, 0.08], right: "solid", left: "dots", top: "dots" }), crates);
+      return h(
+        "g",
+        null,
+        drawBox(ctx, { at, size: [0.92, 0.92, 0.08], right: "solid", left: "dots", top: "dots" }),
+        crates,
+      );
     },
     { depth, key },
   );
@@ -230,7 +289,21 @@ export interface IsoConveyorProps {
 }
 
 /** A belt between two stations. Motion means flow: crates and rollers move only while `running`, at a speed set by `period`. */
-export function isoConveyor({ at = [0, 0, 0], axis = "x", length, width = 0.7, height = 0.4, reverse, running = true, items = 3, period = 4, tone = "signal", crateFill = "tint", depth, key }: IsoConveyorProps): IsoPart {
+export function isoConveyor({
+  at = [0, 0, 0],
+  axis = "x",
+  length,
+  width = 0.7,
+  height = 0.4,
+  reverse,
+  running = true,
+  items = 3,
+  period = 4,
+  tone = "signal",
+  crateFill = "tint",
+  depth,
+  key,
+}: IsoConveyorProps): IsoPart {
   const alongX = axis === "x";
   const size: Vec3 = alongX ? [length, width, height] : [width, length, height];
   return part(
@@ -241,8 +314,11 @@ export function isoConveyor({ at = [0, 0, 0], axis = "x", length, width = 0.7, h
       const [x, y, z] = at;
       const travel = length - CRATE - 0.1;
       const step = unit * 0.3;
-      const W = size[0] * unit, D = size[1] * unit;
-      const start: Vec3 = alongX ? [x + 0.05, y + (width - CRATE) / 2, z + height] : [x + (width - CRATE) / 2, y + 0.05, z + height];
+      const W = size[0] * unit,
+        D = size[1] * unit;
+      const start: Vec3 = alongX
+        ? [x + 0.05, y + (width - CRATE) / 2, z + height]
+        : [x + (width - CRATE) / 2, y + 0.05, z + height];
       const end: Vec3 = alongX ? [start[0] + travel, start[1], start[2]] : [start[0], start[1] + travel, start[2]];
       const from = reverse ? end : start;
       const a = project(add(offset, from), unit);
@@ -253,7 +329,9 @@ export function isoConveyor({ at = [0, 0, 0], axis = "x", length, width = 0.7, h
 
       const rollers: VNode[] = [];
       for (let p = -step; p < length * unit + step; p += step) {
-        rollers.push(alongX ? h("line", { x1: p, x2: p, y1: 3, y2: D - 3 }) : h("line", { y1: p, y2: p, x1: 3, x2: W - 3 }));
+        rollers.push(
+          alongX ? h("line", { x1: p, x2: p, y1: 3, y2: D - 3 }) : h("line", { y1: p, y2: p, x1: 3, x2: W - 3 }),
+        );
       }
       return h(
         "g",
@@ -329,8 +407,27 @@ export function drawBeacon(ctx: IsoCtx, { at, status, height = 0.45 }: IsoBeacon
     "g",
     null,
     h("line", { x1: bx, y1: by, x2: bx, y2: ty, stroke: INK, "stroke-width": 1.25 }),
-    meta.active && h("circle", { key: "ring", cx: bx, cy: ty, r: 4.5, fill: "none", stroke: color, "stroke-width": 1.5, class: "iso-ring" }),
-    h("circle", { key: "lamp", cx: bx, cy: ty, r: 4.5, fill: status === "idle" ? "var(--color-surface)" : color, stroke: INK, "stroke-width": 1.25, class: status === "failed" ? "animate-blink" : undefined }),
+    meta.active &&
+      h("circle", {
+        key: "ring",
+        cx: bx,
+        cy: ty,
+        r: 4.5,
+        fill: "none",
+        stroke: color,
+        "stroke-width": 1.5,
+        class: "iso-ring",
+      }),
+    h("circle", {
+      key: "lamp",
+      cx: bx,
+      cy: ty,
+      r: 4.5,
+      fill: status === "idle" ? "var(--color-surface)" : color,
+      stroke: INK,
+      "stroke-width": 1.25,
+      class: status === "failed" ? "animate-blink" : undefined,
+    }),
   );
 }
 
@@ -372,11 +469,29 @@ export function isoLabel({ at, title, detail, status, rise = 26, side = "right",
         null,
         h("line", { x1: ax, y1: ay, x2: ax, y2: ay - rise, stroke: INK, "stroke-width": 1 }),
         h("circle", { cx: ax, cy: ay, r: 2, fill: INK }),
-        h("rect", { x: bx, y: by, width: w, height: hgt, fill: "var(--color-surface)", stroke: INK, "stroke-width": 1 }),
+        h("rect", {
+          x: bx,
+          y: by,
+          width: w,
+          height: hgt,
+          fill: "var(--color-surface)",
+          stroke: INK,
+          "stroke-width": 1,
+        }),
         h("rect", { x: side === "right" ? bx : bx + w - 3, y: by, width: 3, height: hgt, fill: TONE_VAR[tone] }),
-        status && h("g", { key: "glyph", transform: `translate(${bx + 9} ${by + 4.5}) scale(0.85)`, style: { color: TONE_VAR[tone] } }, statusGlyph(status)),
+        status &&
+          h(
+            "g",
+            {
+              key: "glyph",
+              transform: `translate(${bx + 9} ${by + 4.5}) scale(0.85)`,
+              style: { color: TONE_VAR[tone] },
+            },
+            statusGlyph(status),
+          ),
         h("text", { key: "title", x: bx + 9 + glyph, y: by + 13, class: "label fill-ink text-[11px]" }, title),
-        detail && h("text", { key: "detail", x: bx + 9 + glyph, y: by + 25, class: "num fill-ink-2 text-[10px]" }, detail),
+        detail &&
+          h("text", { key: "detail", x: bx + 9 + glyph, y: by + 25, class: "num fill-ink-2 text-[10px]" }, detail),
       );
     },
     { layer: 1, key },
@@ -408,8 +523,19 @@ export function isoPipe({ points, tone = "neutral", flow, dashed, key }: IsoPipe
       return h(
         "g",
         null,
-        h("path", { d, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": flow || dashed ? "5 3" : undefined, style: flow ? { animation: "iso-flow 0.8s linear infinite" } : undefined }),
-        h("path", { d: "M0 0-7-3.5V3.5Z", fill: color, transform: `translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(${((Math.atan2(ey - py, ex - px) * 180) / Math.PI).toFixed(1)})` }),
+        h("path", {
+          d,
+          fill: "none",
+          stroke: color,
+          "stroke-width": 1.5,
+          "stroke-dasharray": flow || dashed ? "5 3" : undefined,
+          style: flow ? { animation: "iso-flow 0.8s linear infinite" } : undefined,
+        }),
+        h("path", {
+          d: "M0 0-7-3.5V3.5Z",
+          fill: color,
+          transform: `translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(${((Math.atan2(ey - py, ex - px) * 180) / Math.PI).toFixed(1)})`,
+        }),
       );
     },
     { layer: -1, key },
@@ -452,7 +578,12 @@ export function isoAgent({ at = [0, 0, 0], status = "running", depth, key }: Iso
             tone: meta.tone,
             top: status === "idle" ? "paper" : "solid",
             right: "dense",
-            decals: { left: [h("rect", { x: eye * 0.2, y: eye * 0.3, width: eye * 0.18, height: eye * 0.22, fill: INK }), h("rect", { x: eye * 0.6, y: eye * 0.3, width: eye * 0.18, height: eye * 0.22, fill: INK })] },
+            decals: {
+              left: [
+                h("rect", { x: eye * 0.2, y: eye * 0.3, width: eye * 0.18, height: eye * 0.22, fill: INK }),
+                h("rect", { x: eye * 0.6, y: eye * 0.3, width: eye * 0.18, height: eye * 0.22, fill: INK }),
+              ],
+            },
           }),
           h("line", { x1: tx, y1: ty, x2: tx, y2: ty - 6, stroke: INK, "stroke-width": 1.25 }),
           h("circle", { cx: tx, cy: ty - 7, r: 1.8, fill: TONE_VAR[meta.tone], stroke: INK, "stroke-width": 1 }),
@@ -488,7 +619,16 @@ export interface IsoStationProps {
  * A place where work is done. State is encoded three ways at once (colour wash, beacon and motion),
  * and only a running station moves.
  */
-export function isoStation({ at = [0, 0, 0], size = [2, 2, 1.3], variant = "machine", status = "idle", load, code, depth, key }: IsoStationProps = {}): IsoPart {
+export function isoStation({
+  at = [0, 0, 0],
+  size = [2, 2, 1.3],
+  variant = "machine",
+  status = "idle",
+  load,
+  code,
+  depth,
+  key,
+}: IsoStationProps = {}): IsoPart {
   return part(
     at,
     [size[0], size[1]],
@@ -503,7 +643,8 @@ export function isoStation({ at = [0, 0, 0], size = [2, 2, 1.3], variant = "mach
       const codeDecal = code ? h("text", { x: 8, y: 16, class: "num fill-ink text-[11px] font-medium" }, code) : null;
 
       if (variant === "dock") {
-        const cx = (w * unit) / 2, cy = (d * unit) / 2;
+        const cx = (w * unit) / 2,
+          cy = (d * unit) / 2;
         return h(
           "g",
           null,
@@ -514,24 +655,54 @@ export function isoStation({ at = [0, 0, 0], size = [2, 2, 1.3], variant = "mach
             top: status === "idle" ? "dots" : "tint",
             right: "solid",
             left: "hatch",
-            decals: { top: h("g", { fill: "none", stroke: status === "idle" ? "var(--color-ink-3)" : color, "stroke-width": 2 }, [-10, 0, 10].map((o) => h("path", { d: `M${cx + o - 5} ${cy - 9}l8 9-8 9` }))) },
+            decals: {
+              top: h(
+                "g",
+                { fill: "none", stroke: status === "idle" ? "var(--color-ink-3)" : color, "stroke-width": 2 },
+                [-10, 0, 10].map((o) => h("path", { d: `M${cx + o - 5} ${cy - 9}l8 9-8 9` })),
+              ),
+            },
           }),
           drawBeacon(ctx, { at: [x + w - 0.15, y + 0.15, z + 0.22], status }),
         );
       }
 
       if (variant === "press") {
-        const baseH = hgt * 0.3, headH = hgt * 0.26;
-        const post = (px: number) => drawBox(ctx, { at: [px, y + d / 2 - 0.1, z + baseH], size: [0.2, 0.2, hgt - baseH], right: "dense" });
+        const baseH = hgt * 0.3,
+          headH = hgt * 0.26;
+        const post = (px: number) =>
+          drawBox(ctx, { at: [px, y + d / 2 - 0.1, z + baseH], size: [0.2, 0.2, hgt - baseH], right: "dense" });
         return h(
           "g",
           null,
-          drawBox(ctx, { at, size: [w, d, baseH], tone, left: wash, right: "hatch", top: "dots", decals: { left: codeDecal } }),
+          drawBox(ctx, {
+            at,
+            size: [w, d, baseH],
+            tone,
+            left: wash,
+            right: "hatch",
+            top: "dots",
+            decals: { left: codeDecal },
+          }),
           post(x + 0.1),
           h(
             "g",
-            { style: meta.active ? { animation: "iso-press 1.4s cubic-bezier(.7,0,.3,1) infinite", "--iso-stroke": `${(hgt * 0.3 * unit).toFixed(1)}px` } : undefined },
-            drawBox(ctx, { at: [x + 0.4, y + 0.35, z + hgt - headH - 0.1], size: [w - 0.8, d - 0.7, headH], tone, top: status === "idle" ? "paper" : "solid", left: wash, right: "dense" }),
+            {
+              style: meta.active
+                ? {
+                    animation: "iso-press 1.4s cubic-bezier(.7,0,.3,1) infinite",
+                    "--iso-stroke": `${(hgt * 0.3 * unit).toFixed(1)}px`,
+                  }
+                : undefined,
+            },
+            drawBox(ctx, {
+              at: [x + 0.4, y + 0.35, z + hgt - headH - 0.1],
+              size: [w - 0.8, d - 0.7, headH],
+              tone,
+              top: status === "idle" ? "paper" : "solid",
+              left: wash,
+              right: "dense",
+            }),
           ),
           post(x + w - 0.3),
           drawBox(ctx, { at: [x, y + d / 2 - 0.18, z + hgt], size: [w, 0.36, 0.16], right: "solid" }),
@@ -539,7 +710,9 @@ export function isoStation({ at = [0, 0, 0], size = [2, 2, 1.3], variant = "mach
         );
       }
 
-      const baseH = hgt * 0.62, capH = hgt - baseH, inset = 0.3;
+      const baseH = hgt * 0.62,
+        capH = hgt - baseH,
+        inset = 0.3;
       const faceD = d * unit;
       const v = Math.min(1, Math.max(0, load ?? 0));
       return h(
@@ -552,14 +725,43 @@ export function isoStation({ at = [0, 0, 0], size = [2, 2, 1.3], variant = "mach
           left: wash,
           right: "hatch",
           decals: {
-            left: [codeDecal, h("g", { stroke: INK, "stroke-width": 1.25 }, [0, 1, 2].map((i) => h("line", { x1: w * unit - 26, x2: w * unit - 8, y1: baseH * unit - 8 - i * 5, y2: baseH * unit - 8 - i * 5 })))],
+            left: [
+              codeDecal,
+              h(
+                "g",
+                { stroke: INK, "stroke-width": 1.25 },
+                [0, 1, 2].map((i) =>
+                  h("line", {
+                    x1: w * unit - 26,
+                    x2: w * unit - 8,
+                    y1: baseH * unit - 8 - i * 5,
+                    y2: baseH * unit - 8 - i * 5,
+                  }),
+                ),
+              ),
+            ],
             right:
               load !== undefined &&
               h(
                 "g",
                 null,
-                h("rect", { x: 7, y: 7, width: faceD - 14, height: 7, fill: "var(--color-surface)", stroke: INK, "stroke-width": 1 }),
-                h("rect", { x: 7, y: 7, width: (faceD - 14) * v, height: 7, fill: v >= 0.9 ? "var(--color-signal)" : INK, style: { transition: "width 500ms var(--ease-snap)" } }),
+                h("rect", {
+                  x: 7,
+                  y: 7,
+                  width: faceD - 14,
+                  height: 7,
+                  fill: "var(--color-surface)",
+                  stroke: INK,
+                  "stroke-width": 1,
+                }),
+                h("rect", {
+                  x: 7,
+                  y: 7,
+                  width: (faceD - 14) * v,
+                  height: 7,
+                  fill: v >= 0.9 ? "var(--color-signal)" : INK,
+                  style: { transition: "width 500ms var(--ease-snap)" },
+                }),
               ),
           },
         }),

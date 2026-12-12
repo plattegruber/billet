@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-checkbox",
+  "type": "registry:item",
+  "title": "svelte-checkbox",
+  "description": "checkbox for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Checkbox.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Checkbox.svelte",
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { CHECKBOX } from \"../core/ui/field\";\n\n  interface Props {\n    checked?: boolean;\n    onChange?: (checked: boolean) => void;\n    disabled?: boolean;\n    class?: string;\n    children?: Snippet;\n  }\n  let { checked = $bindable(false), onChange, disabled, class: className, children }: Props = $props();\n</script>\n\n<label class={CHECKBOX.root(className)}>\n  <input type=\"checkbox\" class={CHECKBOX.input} bind:checked {disabled} onchange={() => onChange?.(checked)} />\n  <span class={CHECKBOX.box}>\n    <svg viewBox=\"0 0 12 12\" aria-hidden=\"true\" class=\"size-3\">\n      <path d={CHECKBOX.markPath} fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" />\n    </svg>\n  </span>\n  {@render children?.()}\n</label>\n"
+    }
+  ]
+}

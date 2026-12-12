@@ -29,7 +29,10 @@ export function numberTicker({ value, class: className }: NumberTickerProps): VN
           { key, class: "inline-block h-[1lh] overflow-hidden" },
           h(
             "span",
-            { class: "flex flex-col transition-transform duration-500 ease-snap", style: { transform: `translateY(-${digit}lh)` } },
+            {
+              class: "flex flex-col transition-transform duration-500 ease-snap",
+              style: { transform: `translateY(-${digit}lh)` },
+            },
             DIGITS.map((d) => h("span", { class: "h-[1lh]" }, d)),
           ),
         );

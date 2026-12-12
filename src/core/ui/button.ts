@@ -23,8 +23,12 @@ export function buttonClass({ variant = "secondary", size = "md", pending, class
     "relative inline-flex cursor-default select-none items-center justify-center overflow-hidden rounded-sm border font-medium whitespace-nowrap",
     "transition-[transform,box-shadow,background-color] duration-100 ease-snap outline-none",
     "focus-visible:focus-ring disabled:opacity-45 disabled:shadow-none",
-    variant !== "ghost" && !pending && "enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-none",
-    variant !== "ghost" && !pending && "enabled:hover:not-active:-translate-x-px enabled:hover:not-active:-translate-y-px enabled:hover:not-active:shadow-[3px_3px_0_0_var(--color-ink)]",
+    variant !== "ghost" &&
+      !pending &&
+      "enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-none",
+    variant !== "ghost" &&
+      !pending &&
+      "enabled:hover:not-active:-translate-x-px enabled:hover:not-active:-translate-y-px enabled:hover:not-active:shadow-[3px_3px_0_0_var(--color-ink)]",
     BUTTON_VARIANT[variant],
     BUTTON_SIZE[size],
     className,

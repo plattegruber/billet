@@ -45,7 +45,9 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
   const nodeH = 38;
   const tallest = Math.max(1, ...layers.map((l) => l.length));
   const horizontal = layerCount * 92 + (layerCount - 1) * 18 <= width;
-  const nodeW = horizontal ? clamp((width - (layerCount - 1) * 18) / layerCount, 92, 156) : clamp((width - (tallest - 1) * 10) / tallest, 60, 156);
+  const nodeW = horizontal
+    ? clamp((width - (layerCount - 1) * 18) / layerCount, 92, 156)
+    : clamp((width - (tallest - 1) * 10) / tallest, 60, 156);
   const crossSize = horizontal ? nodeH : nodeW;
   const crossGap = horizontal ? 14 : 10;
   const crossExtent = horizontal ? tallest * (nodeH + 14) - 14 + 8 : width;
@@ -55,7 +57,10 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
     // keep children near their parents to reduce crossings
     if (li > 0) {
       const avg = (n: TaskNode) => {
-        const cs = (n.after ?? []).map((a) => pos.get(a)).filter((p) => p !== undefined).map((p) => (horizontal ? p.y : p.x));
+        const cs = (n.after ?? [])
+          .map((a) => pos.get(a))
+          .filter((p) => p !== undefined)
+          .map((p) => (horizontal ? p.y : p.x));
         return cs.length ? cs.reduce((t, c) => t + c, 0) / cs.length : 0;
       };
       layer.sort((a, b) => avg(a) - avg(b));
@@ -68,8 +73,14 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
     });
   });
 
-  const hovered = pointer ? nodes.find((n) => { const p = pos.get(n.id)!; return pointer.x >= p.x && pointer.x <= p.x + nodeW && pointer.y >= p.y && pointer.y <= p.y + nodeH; }) : undefined;
-  const near = (n: TaskNode) => !hovered || n.id === hovered.id || hovered.after?.includes(n.id) || n.after?.includes(hovered.id);
+  const hovered = pointer
+    ? nodes.find((n) => {
+        const p = pos.get(n.id)!;
+        return pointer.x >= p.x && pointer.x <= p.x + nodeW && pointer.y >= p.y && pointer.y <= p.y + nodeH;
+      })
+    : undefined;
+  const near = (n: TaskNode) =>
+    !hovered || n.id === hovered.id || hovered.after?.includes(n.id) || n.after?.includes(hovered.id);
   const chars = Math.floor((nodeW - 30) / 6.2);
   const cut = (s: string) => (s.length <= chars ? s : `${s.slice(0, Math.max(1, chars - 1))}…`);
 
@@ -78,25 +89,34 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
       "svg",
       { width, height, role: "img", "aria-label": label, class: "block" },
       nodes.flatMap((n) =>
-        (n.after ?? []).filter((a) => byId.has(a)).map((a) => {
-          const src = byId.get(a)!, s = pos.get(a)!, t = pos.get(n.id)!;
-          const x1 = horizontal ? s.x + nodeW : s.x + nodeW / 2, y1 = horizontal ? s.y + nodeH / 2 : s.y + nodeH;
-          const x2 = horizontal ? t.x : t.x + nodeW / 2, y2 = horizontal ? t.y + nodeH / 2 : t.y;
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          const flowing = STATUS_META[n.status].active;
-          const reached = src.status === "done" && n.status !== "idle" && n.status !== "queued";
-          const lit = hovered && (hovered.id === n.id || hovered.id === a);
-          return h("path", {
-            key: `${a}>${n.id}`,
-            d: horizontal ? `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}` : `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`,
-            fill: "none",
-            stroke: flowing ? "var(--color-signal)" : reached || lit ? "var(--color-ink)" : "var(--color-ink-3)",
-            "stroke-width": flowing ? 2 : 1.25,
-            "stroke-dasharray": flowing ? "5 3" : reached ? undefined : "1 3",
-            opacity: hovered && !lit ? 0.25 : 1,
-            style: flowing ? { animation: "iso-flow 0.8s linear infinite" } : undefined,
-          });
-        }),
+        (n.after ?? [])
+          .filter((a) => byId.has(a))
+          .map((a) => {
+            const src = byId.get(a)!,
+              s = pos.get(a)!,
+              t = pos.get(n.id)!;
+            const x1 = horizontal ? s.x + nodeW : s.x + nodeW / 2,
+              y1 = horizontal ? s.y + nodeH / 2 : s.y + nodeH;
+            const x2 = horizontal ? t.x : t.x + nodeW / 2,
+              y2 = horizontal ? t.y + nodeH / 2 : t.y;
+            const mx = (x1 + x2) / 2,
+              my = (y1 + y2) / 2;
+            const flowing = STATUS_META[n.status].active;
+            const reached = src.status === "done" && n.status !== "idle" && n.status !== "queued";
+            const lit = hovered && (hovered.id === n.id || hovered.id === a);
+            return h("path", {
+              key: `${a}>${n.id}`,
+              d: horizontal
+                ? `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`
+                : `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`,
+              fill: "none",
+              stroke: flowing ? "var(--color-signal)" : reached || lit ? "var(--color-ink)" : "var(--color-ink-3)",
+              "stroke-width": flowing ? 2 : 1.25,
+              "stroke-dasharray": flowing ? "5 3" : reached ? undefined : "1 3",
+              opacity: hovered && !lit ? 0.25 : 1,
+              style: flowing ? { animation: "iso-flow 0.8s linear infinite" } : undefined,
+            });
+          }),
       ),
       nodes.map((n) => {
         const p = pos.get(n.id)!;
@@ -105,11 +125,34 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
         return h(
           "g",
           { key: n.id, opacity: near(n) ? 1 : 0.35, style: { transition: "opacity 150ms" } },
-          h("rect", { x: p.x + 0.5, y: p.y + 0.5, width: nodeW - 1, height: nodeH - 1, rx: 2, fill: "var(--color-surface)", stroke: n.status === "idle" ? "var(--color-line)" : hovered?.id === n.id ? "var(--color-ink)" : color, "stroke-width": 1.25 }),
-          n.status !== "idle" && h("rect", { key: "bar", x: p.x + 0.5, y: p.y + 0.5, width: 3, height: nodeH - 1, fill: color }),
-          h("g", { transform: `translate(${p.x + 10} ${p.y + (n.detail ? 8 : 13)})`, style: { color } }, statusGlyph(n.status)),
-          h("text", { x: p.x + 27, y: p.y + (n.detail ? 17 : 23), class: n.status === "idle" ? "label fill-ink-3 text-[10px]" : "label fill-ink text-[10px]" }, cut(n.label)),
-          n.detail && h("text", { key: "detail", x: p.x + 27, y: p.y + 30, class: "num fill-ink-3 text-[10px]" }, cut(n.detail)),
+          h("rect", {
+            x: p.x + 0.5,
+            y: p.y + 0.5,
+            width: nodeW - 1,
+            height: nodeH - 1,
+            rx: 2,
+            fill: "var(--color-surface)",
+            stroke: n.status === "idle" ? "var(--color-line)" : hovered?.id === n.id ? "var(--color-ink)" : color,
+            "stroke-width": 1.25,
+          }),
+          n.status !== "idle" &&
+            h("rect", { key: "bar", x: p.x + 0.5, y: p.y + 0.5, width: 3, height: nodeH - 1, fill: color }),
+          h(
+            "g",
+            { transform: `translate(${p.x + 10} ${p.y + (n.detail ? 8 : 13)})`, style: { color } },
+            statusGlyph(n.status),
+          ),
+          h(
+            "text",
+            {
+              x: p.x + 27,
+              y: p.y + (n.detail ? 17 : 23),
+              class: n.status === "idle" ? "label fill-ink-3 text-[10px]" : "label fill-ink text-[10px]",
+            },
+            cut(n.label),
+          ),
+          n.detail &&
+            h("text", { key: "detail", x: p.x + 27, y: p.y + 30, class: "num fill-ink-3 text-[10px]" }, cut(n.detail)),
         );
       }),
     ),
@@ -119,9 +162,24 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
           y: pos.get(hovered.id)!.y < 34 ? pos.get(hovered.id)!.y + nodeH + 4 : pos.get(hovered.id)!.y - 34,
           flip: pos.get(hovered.id)!.x > width * 0.55,
           title: hovered.label,
-          rows: [{ label: STATUS_META[hovered.status].label, value: hovered.after?.length ? `waits for ${hovered.after.map((a) => byId.get(a)?.label ?? a).join(", ")}` : "no dependencies" }],
+          rows: [
+            {
+              label: STATUS_META[hovered.status].label,
+              value: hovered.after?.length
+                ? `waits for ${hovered.after.map((a) => byId.get(a)?.label ?? a).join(", ")}`
+                : "no dependencies",
+            },
+          ],
         }
       : undefined,
-    table: { caption: label, head: ["Task", "Status", "Waits for"], rows: nodes.map((n) => [n.label, STATUS_META[n.status].label, (n.after ?? []).map((a) => byId.get(a)?.label ?? a).join(", ")]) },
+    table: {
+      caption: label,
+      head: ["Task", "Status", "Waits for"],
+      rows: nodes.map((n) => [
+        n.label,
+        STATUS_META[n.status].label,
+        (n.after ?? []).map((a) => byId.get(a)?.label ?? a).join(", "),
+      ]),
+    },
   };
 };

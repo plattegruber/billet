@@ -28,24 +28,43 @@ export interface IsoRoverProps {
 
 /**
  * A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit.
- * It is drawn once per depth band its route crosses, and only the copy for the band it is in is visible,
- * so it passes behind and in front of other objects correctly without any script.
+ * It is drawn once for each place in the drawing order that its route passes through, and only the copy for
+ * where it is now is visible, so it passes behind and in front of other objects without any script.
  */
-export function isoRover({ route, loop = "circuit", status = "running", period = 8, delay = 0, carrying, progress = 0, depth, key }: IsoRoverProps): IsoPart {
-  const L = 0.62, Wd = 0.46, H = 0.16, lift = 0.07;
+export function isoRover({
+  route,
+  loop = "circuit",
+  status = "running",
+  period = 8,
+  delay = 0,
+  carrying,
+  progress = 0,
+  depth,
+  key,
+}: IsoRoverProps): IsoPart {
+  const L = 0.62,
+    Wd = 0.46,
+    H = 0.16,
+    lift = 0.07;
   const meta = STATUS_META[status];
   // The whole cycle as one closed path: a shuttle drives out and back.
   const cycle = loop === "circuit" ? [...route, route[0]] : [...route, ...route.slice(0, -1).reverse()];
   const total = (loop === "circuit" ? 1 : 2) * period;
   const still = Math.min(1, Math.max(0, progress)) * (loop === "circuit" ? 1 : 0.5);
   // Distance along the path is measured on screen (that is what offset-distance uses); x and y units are equal there.
-  const lengths = cycle.slice(1).map((p, i) => Math.hypot(...project([p[0] - cycle[i][0], p[1] - cycle[i][1], p[2] - cycle[i][2]], 1)));
+  const lengths = cycle
+    .slice(1)
+    .map((p, i) => Math.hypot(...project([p[0] - cycle[i][0], p[1] - cycle[i][1], p[2] - cycle[i][2]], 1)));
   const sum = lengths.reduce((a, b) => a + b, 0) || 1;
   const stops = lengths.reduce<number[]>((acc, l) => [...acc, acc[acc.length - 1] + l / sum], [0]);
   const nearest = route.reduce((best, p) => (p[0] + p[1] > best[0] + best[1] ? p : best), route[0]);
 
   /** One drawing of the rover. `show` = the parts of the cycle (0–1) during which this copy is the visible one. */
-  const copy = (sortDepth: number | undefined, show: [number, number][] | null, copyKey: string | undefined): IsoPart => ({
+  const copy = (
+    sortDepth: number | undefined,
+    show: [number, number][] | null,
+    copyKey: string | undefined,
+  ): IsoPart => ({
     at: nearest,
     footprint: [0, 0],
     layer: 0,
@@ -53,7 +72,11 @@ export function isoRover({ route, loop = "circuit", status = "running", period =
     key: copyKey,
     render: (ctx) => {
       const { unit, offset } = ctx;
-      const pts = cycle.slice(0, loop === "circuit" ? -1 : undefined).map((p) => project(add(offset, p), unit).map((n) => n.toFixed(1)).join(" "));
+      const pts = cycle.slice(0, loop === "circuit" ? -1 : undefined).map((p) =>
+        project(add(offset, p), unit)
+          .map((n) => n.toFixed(1))
+          .join(" "),
+      );
       const path = `path("M${pts.join("L")}${loop === "circuit" ? "Z" : ""}")`;
       // Drawn around the origin: the route moves that origin.
       const local = { ...ctx, offset: [0, 0, 0] as Vec3 };
@@ -62,7 +85,9 @@ export function isoRover({ route, loop = "circuit", status = "running", period =
       const shownAt = (f: number) => !show || show.some(([a, b]) => f >= a - 1e-6 && f <= b + 1e-6);
       const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
       const first = shownAt(0) ? "visible" : "hidden";
-      const frames = show && `0%,100%{visibility:${first}}${show.map(([a, b]) => `${a > 1e-6 ? `${pct(a)}{visibility:visible}` : ""}${b < 1 - 1e-6 ? `${pct(b)}{visibility:hidden}` : ""}`).join("")}`;
+      const frames =
+        show &&
+        `0%,100%{visibility:${first}}${show.map(([a, b]) => `${a > 1e-6 ? `${pct(a)}{visibility:visible}` : ""}${b < 1 - 1e-6 ? `${pct(b)}{visibility:hidden}` : ""}`).join("")}`;
       const name = frames && `iso-vis-${hash(frames)}`;
       return h(
         "g",
@@ -89,9 +114,26 @@ export function isoRover({ route, loop = "circuit", status = "running", period =
           right: "dense",
           decals: { left: [0.2, 0.8].map((f) => h("circle", { cx: L * unit * f, cy: H * unit, r: wheel, fill: INK })) },
         }),
-        carrying && drawBox(local, { key: "crate", at: [-0.1, -0.15, lift + H], size: [0.3, 0.3, 0.3], tone: carrying, top: "tint", left: "tint", right: "hatch" }),
+        carrying &&
+          drawBox(local, {
+            key: "crate",
+            at: [-0.1, -0.15, lift + H],
+            size: [0.3, 0.3, 0.3],
+            tone: carrying,
+            top: "tint",
+            left: "tint",
+            right: "hatch",
+          }),
         h("line", { x1: mx, y1: my, x2: mx, y2: my - unit * 0.3, stroke: INK, "stroke-width": 1.25 }),
-        h("circle", { cx: mx, cy: my - unit * 0.3, r: 2.2, fill: status === "idle" ? "var(--color-surface)" : TONE_VAR[meta.tone], stroke: INK, "stroke-width": 1, class: status === "failed" ? "animate-blink" : undefined }),
+        h("circle", {
+          cx: mx,
+          cy: my - unit * 0.3,
+          r: 2.2,
+          fill: status === "idle" ? "var(--color-surface)" : TONE_VAR[meta.tone],
+          stroke: INK,
+          "stroke-width": 1,
+          class: status === "failed" ? "animate-blink" : undefined,
+        }),
       );
     },
   });
@@ -100,35 +142,35 @@ export function isoRover({ route, loop = "circuit", status = "running", period =
   if (depth !== undefined) return whole;
   return {
     ...whole,
-    expand: (depths) => {
-      const ds = cycle.map((p) => p[0] + p[1]);
-      const lo = Math.min(...ds), hi = Math.max(...ds);
-      const cuts = [...new Set(depths.filter((d) => d > lo && d < hi).map((d) => +d.toFixed(3)))].sort((a, b) => a - b);
-      if (!cuts.length) return [whole];
-      const out: IsoPart[] = [];
-      for (let j = 0; j <= cuts.length; j++) {
-        const from = j === 0 ? -Infinity : cuts[j - 1], to = j === cuts.length ? Infinity : cuts[j];
-        // when, along each leg, is the rover's depth inside this band?
-        const show: [number, number][] = [];
-        for (let i = 0; i < cycle.length - 1; i++) {
-          const a = ds[i], b = ds[i + 1];
-          let t0 = 0, t1 = 1;
-          if (a === b) {
-            if (a < from || a >= to) continue;
-          } else {
-            const u = (Math.max(from, Math.min(a, b)) - a) / (b - a), v = (Math.min(to, Math.max(a, b)) - a) / (b - a);
-            t0 = Math.max(0, Math.min(u, v));
-            t1 = Math.min(1, Math.max(u, v));
-            if (!(t1 > t0)) continue;
-          }
-          const s = stops[i] + (stops[i + 1] - stops[i]) * t0, e = stops[i] + (stops[i + 1] - stops[i]) * t1;
-          const last = show[show.length - 1];
-          if (last && s - last[1] < 1e-4) last[1] = e;
-          else show.push([s, e]);
-        }
-        if (show.length) out.push(copy(j === 0 ? cuts[0] - 1e-3 : cuts[j - 1] + 1e-3, show, `${key ?? "rover"}-band${j}`));
+    expand: (objects) => {
+      // Walk the cycle in small steps. At each step the rover belongs just after the last object it is in front of.
+      const STEPS = 240;
+      const slotAt = (f: number) => {
+        const i = Math.max(0, Math.min(cycle.length - 2, stops.findIndex((s, k) => k > 0 && f <= s + 1e-9) - 1));
+        const t = (f - stops[i]) / (stops[i + 1] - stops[i] || 1);
+        const px = cycle[i][0] + (cycle[i + 1][0] - cycle[i][0]) * t,
+          py = cycle[i][1] + (cycle[i + 1][1] - cycle[i][1]) * t;
+        let slot = -1;
+        objects.forEach((o, k) => {
+          if (px > o.min[0] && py > o.min[1]) slot = k;
+        });
+        return slot;
+      };
+      const shows = new Map<number, [number, number][]>();
+      let start = 0,
+        current = slotAt(0);
+      for (let n = 1; n <= STEPS; n++) {
+        const slot = n === STEPS ? NaN : slotAt(n / STEPS);
+        if (slot === current) continue;
+        shows.set(current, [...(shows.get(current) ?? []), [start / STEPS, n / STEPS]]);
+        start = n;
+        current = slot;
       }
-      return out;
+      if (shows.size === 1) return [{ after: [...shows.keys()][0], part: whole }];
+      return [...shows].map(([after, show]) => ({
+        after,
+        part: copy(undefined, show, `${key ?? "rover"}-slot${after}`),
+      }));
     },
   };
 }

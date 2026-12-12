@@ -30,7 +30,10 @@ const LOG_LEVEL: Record<NonNullable<LogLine["level"]>, { mark: string; tone: Ton
 
 /** Classes for the scrolling log container (`role="log"`, focusable). */
 export const logStreamClass = (className?: string) =>
-  cn("num overflow-y-auto bg-sunk px-3 py-2 text-xs leading-5 text-ink-2 outline-none focus-visible:focus-ring", className);
+  cn(
+    "num overflow-y-auto bg-sunk px-3 py-2 text-xs leading-5 text-ink-2 outline-none focus-visible:focus-ring",
+    className,
+  );
 
 /** The rows of a tailing log. The shell owns the scroll container and follows new output while pinned to the bottom. */
 export function logStreamLines({ lines, live }: LogStreamProps): VNode[] {
@@ -46,7 +49,12 @@ export function logStreamLines({ lines, live }: LogStreamProps): VNode[] {
         "span",
         { class: cn("min-w-0 break-words", line.level === "fail" && "text-fail", line.level === "tool" && "text-ink") },
         line.text,
-        live && i === lines.length - 1 && h("span", { "aria-hidden": "true", class: "ml-1 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]" }),
+        live &&
+          i === lines.length - 1 &&
+          h("span", {
+            "aria-hidden": "true",
+            class: "ml-1 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]",
+          }),
       ),
     );
   });

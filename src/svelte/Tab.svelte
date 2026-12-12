@@ -3,7 +3,12 @@
   import { TABS, nextTabIndex } from "../core/ui/tabs";
   import { getTabs } from "./tabs-context";
 
-  let { id, disabled, class: className, children }: { id: string; disabled?: boolean; class?: string; children?: Snippet } = $props();
+  let {
+    id,
+    disabled,
+    class: className,
+    children,
+  }: { id: string; disabled?: boolean; class?: string; children?: Snippet } = $props();
   const tabs = getTabs();
   // The first tab selects itself when nothing is selected yet.
   if (tabs.selected === undefined) tabs.selected = untrack(() => id);

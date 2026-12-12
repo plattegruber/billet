@@ -16,12 +16,12 @@ All drawing, geometry, logic, class recipes and prop types live in `src/core`, w
 framework. `src/react` and `src/svelte` are thin shells that render what the core returns. The same component
 names and props work in both, and the core can also emit an HTML/SVG string for servers or pages with no framework.
 
-| Layer | What it is |
-|---|---|
+| Layer                   | What it is                                                    |
+| ----------------------- | ------------------------------------------------------------- |
 | `src/styles/billet.css` | Tokens, textures, motion. Tailwind v4. Light and dark themes. |
-| `src/core` | Framework-free. Depends only on `clsx` and `tailwind-merge`. |
-| `src/react` | React 19. React Aria Components for tabs and tooltip. |
-| `src/svelte` | Svelte 5 (runes). No extra dependencies. |
+| `src/core`              | Framework-free. Depends only on `clsx` and `tailwind-merge`.  |
+| `src/react`             | React 19. React Aria Components for tabs and tooltip.         |
+| `src/svelte`            | Svelte 5 (runes). No extra dependencies.                      |
 
 ## Run the docs
 
@@ -29,7 +29,11 @@ names and props work in both, and the core can also emit an HTML/SVG string for 
 npm install
 npm run dev        # React showcase at /, Svelte showcase at /svelte.html, both on a simulated live line
 npm run build      # typecheck (tsc + svelte-check) and production build
+npm run check      # types, design-rule checker, unit and DOM tests, formatting
+npm run a11y       # axe-core in a real browser over every page, light and dark
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of the above and fails if the generated registry or `llms.txt` is stale.
 
 ## Use it
 
@@ -76,7 +80,7 @@ import { FactoryFloor, IsoScene, Panel, StatusLamp } from "@/react";
     ]}
     rework={{ from: "test", to: "build", active: true }}
   />
-</Panel>
+</Panel>;
 ```
 
 Svelte:
@@ -124,22 +128,33 @@ const [cards, setCards] = useState<BoardCard[]>(initial);
 
 <Board
   label="Work orders by stage"
-  columns={[{ id: "building", label: "Building", limit: 3 }, { id: "review", label: "Review", limit: 2 }]}
+  columns={[
+    { id: "building", label: "Building", limit: 3 },
+    { id: "review", label: "Review", limit: 2 },
+  ]}
   cards={cards}
   onMove={(id, column, beforeId) => setCards((c) => moveCard(c, id, column, beforeId))}
-/>
+/>;
 ```
 
-Drag with a mouse, or focus a card and press `Shift` + arrow keys. Touch dragging is not built in yet.
+Drag with a mouse, press and hold on a touch screen, or focus a card and press `Shift` + arrow keys. Leave out `onMove` for a read-only board.
 
 ### More floor parts
 
 ```ts
-isoRover({ route: [[1, 4, 0], [9, 4, 0]], loop: "shuttle", status: "running", carrying: "info" }) // drives a route
-isoCrane({ at: [1, 4, 0], span: 4.5, status: "running", carrying: "info" })  // gantry; put belts or stacks under it
-isoShed({ at: [1, 1, 0], status: "running", code: "H1" })    // a hall: lit glazing, smokes while running
-isoTank({ at: [7, 1, 0], level: 0.6 })                       // something that fills up
-isoTower({ at: [5, 1, 0], status: "running", load: 0.8 })    // something that oversees; floors light with load
+isoRover({
+  route: [
+    [1, 4, 0],
+    [9, 4, 0],
+  ],
+  loop: "shuttle",
+  status: "running",
+  carrying: "info",
+}); // drives a route
+isoCrane({ at: [1, 4, 0], span: 4.5, status: "running", carrying: "info" }); // gantry; put belts or stacks under it
+isoShed({ at: [1, 1, 0], status: "running", code: "H1" }); // a hall: lit glazing, smokes while running
+isoTank({ at: [7, 1, 0], level: 0.6 }); // something that fills up
+isoTower({ at: [5, 1, 0], status: "running", load: 0.8 }); // something that oversees; floors light with load
 ```
 
 `<FactoryFloor rovers={1} />` adds a cart shuttling along the aisle.
@@ -152,10 +167,59 @@ crate travels along the belt, into the machine and out the other side. `highligh
 ```tsx
 <FactoryFloor
   stations={stations}
-  items={[{ id: "WO-1093", at: "build", status: "running" }, { id: "WO-1094", at: "test", status: "queued" }]}
+  items={[
+    { id: "WO-1093", at: "build", status: "running" },
+    { id: "WO-1094", at: "test", status: "queued" },
+  ]}
   highlight="WO-1093"
 />
 ```
+
+### Forms, overlays and tables
+
+The plain parts of an app, in the same hand. All of them sit on native elements, so focus, Escape and form
+submission behave the way the platform does.
+
+```tsx
+import { createToaster, nextSort, sortRows } from "@/core";
+import { Checkbox, DataTable, Dialog, Field, Input, Menu, Select, Toaster } from "@/react";
+
+const toaster = createToaster(); // one per app; push from anywhere
+
+<Field label="Title" error={missing ? "A work order needs a title." : undefined}>
+  <Input value={title} invalid={missing} onChange={(e) => setTitle(e.target.value)} />
+</Field>
+<Menu label="Order actions" items={[{ id: "retry", label: "Retry run" }, { id: "scrap", label: "Scrap", danger: true }]} onSelect={run} />
+<Dialog open={open} onClose={() => setOpen(false)} title="Scrap WO-1093?" footer={<Button variant="danger">Scrap</Button>}>…</Dialog>
+<DataTable label="Recent runs" columns={columns} rows={sortRows(rows, sort)} sort={sort} onSort={(c) => setSort(nextSort(sort, c))} onSelect={open} />
+<Toaster toaster={toaster} /> {/* once, near the root */}
+```
+
+Sorting, like card moves, is reported rather than performed: the table tells you which header was pressed and
+`sortRows` / `nextSort` are there if you want the default behaviour.
+
+### Restyling
+
+You own the files, so anything can be edited. Short of that: every component takes `className` / `class`
+(merged last, so yours wins), and inner elements carry `data-part` hooks:
+
+```tsx
+<AgentCard className="[&_[data-part=name]]:text-base" … />
+<Panel level={2} title="…" /> // heading level fits your page outline
+```
+
+## What is checked, and what is not
+
+- **Checked by tests** (`npm test`): the pure logic (card moves, table sorting, toasts, formatting, the scene's
+  draw order, rover banding), the DOM controllers (menu and board keyboard behaviour) and the colour tokens'
+  contrast in both themes.
+- **Checked by a script** (`npm run rules`): no raw colours outside `billet.css`, no palette classes, no
+  string-built class names, no blur or pills, no framework imports in the core, no barrel or alias imports in
+  library files, nothing transitioning for longer than 700 ms.
+- **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on all three pages in
+  both themes, with the menu, dialog and a toast open.
+- **Not checked**: nobody has used this with a screen reader yet, touch dragging has only been run in an emulated
+  phone, and the shells have no component tests of their own (they are thin, and the docs pages exercise them).
 
 ## Opinions
 
@@ -175,7 +239,8 @@ crate travels along the belt, into the machine and out the other side. `highligh
 
 A shell needs three things: a renderer for `VNode` (about 30 lines), a `Chart` host that measures width and
 tracks the pointer, and markup for the handful of components that take children or events (button, badge, panel,
-stat, switch, tabs, tooltip, log stream). Everything else is `render(coreFunction(props))`.
+stat, switch, tabs, tooltip, log stream, the form controls and dialog). Everything else is
+`render(coreFunction(props))`.
 
 ## License
 

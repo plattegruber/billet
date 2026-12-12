@@ -5,7 +5,8 @@ import type { FloorItem, FloorStation, LogLine, Run, Status, WorkOrder } from "@
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -25,7 +26,8 @@ export interface SimAgent {
 const FLOW = ["Intake", "Plan", "Build", "Test", "Review", "Ship"];
 
 /** Work orders as tracked items for the floor: each sits at the station named by its stage. */
-export const floorItems = (orders: WorkOrder[]): FloorItem[] => orders.map((o) => ({ id: o.id, at: (o.stage ?? "Intake").toLowerCase(), status: o.status }));
+export const floorItems = (orders: WorkOrder[]): FloorItem[] =>
+  orders.map((o) => ({ id: o.id, at: (o.stage ?? "Intake").toLowerCase(), status: o.status }));
 
 export interface SimState {
   tick: number;
@@ -65,7 +67,12 @@ export function initialState(): SimState {
   const rnd = mulberry32(7);
   const runs: Run[] = Array.from({ length: 90 }, (_, i) => {
     const r = rnd();
-    return { id: `r${i}`, label: `WO-${1000 + i}`, status: r > 0.9 ? "failed" : r > 0.82 ? "blocked" : "done", duration: 120 + rnd() * 500 + (r > 0.9 ? 300 : 0) };
+    return {
+      id: `r${i}`,
+      label: `WO-${1000 + i}`,
+      status: r > 0.9 ? "failed" : r > 0.82 ? "blocked" : "done",
+      duration: 120 + rnd() * 500 + (r > 0.9 ? 300 : 0),
+    };
   });
   return {
     tick: 0,
@@ -73,16 +80,57 @@ export function initialState(): SimState {
     stations: [
       { id: "intake", label: "Intake", status: "done", variant: "dock", queue: 7, detail: "7 waiting" },
       { id: "plan", label: "Plan", status: "running", load: 0.46, agents: 1 },
-      { id: "build", label: "Build", status: "running", variant: "press", load: 0.83, queue: 5, agents: 2, detail: "83% load" },
+      {
+        id: "build",
+        label: "Build",
+        status: "running",
+        variant: "press",
+        load: 0.83,
+        queue: 5,
+        agents: 2,
+        detail: "83% load",
+      },
       { id: "test", label: "Test", status: "running", load: 0.71, queue: 3, agents: 1 },
       { id: "review", label: "Review", status: "queued", load: 0.2, queue: 9, agents: 1 },
       { id: "ship", label: "Ship", status: "done", variant: "dock", detail: "412 today" },
     ],
     agents: [
-      { name: "planner-01", role: "Planner", status: "running", task: TASKS[4], progress: 0.35, tokens: 48_200, station: "plan" },
-      { name: "builder-07", role: "Implementer", status: "running", task: TASKS[0], progress: 0.62, tokens: 212_900, station: "build" },
-      { name: "builder-12", role: "Implementer", status: "running", task: TASKS[1], progress: 0.18, tokens: 97_400, station: "build" },
-      { name: "tester-03", role: "Verifier", status: "running", task: TASKS[2], progress: 0.8, tokens: 64_100, station: "test" },
+      {
+        name: "planner-01",
+        role: "Planner",
+        status: "running",
+        task: TASKS[4],
+        progress: 0.35,
+        tokens: 48_200,
+        station: "plan",
+      },
+      {
+        name: "builder-07",
+        role: "Implementer",
+        status: "running",
+        task: TASKS[0],
+        progress: 0.62,
+        tokens: 212_900,
+        station: "build",
+      },
+      {
+        name: "builder-12",
+        role: "Implementer",
+        status: "running",
+        task: TASKS[1],
+        progress: 0.18,
+        tokens: 97_400,
+        station: "build",
+      },
+      {
+        name: "tester-03",
+        role: "Verifier",
+        status: "running",
+        task: TASKS[2],
+        progress: 0.8,
+        tokens: 64_100,
+        station: "test",
+      },
       { name: "reviewer-02", role: "Reviewer", status: "queued", task: undefined, tokens: 31_000, station: "review" },
       { name: "human-ana", role: "Approver", status: "idle", task: undefined, tokens: 0, station: "review" },
     ],
@@ -119,20 +167,38 @@ export function step(s: SimState): SimState {
   const runs = [...s.runs];
   const cycle = [...s.cycle];
   let { shipped, entered, incident } = s;
-  const say = (level: LogLine["level"], source: string, text: string) => log.push({ id: `${tick}-${log.length}`, time: clock(tick), level, source, text });
+  const say = (level: LogLine["level"], source: string, text: string) =>
+    log.push({ id: `${tick}-${log.length}`, time: clock(tick), level, source, text });
 
   if (incident && tick >= incident.until) {
-    say("ok", incident.station === "test" ? "tester-03" : "human-ana", incident.station === "test" ? "suite green after retry — resuming" : "approval granted — resuming");
+    say(
+      "ok",
+      incident.station === "test" ? "tester-03" : "human-ana",
+      incident.station === "test" ? "suite green after retry — resuming" : "approval granted — resuming",
+    );
     incident = null;
   } else if (!incident && tick > 4 && rnd() < 0.09) {
-    incident = rnd() < 0.55 ? { station: "test", kind: "failed", until: tick + 5 } : { station: "review", kind: "blocked", until: tick + 5 };
-    say(incident.kind === "failed" ? "fail" : "warn", incident.station === "test" ? "tester-03" : "reviewer-02",
-      incident.kind === "failed" ? "3 failed: session.refresh › rotates token (timeout)" : "waiting on human approval for schema migration");
+    incident =
+      rnd() < 0.55
+        ? { station: "test", kind: "failed", until: tick + 5 }
+        : { station: "review", kind: "blocked", until: tick + 5 };
+    say(
+      incident.kind === "failed" ? "fail" : "warn",
+      incident.station === "test" ? "tester-03" : "reviewer-02",
+      incident.kind === "failed"
+        ? "3 failed: session.refresh › rotates token (timeout)"
+        : "waiting on human approval for schema migration",
+    );
   }
 
   const agents = s.agents.map((a) => {
     if (incident?.station === a.station && a.role !== "Approver") return { ...a, status: incident.kind as Status };
-    if (a.role === "Approver") return { ...a, status: (incident?.station === "review" ? "running" : "idle") as Status, task: incident?.station === "review" ? "Reviewing migration plan for WO-1095" : undefined };
+    if (a.role === "Approver")
+      return {
+        ...a,
+        status: (incident?.station === "review" ? "running" : "idle") as Status,
+        task: incident?.station === "review" ? "Reviewing migration plan for WO-1095" : undefined,
+      };
     let progress = (a.progress ?? 0) + 0.04 + rnd() * 0.09;
     let task = a.task ?? TASKS[Math.floor(rnd() * TASKS.length)];
     let tokens = a.tokens + Math.round(900 + rnd() * 2600);
@@ -140,36 +206,76 @@ export function step(s: SimState): SimState {
       progress = 0.02;
       const dur = 140 + rnd() * 520;
       if (a.station === "test") {
-        runs.push({ id: `t${tick}${a.name}`, label: `WO-${1100 + tick}`, status: rnd() < 0.1 ? "blocked" : "done", duration: dur });
-        cycle.push(Math.round(dur + 80)); cycle.shift();
-        shipped += 1; entered += 1;
+        runs.push({
+          id: `t${tick}${a.name}`,
+          label: `WO-${1100 + tick}`,
+          status: rnd() < 0.1 ? "blocked" : "done",
+          duration: dur,
+        });
+        cycle.push(Math.round(dur + 80));
+        cycle.shift();
+        shipped += 1;
+        entered += 1;
         say("ok", a.name, `${180 + Math.floor(rnd() * 60)} passed, 0 failed (${20 + Math.floor(rnd() * 30)}s)`);
       } else {
-        say("tool", a.name, a.station === "build" ? `open PR #${3800 + tick} · ${task.toLowerCase().slice(0, 34)}…` : `handoff → next station`);
+        say(
+          "tool",
+          a.name,
+          a.station === "build"
+            ? `open PR #${3800 + tick} · ${task.toLowerCase().slice(0, 34)}…`
+            : `handoff → next station`,
+        );
       }
       task = TASKS[Math.floor(rnd() * TASKS.length)];
       tokens = Math.round(tokens * 0.2);
     } else if (rnd() < 0.3) {
-      say("tool", a.name, ["read src/billing/ledger.ts", "run pnpm test --filter api", "grep -r \"legacy_export\" src/", "edit src/middleware/limit.ts (+22 −4)", "plan: 4 steps, 2 files"][Math.floor(rnd() * 5)]);
+      say(
+        "tool",
+        a.name,
+        [
+          "read src/billing/ledger.ts",
+          "run pnpm test --filter api",
+          'grep -r "legacy_export" src/',
+          "edit src/middleware/limit.ts (+22 −4)",
+          "plan: 4 steps, 2 files",
+        ][Math.floor(rnd() * 5)],
+      );
     }
     return { ...a, status: "running" as Status, progress, task, tokens };
   });
 
   const stations = s.stations.map((st) => {
     if (st.variant === "dock") {
-      return st.id === "ship" ? { ...st, detail: `${shipped} today`, status: "done" as Status } : { ...st, queue: Math.max(2, Math.min(12, (st.queue ?? 0) + (rnd() < 0.45 ? 1 : rnd() < 0.6 ? -1 : 0))), detail: `${st.queue} waiting` };
+      return st.id === "ship"
+        ? { ...st, detail: `${shipped} today`, status: "done" as Status }
+        : {
+            ...st,
+            queue: Math.max(2, Math.min(12, (st.queue ?? 0) + (rnd() < 0.45 ? 1 : rnd() < 0.6 ? -1 : 0))),
+            detail: `${st.queue} waiting`,
+          };
     }
     const load = Math.max(0.12, Math.min(0.98, (st.load ?? 0.5) + (rnd() - 0.48) * 0.12));
     let queue = Math.max(0, Math.min(14, (st.queue ?? 0) + (rnd() < 0.35 ? 1 : rnd() < 0.6 ? -1 : 0)));
     let status: Status = st.id === "review" && queue < 2 ? "queued" : "running";
-    if (incident?.station === st.id) { status = incident.kind; queue = Math.min(14, queue + 1); }
+    if (incident?.station === st.id) {
+      status = incident.kind;
+      queue = Math.min(14, queue + 1);
+    }
     return { ...st, load, queue, status, detail: st.id === "build" ? `${Math.round(load * 100)}% load` : undefined };
   });
 
-  const throughput = tick % 3 === 0 ? [...s.throughput.slice(1), Math.max(4, Math.round(s.throughput[23] + (rnd() - 0.45) * 5))] : s.throughput;
-  const rework = tick % 3 === 0 ? [...s.rework.slice(1), Math.max(0, Math.round(s.rework[23] + (rnd() - 0.5) * 2 + (incident ? 1 : 0)))] : s.rework;
+  const throughput =
+    tick % 3 === 0
+      ? [...s.throughput.slice(1), Math.max(4, Math.round(s.throughput[23] + (rnd() - 0.45) * 5))]
+      : s.throughput;
+  const rework =
+    tick % 3 === 0
+      ? [...s.rework.slice(1), Math.max(0, Math.round(s.rework[23] + (rnd() - 0.5) * 2 + (incident ? 1 : 0)))]
+      : s.rework;
 
-  if (incident?.kind === "failed" && rnd() < 0.5) runs.push({ id: `f${tick}`, label: `WO-${1100 + tick}`, status: "failed", duration: 380 + rnd() * 300 }), (entered += 1);
+  if (incident?.kind === "failed" && rnd() < 0.5)
+    (runs.push({ id: `f${tick}`, label: `WO-${1100 + tick}`, status: "failed", duration: 380 + rnd() * 300 }),
+      (entered += 1));
 
   const orders = s.orders.map((o, i) => {
     const st = stations.find((x) => x.label === o.stage);
@@ -186,7 +292,16 @@ export function step(s: SimState): SimState {
     const o = orders[i];
     const at = FLOW.indexOf(o.stage ?? "Intake");
     const held = stations.find((x) => x.label === o.stage)?.status;
-    if (at === FLOW.length - 1) orders[i] = { ...o, id: `WO-${1098 + Math.floor(tick / 3)}`, title: TASKS[tick % TASKS.length], stage: "Intake", status: "queued", age: "0m 05s", assignee: "—" };
+    if (at === FLOW.length - 1)
+      orders[i] = {
+        ...o,
+        id: `WO-${1098 + Math.floor(tick / 3)}`,
+        title: TASKS[tick % TASKS.length],
+        stage: "Intake",
+        status: "queued",
+        age: "0m 05s",
+        assignee: "—",
+      };
     else if (held === "failed") orders[i] = { ...o, stage: "Build", status: "running" };
     else if (held !== "blocked") {
       const stage = FLOW[at + 1];
@@ -194,5 +309,19 @@ export function step(s: SimState): SimState {
     }
   }
 
-  return { ...s, tick, stations, agents, orders, runs: runs.slice(-140), log: log.slice(-60), throughput, rework, shipped, entered, cycle, incident };
+  return {
+    ...s,
+    tick,
+    stations,
+    agents,
+    orders,
+    runs: runs.slice(-140),
+    log: log.slice(-60),
+    throughput,
+    rework,
+    shipped,
+    entered,
+    cycle,
+    incident,
+  };
 }

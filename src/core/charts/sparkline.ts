@@ -15,9 +15,13 @@ export interface SparklineProps {
 }
 
 /** A word-sized trend line. The last point is marked because "now" is the point that matters. */
-export const sparkline: ChartFn<SparklineProps> = ({ data, height = 36, tone = "neutral", area = true, format = String, label }, { width, pointer, id }) => {
+export const sparkline: ChartFn<SparklineProps> = (
+  { data, height = 36, tone = "neutral", area = true, format = String, label },
+  { width, pointer, id },
+) => {
   const pad = 4;
-  const min = Math.min(...data), max = Math.max(...data);
+  const min = Math.min(...data),
+    max = Math.max(...data);
   const span = max - min || 1;
   const last = data.length - 1;
   const x = (i: number) => pad + (i / Math.max(1, last)) * (width - pad * 2);
@@ -29,13 +33,48 @@ export const sparkline: ChartFn<SparklineProps> = ({ data, height = 36, tone = "
   return {
     svg: h(
       "svg",
-      { width, height, role: "img", "aria-label": `${label}: latest ${format(data[last], last)}, range ${format(min, 0)} to ${format(max, 0)}`, class: "block overflow-visible" },
+      {
+        width,
+        height,
+        role: "img",
+        "aria-label": `${label}: latest ${format(data[last], last)}, range ${format(min, 0)} to ${format(max, 0)}`,
+        class: "block overflow-visible",
+      },
       h("defs", null, texturePattern(id, "hatch", color, 4)),
       area && h("path", { d: `${line}L${x(last)} ${height}L${x(0)} ${height}Z`, fill: `url(#${id})`, opacity: 0.45 }),
-      h("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-linejoin": "round", pathLength: 1, "stroke-dasharray": 1, class: "animate-draw" }),
-      hover !== null && h("line", { key: "x", x1: x(at), x2: x(at), y1: 0, y2: height, stroke: "var(--color-ink-3)", "stroke-width": 1 }),
-      h("circle", { key: "dot", cx: x(at), cy: y(data[at]), r: 3, fill: hover === null ? "var(--color-signal)" : color, stroke: "var(--color-surface)", "stroke-width": 1.5 }),
+      h("path", {
+        d: line,
+        fill: "none",
+        stroke: color,
+        "stroke-width": 1.5,
+        "stroke-linejoin": "round",
+        pathLength: 1,
+        "stroke-dasharray": 1,
+        class: "animate-draw",
+      }),
+      hover !== null &&
+        h("line", {
+          key: "x",
+          x1: x(at),
+          x2: x(at),
+          y1: 0,
+          y2: height,
+          stroke: "var(--color-ink-3)",
+          "stroke-width": 1,
+        }),
+      h("circle", {
+        key: "dot",
+        cx: x(at),
+        cy: y(data[at]),
+        r: 3,
+        fill: hover === null ? "var(--color-signal)" : color,
+        stroke: "var(--color-surface)",
+        "stroke-width": 1.5,
+      }),
     ),
-    tip: hover === null ? undefined : { x: x(at), y: -6, flip: x(at) > width * 0.6, rows: [{ label: format(data[at], at) }] },
+    tip:
+      hover === null
+        ? undefined
+        : { x: x(at), y: -6, flip: x(at) > width * 0.6, rows: [{ label: format(data[at], at) }] },
   };
 };

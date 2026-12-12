@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-select",
+  "type": "registry:item",
+  "title": "react-select",
+  "description": "select for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/select.tsx",
+      "type": "registry:file",
+      "target": "billet/react/select.tsx",
+      "content": "import { type SelectHTMLAttributes } from \"react\";\nimport { SELECT, type InputOptions } from \"../core/ui/field\";\nimport { type ReactProps } from \"./view\";\n\nexport type SelectProps = ReactProps<InputOptions> & Omit<SelectHTMLAttributes<HTMLSelectElement>, \"size\">;\n/** A native `<select>` with Billet's border and chevron. Pass `<option>` elements as children. */\nexport function Select({ invalid, size, className, children, ...props }: SelectProps) {\n  return (\n    <span className={SELECT.root(className)}>\n      <select {...props} aria-invalid={invalid || undefined} className={SELECT.select({ invalid, size })}>\n        {children}\n      </select>\n      <svg viewBox=\"0 0 12 12\" aria-hidden className={SELECT.chevron}>\n        <path d={SELECT.chevronPath} fill=\"none\" stroke=\"currentColor\" strokeWidth={1.5} />\n      </svg>\n    </span>\n  );\n}\n"
+    }
+  ]
+}

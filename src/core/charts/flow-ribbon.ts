@@ -30,17 +30,26 @@ export const flowRibbon: ChartFn<FlowRibbonProps> = ({ stages, height = 200, lab
   const x = (i: number) => m.l + (n === 1 ? 0 : (i / (n - 1)) * (width - m.l - m.r - colW));
   const hOf = (c: number) => (c / max) * ih;
   let hover: number | null = null;
-  if (pointer) stages.forEach((_, i) => { if (Math.abs(pointer.x - (x(i) + colW / 2)) < 30) hover = i; });
+  if (pointer)
+    stages.forEach((_, i) => {
+      if (Math.abs(pointer.x - (x(i) + colW / 2)) < 30) hover = i;
+    });
 
   return {
     svg: h(
       "svg",
       { width, height, role: "img", "aria-label": label, class: "block" },
-      h("defs", null, texturePattern(`${id}s`, "cross", "var(--color-fail)", 4), texturePattern(`${id}h`, "hatch", "var(--color-series-1)", 5)),
+      h(
+        "defs",
+        null,
+        texturePattern(`${id}s`, "cross", "var(--color-fail)", 4),
+        texturePattern(`${id}h`, "hatch", "var(--color-series-1)", 5),
+      ),
       stages.map((s, i) => {
         const next = stages[i + 1];
         if (!next) return null;
-        const x1 = x(i) + colW, x2 = x(i + 1);
+        const x1 = x(i) + colW,
+          x2 = x(i + 1);
         const mid = (x1 + x2) / 2;
         const hPass = hOf(Math.min(next.count, s.count));
         const hAll = hOf(s.count);
@@ -53,8 +62,16 @@ export const flowRibbon: ChartFn<FlowRibbonProps> = ({ stages, height = 200, lab
         return h(
           "g",
           { key: `r${s.id}`, opacity: dim ? 0.35 : 1, style: { transition: "opacity 150ms" } },
-          h("path", { d: `M${x1} ${m.t}L${x2} ${m.t}L${x2} ${m.t + hPass}L${x1} ${m.t + hPass}Z`, fill: "var(--color-series-1)", opacity: 0.14 }),
-          h("path", { d: `M${x1} ${m.t}L${x2} ${m.t}L${x2} ${m.t + hPass}L${x1} ${m.t + hPass}Z`, fill: `url(#${id}h)`, opacity: 0.5 }),
+          h("path", {
+            d: `M${x1} ${m.t}L${x2} ${m.t}L${x2} ${m.t + hPass}L${x1} ${m.t + hPass}Z`,
+            fill: "var(--color-series-1)",
+            opacity: 0.14,
+          }),
+          h("path", {
+            d: `M${x1} ${m.t}L${x2} ${m.t}L${x2} ${m.t + hPass}L${x1} ${m.t + hPass}Z`,
+            fill: `url(#${id}h)`,
+            opacity: 0.5,
+          }),
           lost > 0 &&
             h(
               "g",
@@ -67,7 +84,11 @@ export const flowRibbon: ChartFn<FlowRibbonProps> = ({ stages, height = 200, lab
               }),
               h("text", { x: sx + 5, y: floor - 2, class: "num fill-fail text-[10px]" }, `−${formatNumber(lost)}`),
             ),
-          h("text", { x: mid, y: m.t - 8, "text-anchor": "middle", class: "num fill-ink-2 text-[10px]" }, formatPercent(s.count ? next.count / s.count : 0)),
+          h(
+            "text",
+            { x: mid, y: m.t - 8, "text-anchor": "middle", class: "num fill-ink-2 text-[10px]" },
+            formatPercent(s.count ? next.count / s.count : 0),
+          ),
         );
       }),
       stages.map((s, i) => {
@@ -78,7 +99,11 @@ export const flowRibbon: ChartFn<FlowRibbonProps> = ({ stages, height = 200, lab
           { key: `c${s.id}` },
           h("rect", { x: x(i), y: m.t, width: colW, height: Math.max(2, hOf(s.count)), fill: "var(--color-ink)" }),
           h("text", { x: tx, y: height - 16, "text-anchor": anchor, class: "label fill-ink text-[10px]" }, s.label),
-          h("text", { x: tx, y: height - 3, "text-anchor": anchor, class: "num fill-ink-3 text-[10px]" }, formatNumber(s.count)),
+          h(
+            "text",
+            { x: tx, y: height - 3, "text-anchor": anchor, class: "num fill-ink-3 text-[10px]" },
+            formatNumber(s.count),
+          ),
         );
       }),
     ),

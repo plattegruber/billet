@@ -40,8 +40,8 @@ export function agentCard({ name, role, status, task, progress, meta, class: cla
       h(
         "div",
         { class: "min-w-0 flex-1" },
-        h("div", { class: "num truncate text-sm leading-5 font-medium text-ink" }, name),
-        role && h("div", { class: "label truncate text-ink-3" }, role),
+        h("div", { "data-part": "name", class: "num truncate text-sm leading-5 font-medium text-ink" }, name),
+        role && h("div", { "data-part": "role", class: "label truncate text-ink-3" }, role),
       ),
       statusLamp({ status }),
     ),
@@ -49,15 +49,33 @@ export function agentCard({ name, role, status, task, progress, meta, class: cla
       "p",
       { class: cn("num line-clamp-2 min-h-8 text-xs leading-4", task ? "text-ink-2" : "text-ink-3") },
       task ?? "No task assigned",
-      s.active && h("span", { "aria-hidden": "true", class: "ml-0.5 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]" }),
+      s.active &&
+        h("span", {
+          "aria-hidden": "true",
+          class: "ml-0.5 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]",
+        }),
     ),
-    progress !== undefined && meter({ size: "sm", value: progress, tone: s.tone === "neutral" ? "info" : s.tone, active: s.active, ariaLabel: `${name} progress` }),
+    progress !== undefined &&
+      meter({
+        size: "sm",
+        value: progress,
+        tone: s.tone === "neutral" ? "info" : s.tone,
+        active: s.active,
+        ariaLabel: `${name} progress`,
+      }),
     meta &&
       meta.length > 0 &&
       h(
         "dl",
         { class: "flex gap-4 border-t border-line pt-2" },
-        meta.map((m) => h("div", { key: m.label, class: "min-w-0" }, h("dt", { class: "label text-ink-3" }, m.label), h("dd", { class: "num truncate text-xs text-ink" }, m.value))),
+        meta.map((m) =>
+          h(
+            "div",
+            { key: m.label, class: "min-w-0" },
+            h("dt", { class: "label text-ink-3" }, m.label),
+            h("dd", { class: "num truncate text-xs text-ink" }, m.value),
+          ),
+        ),
       ),
   );
 }

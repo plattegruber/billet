@@ -9,5 +9,13 @@
 
 {#if tabs.selected === id}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div role="tabpanel" id="{tabs.baseId}-panel-{id}" aria-labelledby="{tabs.baseId}-tab-{id}" tabindex="0" class={TABS.panel(className)}>{@render children?.()}</div>
+  <div
+    role="tabpanel"
+    id="{tabs.baseId}-panel-{id}"
+    aria-labelledby="{tabs.baseId}-tab-{id}"
+    tabindex="0"
+    class={TABS.panel(className)}
+  >
+    {@render children?.()}
+  </div>
 {/if}

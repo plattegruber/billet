@@ -14,7 +14,7 @@
       "path": "src/svelte/LogStream.svelte",
       "type": "registry:file",
       "target": "billet/svelte/LogStream.svelte",
-      "content": "<script lang=\"ts\">\n  import { isPinnedToBottom, logStreamClass, logStreamLines, type LogStreamProps } from \"../core/ui/log-stream\";\n  import View from \"./View.svelte\";\n\n  let { lines, live, class: className }: LogStreamProps = $props();\n  let el: HTMLDivElement;\n  let pinned = true;\n\n  // Follow new output only while the reader is at the bottom.\n  $effect(() => {\n    void lines;\n    if (pinned) el.scrollTop = el.scrollHeight;\n  });\n</script>\n\n<!-- svelte-ignore a11y_no_noninteractive_tabindex -->\n<div bind:this={el} role=\"log\" aria-live=\"polite\" tabindex=\"0\" class={logStreamClass(className)} onscroll={() => (pinned = isPinnedToBottom(el))}>\n  <View node={logStreamLines({ lines, live })} />\n</div>\n"
+      "content": "<script lang=\"ts\">\n  import { isPinnedToBottom, logStreamClass, logStreamLines, type LogStreamProps } from \"../core/ui/log-stream\";\n  import View from \"./View.svelte\";\n\n  let { lines, live, class: className }: LogStreamProps = $props();\n  let el: HTMLDivElement;\n  let pinned = true;\n\n  // Follow new output only while the reader is at the bottom.\n  $effect(() => {\n    void lines;\n    if (pinned) el.scrollTop = el.scrollHeight;\n  });\n</script>\n\n<!-- svelte-ignore a11y_no_noninteractive_tabindex -->\n<div\n  bind:this={el}\n  role=\"log\"\n  aria-live=\"polite\"\n  tabindex=\"0\"\n  class={logStreamClass(className)}\n  onscroll={() => (pinned = isPinnedToBottom(el))}\n>\n  <View node={logStreamLines({ lines, live })} />\n</div>\n"
     }
   ]
 }

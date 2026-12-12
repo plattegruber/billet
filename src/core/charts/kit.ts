@@ -36,12 +36,17 @@ export interface ChartModel {
 export type ChartFn<P> = (props: P, env: ChartEnv) => ChartModel;
 
 /** Classes for the hover readout bubble shared by all charts. */
-export const CHART_TIP_CLASS = "num pointer-events-none absolute z-10 rounded-xs bg-ink px-1.5 py-1 text-[11px] leading-4 whitespace-nowrap text-paper";
+export const CHART_TIP_CLASS =
+  "num pointer-events-none absolute z-10 rounded-xs bg-ink px-1.5 py-1 text-[11px] leading-4 whitespace-nowrap text-paper";
 
 /** An SVG texture fill. Put it in <defs>; reference with fill="url(#id)". */
 export function texturePattern(id: string, kind: "hatch" | "cross" | "dots", color: string, gap = 5): VNode {
   if (kind === "dots") {
-    return h("pattern", { id, width: gap, height: gap, patternUnits: "userSpaceOnUse" }, h("circle", { cx: gap / 2, cy: gap / 2, r: 0.8, fill: color }));
+    return h(
+      "pattern",
+      { id, width: gap, height: gap, patternUnits: "userSpaceOnUse" },
+      h("circle", { cx: gap / 2, cy: gap / 2, r: 0.8, fill: color }),
+    );
   }
   return h(
     "pattern",
@@ -66,5 +71,6 @@ export function niceTicks(top: number) {
   return Array.from({ length: steps + 1 }, (_, i) => +((top * i) / steps).toPrecision(6));
 }
 
-export const linePath = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
+export const linePath = (pts: [number, number][]) =>
+  pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
