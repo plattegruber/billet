@@ -4,13 +4,13 @@
  */
 import { cn } from "./cn";
 import { STATUS_META, TONE_TEXT } from "./status";
-import { badgeClass, badgeTextClass, identityPlate, meter, statusLamp, type WorkOrder } from "./ui";
+import { identityPlate, statusGlyph, type WorkOrder } from "./ui";
 import { h, type VNode } from "./vnode";
 
 export interface BoardColumn {
   id: string;
   label: string;
-  /** Work-in-progress limit. Going over it turns the column to the warn tone and hatches it. */
+  /** Work-in-progress limit. Going over it turns the count to the warn tone and adds a hatched bar. */
   limit?: number;
 }
 
@@ -33,6 +33,10 @@ export interface BoardProps {
 
 function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNode {
   const meta = STATUS_META[card.status];
+  const tone = TONE_TEXT[meta.tone === "neutral" ? "info" : meta.tone];
+  // Only exceptions are spelled out; the column already says where a healthy card is.
+  const exception = card.status === "blocked" || card.status === "failed";
+  const pct = card.progress === undefined ? undefined : Math.round(Math.min(1, Math.max(0, card.progress)) * 100);
   return h(
     "li",
     {
@@ -40,42 +44,46 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean): VNo
       "data-card": card.id,
       draggable: "true",
       tabindex: 0,
-      "aria-label": `${card.id}: ${card.title}. ${meta.label}, in ${column.label}.`,
+      "aria-label": `${card.id}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.`,
       "aria-keyshortcuts": "Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown",
       "aria-current": selected ? "true" : undefined,
       class: cn(
-        "relative flex animate-enter cursor-grab flex-col gap-2 rounded-sm border bg-surface p-2.5 outline-none transition-[border-color,box-shadow,opacity] duration-150",
-        "hover:border-ink focus-visible:focus-ring active:cursor-grabbing data-dragging:opacity-35",
+        "relative flex animate-enter cursor-grab flex-col gap-1.5 rounded-sm border bg-surface px-3 pt-2.5 pb-3 outline-none transition-[border-color,box-shadow,opacity] duration-150",
+        "hover:border-ink-3 focus-visible:focus-ring active:cursor-grabbing data-dragging:opacity-35",
         // insertion marker while a card is dragged over this one
         "data-before:before:absolute data-before:before:inset-x-0 data-before:before:-top-[5px] data-before:before:h-0.5 data-before:before:bg-ink",
-        selected ? "border-ink shadow-plate" : "border-line",
-        card.status === "failed" && "border-l-2 border-l-fail",
-        card.status === "blocked" && "border-l-2 border-l-warn",
+        selected ? "border-ink shadow-plate hover:border-ink" : "border-line",
       ),
     },
     h(
       "div",
-      { class: "flex items-center gap-2" },
-      h("span", { class: "num text-[11px] text-ink-3" }, card.id),
-      statusLamp({ status: card.status, size: "sm", class: "ml-auto" }),
+      { class: "flex items-center gap-1.5 text-[11px] leading-4" },
+      h("svg", { viewBox: "0 0 12 12", "aria-hidden": "true", class: cn("size-2.5 shrink-0", card.status === "idle" ? "text-ink-3" : tone) }, statusGlyph(card.status)),
+      h("span", { class: "num text-ink-3" }, card.id),
+      exception && h("span", { key: "ex", class: cn("label text-[10px]", tone) }, meta.label),
+      card.age && h("span", { key: "age", class: "num ml-auto text-ink-3" }, card.age),
     ),
-    h("div", { class: "text-sm leading-5 text-ink" }, card.title),
-    card.tags && card.tags.length > 0 && h("div", { key: "tags", class: "flex flex-wrap gap-1" }, card.tags.map((t) => h("span", { key: t, class: badgeClass() }, h("span", { class: badgeTextClass() }, t)))),
-    card.progress !== undefined && h("div", { key: "meter" }, meter({ size: "sm", value: card.progress, tone: meta.tone === "neutral" ? "info" : meta.tone, active: meta.active, ariaLabel: `${card.id} progress` })),
-    (card.assignee || card.age) &&
+    h("div", { class: cn("text-[13px] leading-[1.4] font-medium text-pretty", card.status === "done" ? "text-ink-2" : "text-ink") }, card.title),
+    (card.assignee || card.tags?.length) &&
       h(
         "div",
-        { key: "foot", class: "flex items-center gap-1.5" },
-        card.assignee && identityPlate(card.assignee, meta.active, "size-4 p-px"),
-        card.assignee && h("span", { class: "num min-w-0 truncate text-[11px] text-ink-2" }, card.assignee),
-        card.age && h("span", { class: "num ml-auto shrink-0 text-[11px] text-ink-3" }, card.age),
+        { key: "foot", class: "mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-ink-3" },
+        card.assignee && identityPlate(card.assignee, false, "size-3.5 p-px border-ink-3 text-ink-2"),
+        card.assignee && h("span", { class: "num min-w-0 truncate text-ink-2" }, card.assignee),
+        card.tags && card.tags.length > 0 && h("span", { key: "tags", class: cn("shrink-0", card.assignee && "ml-auto") }, card.tags.join(" · ")),
+      ),
+    pct !== undefined &&
+      h(
+        "div",
+        { key: "progress", "aria-hidden": "true", class: "absolute inset-x-0 bottom-0 h-[3px] bg-line" },
+        h("div", { class: cn("h-full bg-current transition-[width] duration-500 ease-settle", tone), style: { width: `${pct}%` } }),
       ),
   );
 }
 
 /**
  * A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit
- * is hatched in the warn tone, so the bottleneck is visible before you read a number.
+ * gets a hatched warn bar, so the bottleneck is visible before you read a number.
  */
 export function board({ columns, cards, selectedId, label, class: className }: BoardProps): VNode {
   return h(
@@ -104,10 +112,11 @@ export function board({ columns, cards, selectedId, label, class: className }: B
         h(
           "div",
           { class: cn("relative flex min-h-28 flex-1 flex-col rounded-sm bg-sunk outline-1 outline-transparent transition-[outline-color] duration-100 group-data-drop/col:outline-dashed group-data-drop/col:outline-ink") },
-          over && h("div", { key: "over", "aria-hidden": "true", class: cn("tx-hatch pointer-events-none absolute inset-0 rounded-sm opacity-35", TONE_TEXT.warn) }),
+          // over the limit: a hatched warn bar across the top of the lane, clear of the cards
+          over && h("div", { key: "over", "aria-hidden": "true", class: cn("tx-hatch-dense h-1.5 rounded-t-sm", TONE_TEXT.warn) }),
           h(
             "ul",
-            { class: "relative flex flex-1 flex-col gap-2 p-2" },
+            { class: "relative flex flex-1 flex-col gap-1.5 p-1.5" },
             mine.map((c) => boardCard(c, col, c.id === selectedId)),
             mine.length === 0 && h("li", { key: "empty", "aria-hidden": "true", class: "tx-dots label flex flex-1 items-center justify-center rounded-xs text-ink-3" }, h("span", { class: "bg-sunk px-1.5" }, "Empty")),
           ),

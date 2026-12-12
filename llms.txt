@@ -18,7 +18,7 @@ Svelte components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFl
 
 ## src/core/board.ts
 
-- `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit is hatched in the warn tone, so the bottleneck is visible before you read a number.
+- `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit gets a hatched warn bar, so the bottleneck is visible before you read a number.
 - `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
 - `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
 
@@ -26,7 +26,7 @@ Svelte components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFl
 export interface BoardColumn {
   id: string;
   label: string;
-  /** Work-in-progress limit. Going over it turns the column to the warn tone and hatches it. */
+  /** Work-in-progress limit. Going over it turns the count to the warn tone and adds a hatched bar. */
   limit?: number;
 }
 
