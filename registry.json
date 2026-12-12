@@ -34,6 +34,11 @@
       ],
       "files": [
         {
+          "path": "src/core/board.ts",
+          "type": "registry:file",
+          "target": "src/core/board.ts"
+        },
+        {
           "path": "src/core/charts/cycle-strip.ts",
           "type": "registry:file",
           "target": "src/core/charts/cycle-strip.ts"
@@ -62,6 +67,16 @@
           "path": "src/core/charts/sparkline.ts",
           "type": "registry:file",
           "target": "src/core/charts/sparkline.ts"
+        },
+        {
+          "path": "src/core/charts/task-graph.ts",
+          "type": "registry:file",
+          "target": "src/core/charts/task-graph.ts"
+        },
+        {
+          "path": "src/core/charts/timeline.ts",
+          "type": "registry:file",
+          "target": "src/core/charts/timeline.ts"
         },
         {
           "path": "src/core/charts/trend-chart.ts",
@@ -188,6 +203,11 @@
           "target": "src/svelte/Badge.svelte"
         },
         {
+          "path": "src/svelte/Board.svelte",
+          "type": "registry:file",
+          "target": "src/svelte/Board.svelte"
+        },
+        {
           "path": "src/svelte/Button.svelte",
           "type": "registry:file",
           "target": "src/svelte/Button.svelte"
@@ -303,9 +323,19 @@
           "target": "src/svelte/Tabs.svelte"
         },
         {
+          "path": "src/svelte/TaskGraph.svelte",
+          "type": "registry:file",
+          "target": "src/svelte/TaskGraph.svelte"
+        },
+        {
           "path": "src/svelte/Texture.svelte",
           "type": "registry:file",
           "target": "src/svelte/Texture.svelte"
+        },
+        {
+          "path": "src/svelte/Timeline.svelte",
+          "type": "registry:file",
+          "target": "src/svelte/Timeline.svelte"
         },
         {
           "path": "src/svelte/Tooltip.svelte",

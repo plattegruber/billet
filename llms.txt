@@ -12,9 +12,48 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, Badge, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, Texture, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, Badge, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, Texture, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+
+## src/core/board.ts
+
+- `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit is hatched in the warn tone, so the bottleneck is visible before you read a number.
+- `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
+- `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
+
+```ts
+export interface BoardColumn {
+  id: string;
+  label: string;
+  /** Work-in-progress limit. Going over it turns the column to the warn tone and hatches it. */
+  limit?: number;
+}
+
+export interface BoardCard extends WorkOrder {
+  /** Id of the column the card is in. Order within a column is the order of the `cards` array. */
+  column: string;
+  tags?: string[];
+  /** 0–1 progress, shown as a meter. */
+  progress?: number;
+}
+
+export interface BoardProps {
+  columns: BoardColumn[];
+  cards: BoardCard[];
+  selectedId?: string;
+  /** Accessible name for the board. */
+  label: string;
+  class?: string;
+}
+
+export interface BoardHandlers {
+  /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
+  onMove?: (id: string, column: string, beforeId?: string) => void;
+  /** A card was clicked or activated with Enter/Space. */
+  onSelect?: (id: string) => void;
+}
+```
 
 ## src/core/charts/cycle-strip.ts
 
@@ -157,6 +196,63 @@ export interface SparklineProps {
   /** Format the hovered value. */
   format?: (value: number, index: number) => string;
   /** Accessible summary, e.g. "Throughput, last 24 hours". */
+  label: string;
+}
+```
+
+## src/core/charts/task-graph.ts
+
+- `taskGraph` — A dependency graph, laid out by how deep each task sits in the chain: left to right, or top to bottom when the container is narrow. An edge into a running task flows; edges out of finished tasks are solid; edges not yet reached are dotted.
+
+```ts
+export interface TaskNode {
+  id: string;
+  label: string;
+  status: Status;
+  /** Second line in mono: an owner, a duration, a count. */
+  detail?: string;
+  /** Ids of tasks this one waits for. */
+  after?: string[];
+}
+
+export interface TaskGraphProps {
+  /** Tasks and their dependencies. Must be acyclic. */
+  nodes: TaskNode[];
+  /** Accessible summary. */
+  label: string;
+}
+```
+
+## src/core/charts/timeline.ts
+
+- `timeline` — A schedule (Gantt) view. The fill tells you the state of each bar without a legend lookup: solid = done, solid + hatch = running (done part + remaining part), dots = waiting, hatch = blocked, cross-hatch = failed, dashed outline = not started.
+
+```ts
+export interface TimelineRow {
+  id: string;
+  label: string;
+  /** Start and end on the same numeric scale as the chart's `start`/`end` (hours, days, sprint numbers …). */
+  start: number;
+  end: number;
+  status: Status;
+  /** 0–1: how much of a running bar is complete. */
+  progress?: number;
+  /** Ids of rows this one waits for. Drawn as elbow connectors. */
+  after?: string[];
+}
+
+export interface TimelineProps {
+  rows: TimelineRow[];
+  /** Domain of the time axis. */
+  start: number;
+  end: number;
+  /** Axis marks. You supply the labels, so the scale can be anything. */
+  ticks: { at: number; label: string }[];
+  /** Position of the "now" line. */
+  now?: number;
+  /** Format a time value for the tooltip. */
+  format?: (t: number) => string;
+  /** Accessible summary. */
   label: string;
 }
 ```

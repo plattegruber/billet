@@ -13,6 +13,7 @@ import {
   isoPipe,
   isoStack,
   isoStation,
+  moveCard,
   type Status,
   type TextureKind,
   type Verdict,
@@ -21,6 +22,7 @@ import {
 import {
   AgentCard,
   Badge,
+  Board,
   Button,
   CycleStrip,
   FactoryFloor,
@@ -42,12 +44,15 @@ import {
   TabList,
   TabPanel,
   Tabs,
+  TaskGraph,
   Texture,
+  Timeline,
   Tooltip,
   TrendChart,
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "./project";
 import { initialState, step } from "./sim";
 
 function useFactorySim(live: boolean) {
@@ -88,7 +93,7 @@ export function App() {
           </a>
           <nav className="label ml-4 hidden gap-4 text-ink-3 md:flex">
             <a href="./svelte.html" className="text-signal outline-none focus-visible:focus-ring">Svelte →</a>
-            {[["#foundations", "Foundations"], ["#components", "Components"], ["#charts", "Charts"], ["#iso", "Isometric"], ["#agents", "For agents"]].map(([href, label]) => (
+            {[["#foundations", "Foundations"], ["#components", "Components"], ["#charts", "Charts"], ["#project", "Project"], ["#iso", "Isometric"], ["#agents", "For agents"]].map(([href, label]) => (
               <a key={href} href={href} className="outline-none transition-colors hover:text-ink focus-visible:focus-ring">{label}</a>
             ))}
           </nav>
@@ -314,7 +319,7 @@ export function App() {
         </Section>
 
         {/* ── Charts ── */}
-        <Section id="charts" code="03" title="Charts" lede="Seven chart forms for flow, quality and capacity. One axis each, direct labels, hover readouts, and a table for screen readers.">
+        <Section id="charts" code="03" title="Charts" lede="Seven chart forms for flow, quality and capacity (two more live under Project views). One axis each, direct labels, hover readouts, and a table for screen readers.">
           <div className="grid gap-4 md:grid-cols-6">
             <Panel code="G-01" title="Trend chart · throughput per hour" className="md:col-span-4">
               <TrendChart
@@ -361,8 +366,24 @@ export function App() {
           </div>
         </Section>
 
+        {/* ── Project views ── */}
+        <Section id="project" code="04" title="Project views" lede="Three ways to look at the same work: where it sits, when it runs and what it waits for. All three read the same `status`, so a blocked order looks blocked everywhere.">
+          <div className="grid gap-4 md:grid-cols-5">
+            <Panel code="P-01" title="Board" className="md:col-span-5" actions={<span className="label flex items-center gap-1.5 text-ink-3 max-sm:hidden">Drag, or focus a card and press <Kbd>Shift</Kbd><Kbd>←</Kbd><Kbd>→</Kbd></span>}>
+              <BoardDemo />
+            </Panel>
+            <Panel code="P-02" title="Timeline" className="md:col-span-2">
+              <Timeline label="Schedule for the session migration, 09:00 to 17:00" {...SCHEDULE} />
+              <Legend items={[["bg-ink", "Done"], ["bg-signal", "Running"], ["tx-dots text-info", "Queued"], ["tx-hatch text-warn", "Blocked"]]} />
+            </Panel>
+            <Panel code="P-03" title="Task graph" className="md:col-span-3">
+              <TaskGraph label="Plan for the session migration: tasks and what each waits for" nodes={PLAN} />
+            </Panel>
+          </div>
+        </Section>
+
         {/* ── Iso ── */}
-        <Section id="iso" code="04" title="Isometric kit" lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components.">
+        <Section id="iso" code="05" title="Isometric kit" lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components.">
           <div className="grid gap-4 md:grid-cols-4">
             <Part name="isoBox" note="The solid everything is made of. Per-face fills.">
               <IsoScene extent={[3, 3, 1.4]} unit={30} label="Three boxes with different fills" parts={[
@@ -477,7 +498,7 @@ export function App() {
         </Section>
 
         {/* ── Agents ── */}
-        <Section id="agents" code="05" title="For agents" lede="The library is written to be read and composed by a coding model as much as by a person.">
+        <Section id="agents" code="06" title="For agents" lede="The library is written to be read and composed by a coding model as much as by a person.">
           <div className="grid gap-4 md:grid-cols-3">
             {[
               ["AGENTS.md", "The rules, stated once: which tokens exist, what each texture and status means, when motion is allowed, and how to add a component."],
@@ -632,4 +653,10 @@ function StampDemo() {
 function QueueDemo({ orders }: { orders: WorkOrder[] }) {
   const [selected, setSelected] = useState("WO-1093");
   return <WorkOrderList items={orders} selectedId={selected} onSelect={setSelected} />;
+}
+
+function BoardDemo() {
+  const [cards, setCards] = useState(BOARD_CARDS);
+  const [selected, setSelected] = useState("WO-1093");
+  return <Board label="Work orders by stage" columns={BOARD_COLUMNS} cards={cards} selectedId={selected} onSelect={setSelected} onMove={(id, column, before) => setCards((c) => moveCard(c, id, column, before))} />;
 }

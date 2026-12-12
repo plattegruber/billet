@@ -7,6 +7,8 @@ import {
   loadMatrix,
   runTape,
   sparkline,
+  taskGraph,
+  timeline,
   trendChart,
   yieldGauge,
   type ChartFn,
@@ -15,6 +17,8 @@ import {
   type LoadMatrixProps as CoreLoadMatrixProps,
   type RunTapeProps as CoreRunTapeProps,
   type SparklineProps as CoreSparklineProps,
+  type TaskGraphProps as CoreTaskGraphProps,
+  type TimelineProps as CoreTimelineProps,
   type TrendChartProps as CoreTrendChartProps,
   type YieldGaugeProps as CoreYieldGaugeProps,
 } from "@/core";
@@ -98,3 +102,7 @@ export type CycleStripProps = WithClassName<CoreCycleStripProps>;
 export const CycleStrip = wrap(cycleStrip);
 export type LoadMatrixProps = WithClassName<CoreLoadMatrixProps>;
 export const LoadMatrix = wrap(loadMatrix);
+export type TimelineProps = WithClassName<CoreTimelineProps>;
+export const Timeline = wrap(timeline);
+export type TaskGraphProps = WithClassName<CoreTaskGraphProps>;
+export const TaskGraph = wrap(taskGraph);

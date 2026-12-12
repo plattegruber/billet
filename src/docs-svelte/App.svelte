@@ -11,12 +11,14 @@
     isoPipe,
     isoStack,
     isoStation,
+    moveCard,
     type Status,
     type Verdict,
   } from "@/core";
   import {
     AgentCard,
     Badge,
+    Board,
     Button,
     CycleStrip,
     FactoryFloor,
@@ -38,12 +40,15 @@
     TabList,
     TabPanel,
     Tabs,
+    TaskGraph,
     Texture,
+    Timeline,
     Tooltip,
     TrendChart,
     WorkOrderList,
     YieldGauge,
   } from "@/svelte";
+  import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "../docs/project";
   import { initialState, step } from "../docs/sim";
 
   const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
@@ -55,6 +60,8 @@
   let pending = $state(false);
   let stampN = $state(0);
   let selected = $state("WO-1093");
+  let cards = $state.raw(BOARD_CARDS);
+  let boardSelected = $state("WO-1093");
 
   $effect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -81,9 +88,9 @@
   <header class="sticky top-0 z-20 border-b border-ink bg-paper/90 backdrop-blur-sm">
     <div class="mx-auto flex h-12 max-w-[1180px] items-center gap-4 px-5">
       <span class="font-label text-lg font-bold tracking-[0.18em] uppercase">Billet</span>
-      <Badge tone="signal">Svelte shell</Badge>
+      <Badge tone="signal">Svelte<span class="max-sm:hidden">&nbsp;shell</span></Badge>
       <a href="./" class="label text-ink-3 outline-none hover:text-ink focus-visible:focus-ring max-sm:hidden">React docs →</a>
-      <div class="ml-auto flex items-center gap-4">
+      <div class="ml-auto flex items-center gap-3">
         <Switch bind:checked={live}><span class="label">Running</span></Switch>
         <Switch bind:checked={dark}><span class="label">Night</span></Switch>
       </div>
@@ -235,6 +242,19 @@
       </Panel>
       <Panel code="G-06" title="Load matrix" class="md:col-span-3">
         <LoadMatrix label="Station utilisation by hour" columns={HOURS} rows={matrix} />
+      </Panel>
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-5">
+      <Panel code="P-01" title="Board" class="md:col-span-5">
+        {#snippet actions()}<span class="label flex items-center gap-1.5 text-ink-3 max-sm:hidden">Drag, or focus a card and press <Kbd>Shift</Kbd><Kbd>←</Kbd><Kbd>→</Kbd></span>{/snippet}
+        <Board label="Work orders by stage" columns={BOARD_COLUMNS} {cards} selectedId={boardSelected} onSelect={(id) => (boardSelected = id)} onMove={(id, column, before) => (cards = moveCard(cards, id, column, before))} />
+      </Panel>
+      <Panel code="P-02" title="Timeline" class="md:col-span-2">
+        <Timeline label="Schedule for the session migration, 09:00 to 17:00" {...SCHEDULE} />
+      </Panel>
+      <Panel code="P-03" title="Task graph" class="md:col-span-3">
+        <TaskGraph label="Plan for the session migration: tasks and what each waits for" nodes={PLAN} />
       </Panel>
     </div>
 

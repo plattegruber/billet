@@ -1,6 +1,7 @@
 /** Billet for Svelte 5: the components. Types, formatters and the `iso*` part functions come from `@/core`. */
 export { default as AgentCard } from "./AgentCard.svelte";
 export { default as Badge } from "./Badge.svelte";
+export { default as Board } from "./Board.svelte";
 export { default as Button } from "./Button.svelte";
 export { default as Chart } from "./Chart.svelte";
 export { default as CycleStrip } from "./CycleStrip.svelte";
@@ -24,7 +25,9 @@ export { default as Tab } from "./Tab.svelte";
 export { default as TabList } from "./TabList.svelte";
 export { default as TabPanel } from "./TabPanel.svelte";
 export { default as Tabs } from "./Tabs.svelte";
+export { default as TaskGraph } from "./TaskGraph.svelte";
 export { default as Texture } from "./Texture.svelte";
+export { default as Timeline } from "./Timeline.svelte";
 export { default as Tooltip } from "./Tooltip.svelte";
 export { default as TrendChart } from "./TrendChart.svelte";
 export { default as View } from "./View.svelte";

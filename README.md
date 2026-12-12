@@ -85,6 +85,27 @@ const svg = toHtml(isoScene(factoryFloor({ stations }), "floor-1"));
 
 Set `data-theme="dark"` on `<html>` for the dark theme.
 
+### Project views
+
+A kanban `Board` (WIP limits, drag-and-drop, keyboard moves), a `Timeline` (schedule with dependencies) and a
+`TaskGraph` (dependency graph). The board is controlled: it reports a move, you apply it.
+
+```tsx
+import { moveCard, type BoardCard } from "@/core";
+import { Board } from "@/react";
+
+const [cards, setCards] = useState<BoardCard[]>(initial);
+
+<Board
+  label="Work orders by stage"
+  columns={[{ id: "building", label: "Building", limit: 3 }, { id: "review", label: "Review", limit: 2 }]}
+  cards={cards}
+  onMove={(id, column, beforeId) => setCards((c) => moveCard(c, id, column, beforeId))}
+/>
+```
+
+Drag with a mouse, or focus a card and press `Shift` + arrow keys. Touch dragging is not built in yet.
+
 ## Opinions
 
 1. **Motion means compute.** Only things that are working move.

@@ -21,6 +21,8 @@ import {
   TABS,
   TOOLTIP_CLASS,
   agentCard,
+  attachBoard,
+  board,
   badgeClass,
   badgeTextClass,
   buttonClass,
@@ -39,6 +41,8 @@ import {
   workOrderList,
   type AgentCardProps as CoreAgentCardProps,
   type BadgeOptions,
+  type BoardHandlers,
+  type BoardProps as CoreBoardProps,
   type ButtonOptions,
   type LogStreamProps as CoreLogStreamProps,
   type MeterProps as CoreMeterProps,
@@ -185,6 +189,16 @@ export function WorkOrderList({ onSelect, className, ...p }: WorkOrderListProps)
       {render(workOrderList({ ...p, selectable: !!onSelect, class: className }))}
     </div>
   );
+}
+
+export type BoardProps = ReactProps<CoreBoardProps> & BoardHandlers;
+/** Kanban board. Apply `onMove` with the core's `moveCard` (or your own store) and pass the new `cards` back. */
+export function Board({ onMove, onSelect, className, ...p }: BoardProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const handlers = useRef<BoardHandlers>({});
+  handlers.current = { onMove, onSelect };
+  useEffect(() => attachBoard(ref.current!, { onMove: (...a) => handlers.current.onMove?.(...a), onSelect: (id) => handlers.current.onSelect?.(id) }), []);
+  return <div ref={ref}>{render(board({ ...p, class: className }))}</div>;
 }
 
 /* ── behaviour from React Aria ───────────────────────────────────────────── */

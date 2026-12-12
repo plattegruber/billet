@@ -12,6 +12,7 @@ src/styles/billet.css   tokens, textures, keyframes: the only file with raw colo
 src/core/               framework-free TypeScript: ALL drawing, geometry, logic, class recipes and prop types
   vnode.ts              h() and VNode: a plain description of markup; toHtml() serialises it
   ui.ts                 2D components: view functions (data in, VNode out) and class recipes
+  board.ts              kanban: board() draws, attachBoard() adds drag and keyboard to the DOM, moveCard() updates
   charts/               one pure function per chart: (props, env) => { svg, tip, table }
   iso/                  projection maths, scene, parts (isoBox, isoStation …), factoryFloor
 src/react/              React 19 shell: renders core output, wires events and children
@@ -65,6 +66,9 @@ Svelte 5 (runes). Charts and scenes are hand-written SVG: do not add a chart or 
   kebab-case keys. Give a `key` to anything that appears conditionally or carries an animation, so shells keep
   the element alive across updates.
 - Values arrive already formatted (`value="1,284"`, `age="4m 12s"`); ratios are `0–1`; durations are seconds.
+- Interaction that is more than a click (drag-and-drop, roving keys) is a framework-free DOM controller in the
+  core that returns a cleanup function (`attachBoard(root, handlers)`); shells call it from an effect.
+  State stays with the app: the controller reports intent (`onMove`), a pure helper applies it (`moveCard`).
 - One prop shape per idea, everywhere: `status`, `tone`, `label`, `size`, `at`.
 
 ## Shell conventions
