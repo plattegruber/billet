@@ -43,7 +43,7 @@ one component at a time or all at once. Add the registry to your `components.jso
 ```json
 {
   "registries": {
-    "@billet": "https://raw.githubusercontent.com/plattegruber/billet/claude/serene-mayer-5sbjhh/r/{name}.json"
+    "@billet": "https://raw.githubusercontent.com/plattegruber/billet/main/r/{name}.json"
   }
 }
 ```
