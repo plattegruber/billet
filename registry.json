@@ -192,6 +192,7 @@
       "registryDependencies": [
         "@billet/core",
         "@billet/core-iso",
+        "@billet/core-lane",
         "@billet/core-rover"
       ],
       "files": [
@@ -277,6 +278,24 @@
           "path": "src/core/ui/kbd.ts",
           "type": "registry:file",
           "target": "billet/core/ui/kbd.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-lane",
+      "type": "registry:item",
+      "title": "core-lane",
+      "description": "Framework-free drawing and logic for lane.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-iso"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/lane.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/lane.ts"
         }
       ]
     },
@@ -670,6 +689,7 @@
         "@billet/core-identity-plate",
         "@billet/core-iso",
         "@billet/core-kbd",
+        "@billet/core-lane",
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
         "@billet/core-meter",
@@ -1317,6 +1337,7 @@
         "@billet/core-identity-plate",
         "@billet/core-iso",
         "@billet/core-kbd",
+        "@billet/core-lane",
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
         "@billet/core-meter",

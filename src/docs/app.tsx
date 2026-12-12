@@ -59,7 +59,7 @@ import {
 } from "@/react";
 import { yardScene } from "./yard";
 import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "./project";
-import { initialState, step } from "./sim";
+import { floorItems, initialState, step } from "./sim";
 
 function useFactorySim(live: boolean) {
   const [state, tick] = useReducer(step, undefined, initialState);
@@ -139,6 +139,8 @@ export function App() {
               <FactoryFloor
                 title="LINE 1 — MAIN"
                 rovers={1}
+                items={floorItems(sim.orders)}
+                highlight={sim.orders[0].id}
                 stations={live ? sim.stations : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
                 rework={{ from: "test", to: "build", active: sim.incident?.station === "test" }}
                 className="shrink-0"

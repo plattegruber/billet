@@ -38,6 +38,7 @@ export * from "./charts/task-graph";
 export * from "./iso/projection";
 export * from "./iso/scene";
 export * from "./iso/parts";
+export * from "./iso/lane";
 export * from "./iso/rover";
 export * from "./iso/crane";
 export * from "./iso/buildings";

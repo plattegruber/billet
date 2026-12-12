@@ -50,7 +50,7 @@
   } from "@/svelte";
   import { yardScene } from "../docs/yard";
   import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "../docs/project";
-  import { initialState, step } from "../docs/sim";
+  import { floorItems, initialState, step } from "../docs/sim";
 
   const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
   const VERDICTS: Verdict[] = ["pass", "rework", "fail", "hold"];
@@ -112,6 +112,8 @@
       <div class="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
         <FactoryFloor
           rovers={1}
+          items={floorItems(sim.orders)}
+          highlight={sim.orders[0].id}
           title="LINE 1 — MAIN"
           stations={live ? sim.stations : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
           rework={{ from: "test", to: "build", active: sim.incident?.station === "test" }}

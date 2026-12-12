@@ -1,4 +1,4 @@
-import type { FloorStation, LogLine, Run, Status, WorkOrder } from "@/core";
+import type { FloorItem, FloorStation, LogLine, Run, Status, WorkOrder } from "@/core";
 
 /** A small deterministic simulation of a software factory, used only to drive the docs. Framework-free: both docs apps share it. */
 
@@ -21,6 +21,11 @@ export interface SimAgent {
   tokens: number;
   station: string;
 }
+
+const FLOW = ["Intake", "Plan", "Build", "Test", "Review", "Ship"];
+
+/** Work orders as tracked items for the floor: each sits at the station named by its stage. */
+export const floorItems = (orders: WorkOrder[]): FloorItem[] => orders.map((o) => ({ id: o.id, at: (o.stage ?? "Intake").toLowerCase(), status: o.status }));
 
 export interface SimState {
   tick: number;
@@ -173,6 +178,21 @@ export function step(s: SimState): SimState {
     if (i === 4) return { ...o, status: (incident?.station === "review" ? "blocked" : "queued") as Status };
     return o;
   });
+
+  // Every few ticks one order moves on: forward a stage, back to Build when Test has failed, or out the door
+  // (a shipped order is replaced by a fresh one at Intake).
+  if (tick % 3 === 0) {
+    const i = Math.floor(tick / 3) % orders.length;
+    const o = orders[i];
+    const at = FLOW.indexOf(o.stage ?? "Intake");
+    const held = stations.find((x) => x.label === o.stage)?.status;
+    if (at === FLOW.length - 1) orders[i] = { ...o, id: `WO-${1098 + Math.floor(tick / 3)}`, title: TASKS[tick % TASKS.length], stage: "Intake", status: "queued", age: "0m 05s", assignee: "—" };
+    else if (held === "failed") orders[i] = { ...o, stage: "Build", status: "running" };
+    else if (held !== "blocked") {
+      const stage = FLOW[at + 1];
+      orders[i] = { ...o, stage, status: stage === "Ship" ? "done" : stage === "Review" ? "queued" : "running" };
+    }
+  }
 
   return { ...s, tick, stations, agents, orders, runs: runs.slice(-140), log: log.slice(-60), throughput, rework, shipped, entered, cycle, incident };
 }

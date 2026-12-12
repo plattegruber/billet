@@ -1,5 +1,6 @@
 import { formatPercent } from "../format";
 import { STATUS_META, type Status } from "../status";
+import { isoLane, type IsoLaneCrate } from "./lane";
 import { isoAgent, isoConveyor, isoFloor, isoLabel, isoPipe, isoStack, isoStation, type IsoStationProps } from "./parts";
 import type { Vec3 } from "./projection";
 import { isoRover } from "./rover";
@@ -20,6 +21,14 @@ export interface FloorStation {
   detail?: string;
 }
 
+export interface FloorItem {
+  /** Identity, e.g. "WO-1093". The crate glides along the belts when `at` changes. */
+  id: string;
+  /** Id of the station it is at. */
+  at: string;
+  status?: Status;
+}
+
 export interface FactoryFloorProps {
   /** Stations in line order. Work flows from the first to the last. */
   stations: FloorStation[];
@@ -30,6 +39,13 @@ export interface FactoryFloorProps {
   layout?: "line" | "u";
   /** Draws a rework loop from one station back to an earlier one (both by id). */
   rework?: { from: string; to: string; active?: boolean };
+  /**
+   * Tracked work items. Each is a crate waiting on the belt into its station (or on the pad, for a dock);
+   * change an item's `at` and it travels there. Replaces the anonymous belt crates and queue stacks.
+   */
+  items?: FloorItem[];
+  /** Id of one item to pick out, so the reader can follow it: drawn solid, with a pennant. */
+  highlight?: string;
   /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
   rovers?: number;
   /** Name painted on the floor. */
@@ -46,7 +62,7 @@ const W = 2, D = 2, GAP = 2.6, MARGIN = 1.2, BELT = 0.7;
  * alongside. A belt runs when the station it feeds is running; everything else derives from each station's
  * `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
  */
-export function factoryFloor({ stations, layout, rework, rovers = 0, title, unit = 32, class: className }: FactoryFloorProps): IsoSceneProps {
+export function factoryFloor({ stations, layout, rework, items, highlight, rovers = 0, title, unit = 32, class: className }: FactoryFloorProps): IsoSceneProps {
   const n = stations.length;
   const u = (layout ?? (n > 4 ? "u" : "line")) === "u";
   const cols = u ? Math.ceil(n / 2) : n;
@@ -71,6 +87,27 @@ export function factoryFloor({ stations, layout, rework, rovers = 0, title, unit
     parts.push(isoPipe({ key: "rework", tone: "warn", flow: rework?.active, dashed: true, points: route }));
   }
 
+  // Tracked items: where each one rests, and the lanes (one per belt and pad) that show them.
+  const C = 0.36, PITCH = 0.45, BELT_H = 0.4, PAD_H = 0.22;
+  const rest = (i: number, k: number): Pick<IsoLaneCrate, "at" | "arrive"> => {
+    const [x, y] = pos(i);
+    const { row } = cell(i);
+    // rest a little back from the machine, whose cap would otherwise hide the nearest crate
+    const n = Math.min(k, 3) * PITCH, BACK = 0.55, mid = y + (D - C) / 2;
+    if (stations[i].variant === "dock") return { at: [row === 0 ? x + W - 0.5 - n : x + 0.15 + n, mid, PAD_H] };
+    if (i > 0 && cell(i - 1).row !== row) return { at: [x + (W - C) / 2, y - BACK - C - n, BELT_H], arrive: "y" };
+    return { at: [row === 0 ? x - BACK - C - n : x + W + 0.2 + n, mid, i === 0 ? 0 : BELT_H] };
+  };
+  const seen = new Map<number, number>();
+  const crates: IsoLaneCrate[] = (items ?? []).flatMap((item) => {
+    const i = stations.findIndex((s) => s.id === item.at);
+    if (i < 0) return [];
+    const k = seen.get(i) ?? 0;
+    seen.set(i, k + 1);
+    return [{ id: item.id, status: item.status, highlight: item.id === highlight, ...rest(i, k) }];
+  });
+  const lane = (key: string, at: Vec3, size: [number, number]) => items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates }));
+
   stations.forEach((s, i) => {
     const [x, y] = pos(i);
     const { row } = cell(i);
@@ -93,28 +130,31 @@ export function factoryFloor({ stations, layout, rework, rovers = 0, title, unit
         key: `${s.id}-belt`,
         length: GAP,
         running: STATUS_META[next.status].active,
-        items: next.status === "idle" ? 0 : 2,
+        items: items || next.status === "idle" ? 0 : 2,
         tone: next.status === "failed" || next.status === "blocked" ? STATUS_META[next.status].tone : ("signal" as const),
         period: 3.2,
       };
-      if (cell(i + 1).row !== row) parts.push(isoConveyor({ ...belt, at: [x + (W - BELT) / 2, y + D, 0], axis: "y" }));
-      else if (row === 0) parts.push(isoConveyor({ ...belt, at: [x + W, y + (D - BELT) / 2, 0] }));
-      else parts.push(isoConveyor({ ...belt, at: [x - GAP, y + (D - BELT) / 2, 0], reverse: true }));
+      const alongY = cell(i + 1).row !== row;
+      const at: Vec3 = alongY ? [x + (W - BELT) / 2, y + D, 0] : [row === 0 ? x + W : x - GAP, y + (D - BELT) / 2, 0];
+      parts.push(isoConveyor({ ...belt, at, axis: alongY ? "y" : "x", reverse: !alongY && row === 1 }));
+      lane(belt.key, [at[0], at[1], BELT_H], alongY ? [BELT, GAP] : [GAP, BELT]);
     }
-    if (s.queue) parts.push(isoStack({ key: `${s.id}-queue`, at: [x - 0.2, y + D + 0.4, 0], count: s.queue }));
+    if (s.variant === "dock") lane(s.id, [x, y, PAD_H], [W, D]);
+    else if (i === 0) lane(s.id, [x - GAP, y + (D - BELT) / 2, 0], [GAP, BELT]);
+    if (s.queue && !items) parts.push(isoStack({ key: `${s.id}-queue`, at: [x - 0.2, y + D + 0.4, 0], count: s.queue }));
     for (let a = 0; a < Math.min(s.agents ?? 0, 3); a++) {
       parts.push(isoAgent({ key: `${s.id}-agent${a}`, at: [x + 1.5 + a * 0.5, y + D + 0.35 + (a % 2) * 0.4, 0], status: active ? "running" : "idle" }));
     }
   });
 
   const working = stations.some((s) => STATUS_META[s.status].active);
-  const lane = MARGIN + D + 1.3;
+  const roverY = MARGIN + D + 1.3;
   for (let r = 0; r < Math.min(rovers, 3); r++) {
     const period = 9 + r * 2.5;
     parts.push(
       isoRover({
         key: `rover${r}`,
-        route: [[MARGIN + 0.3, lane + r * 0.1, 0], [floorW - MARGIN - (u ? W : 0.3), lane + r * 0.1, 0]],
+        route: [[MARGIN + 0.3, roverY + r * 0.1, 0], [floorW - MARGIN - (u ? W : 0.3), roverY + r * 0.1, 0]],
         loop: "shuttle",
         status: working ? "running" : "idle",
         carrying: r % 2 === 0 ? "info" : undefined,

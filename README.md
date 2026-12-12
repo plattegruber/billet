@@ -144,6 +144,19 @@ isoTower({ at: [5, 1, 0], status: "running", load: 0.8 })    // something that o
 
 `<FactoryFloor rovers={1} />` adds a cart shuttling along the aisle.
 
+### Tracked work items
+
+Pass `items` and each one becomes a crate waiting on the belt into its station. Change an item's `at` and the
+crate travels along the belt, into the machine and out the other side. `highlight` picks one out to follow.
+
+```tsx
+<FactoryFloor
+  stations={stations}
+  items={[{ id: "WO-1093", at: "build", status: "running" }, { id: "WO-1094", at: "test", status: "queued" }]}
+  highlight="WO-1093"
+/>
+```
+
 ## Opinions
 
 1. **Motion means compute.** Only things that are working move.

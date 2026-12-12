@@ -28,6 +28,11 @@ export interface IsoPart {
   /** Stable identity, so a part keeps its DOM (and running animations) when the list changes. */
   key?: string;
   render: (ctx: IsoCtx) => VNode;
+  /**
+   * For parts that move across the floor. Given the sort depths of the other objects in the scene, return
+   * several parts to draw instead of this one (see `isoRover`, which shows one copy per depth band it crosses).
+   */
+  expand?: (depths: number[]) => IsoPart[];
 }
 
 /** What a parts list accepts: a part, a list of parts (flattened), or a falsy value (skipped). */
@@ -35,11 +40,15 @@ export type IsoChild = IsoPart | null | undefined | false | IsoChild[];
 
 const flatten = (parts: IsoChild[]): (IsoPart | null | undefined | false)[] => parts.flatMap((p) => (Array.isArray(p) ? flatten(p) : [p]));
 
+const depthOf = (p: IsoPart) => p.depth ?? p.at[0] + p.footprint[0] / 2 + p.at[1] + p.footprint[1] / 2 + p.at[2] * 0.01;
+
 /** Painter's algorithm: lower layers first, then things further from the viewer (smaller x + y). */
 function sortParts(parts: IsoChild[]) {
-  return flatten(parts)
-    .map((p, i) => (p ? { p, i, depth: p.depth ?? p.at[0] + p.footprint[0] / 2 + p.at[1] + p.footprint[1] / 2 + p.at[2] * 0.01 } : null))
-    .filter((s) => s !== null)
+  const flat = flatten(parts).filter((p): p is IsoPart => !!p);
+  const depths = flat.filter((p) => !p.expand && p.layer === 0 && p.footprint[0] + p.footprint[1] > 0).map(depthOf);
+  return flat
+    .flatMap((p) => (p.expand ? p.expand(depths) : [p]))
+    .map((p, i) => ({ p, i, depth: depthOf(p) }))
     .sort((a, b) => a.p.layer - b.p.layer || a.depth - b.depth || a.i - b.i);
 }
 

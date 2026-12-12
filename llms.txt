@@ -371,6 +371,14 @@ export interface FloorStation {
   detail?: string;
 }
 
+export interface FloorItem {
+  /** Identity, e.g. "WO-1093". The crate glides along the belts when `at` changes. */
+  id: string;
+  /** Id of the station it is at. */
+  at: string;
+  status?: Status;
+}
+
 export interface FactoryFloorProps {
   /** Stations in line order. Work flows from the first to the last. */
   stations: FloorStation[];
@@ -381,6 +389,13 @@ export interface FactoryFloorProps {
   layout?: "line" | "u";
   /** Draws a rework loop from one station back to an earlier one (both by id). */
   rework?: { from: string; to: string; active?: boolean };
+  /**
+   * Tracked work items. Each is a crate waiting on the belt into its station (or on the pad, for a dock);
+   * change an item's `at` and it travels there. Replaces the anonymous belt crates and queue stacks.
+   */
+  items?: FloorItem[];
+  /** Id of one item to pick out, so the reader can follow it: drawn solid, with a pennant. */
+  highlight?: string;
   /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
   rovers?: number;
   /** Name painted on the floor. */
@@ -388,6 +403,37 @@ export interface FactoryFloorProps {
   /** Pixels per world unit. Default 32. */
   unit?: number;
   class?: string;
+}
+```
+
+## src/core/iso/lane.ts
+
+- `isoLane` — A window onto tracked crates: it draws all of them, but only what is inside the volume above its surface shows. Put one over each belt and pad and give them all the same list. A crate that moves between two lanes is then visible on both and hidden in between, so it goes into a machine and comes out the other side.
+
+```ts
+export interface IsoLaneCrate {
+  /** Identity. A crate with the same id glides to its new position when `at` changes. */
+  id: string;
+  /** Where it rests: the far-bottom corner of the crate, in the same space as the lane's `at`. */
+  at: Vec3;
+  /** The axis it travels last, i.e. the direction of the belt it arrives on. Default "x". */
+  arrive?: "x" | "y";
+  status?: Status;
+  /** Draw it solid, with a pennant. Use for the one item the reader is following. */
+  highlight?: boolean;
+}
+
+export interface IsoLaneProps {
+  /** Far corner of the surface the crates ride on (a belt top, a dock pad). */
+  at: Vec3;
+  /** Footprint [w, d] of that surface. */
+  size: [number, number];
+  /** How far above the surface crates are visible. Default 1.3. */
+  height?: number;
+  /** Every tracked crate on the floor, not only the ones resting here. Pass the same list to each lane. */
+  crates: IsoLaneCrate[];
+  depth?: number;
+  key?: string;
 }
 ```
 
@@ -592,7 +638,7 @@ export type IsoPlaneName = "top" | "left" | "right";
 
 ## src/core/iso/rover.ts
 
-- `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. A moving part cannot re-sort as it travels, so route rovers through open aisles; by default it sorts at the nearest point of its route.
+- `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. It is drawn once per depth band its route crosses, and only the copy for the band it is in is visible, so it passes behind and in front of other objects correctly without any script.
 
 ```ts
 export interface IsoRoverProps {
@@ -602,7 +648,7 @@ export interface IsoRoverProps {
   loop?: "circuit" | "shuttle";
   /** It drives only while running. Blocked and failed rovers stop where `progress` puts them. */
   status?: Status;
-  /** Seconds for one trip along the route. */
+  /** Seconds for one trip along the route (a shuttle takes this long each way). */
   period?: number;
   /** Seconds into the trip to start at, so several rovers on one route are spread out. */
   delay?: number;
@@ -610,6 +656,7 @@ export interface IsoRoverProps {
   carrying?: Tone;
   /** 0–1 position along the route while it is not driving. */
   progress?: number;
+  /** Fix the draw order yourself. By default the rover works it out as it moves. */
   depth?: number;
   key?: string;
 }
@@ -642,6 +689,11 @@ export interface IsoPart {
   /** Stable identity, so a part keeps its DOM (and running animations) when the list changes. */
   key?: string;
   render: (ctx: IsoCtx) => VNode;
+  /**
+   * For parts that move across the floor. Given the sort depths of the other objects in the scene, return
+   * several parts to draw instead of this one (see `isoRover`, which shows one copy per depth band it crosses).
+   */
+  expand?: (depths: number[]) => IsoPart[];
 }
 
 export type IsoChild = IsoPart | null | undefined | false | IsoChild[];

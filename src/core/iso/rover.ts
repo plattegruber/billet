@@ -13,7 +13,7 @@ export interface IsoRoverProps {
   loop?: "circuit" | "shuttle";
   /** It drives only while running. Blocked and failed rovers stop where `progress` puts them. */
   status?: Status;
-  /** Seconds for one trip along the route. */
+  /** Seconds for one trip along the route (a shuttle takes this long each way). */
   period?: number;
   /** Seconds into the trip to start at, so several rovers on one route are spread out. */
   delay?: number;
@@ -21,46 +21,64 @@ export interface IsoRoverProps {
   carrying?: Tone;
   /** 0–1 position along the route while it is not driving. */
   progress?: number;
+  /** Fix the draw order yourself. By default the rover works it out as it moves. */
   depth?: number;
   key?: string;
 }
 
 /**
  * A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit.
- * A moving part cannot re-sort as it travels, so route rovers through open aisles; by default it sorts at the
- * nearest point of its route.
+ * It is drawn once per depth band its route crosses, and only the copy for the band it is in is visible,
+ * so it passes behind and in front of other objects correctly without any script.
  */
 export function isoRover({ route, loop = "circuit", status = "running", period = 8, delay = 0, carrying, progress = 0, depth, key }: IsoRoverProps): IsoPart {
   const L = 0.62, Wd = 0.46, H = 0.16, lift = 0.07;
+  const meta = STATUS_META[status];
+  // The whole cycle as one closed path: a shuttle drives out and back.
+  const cycle = loop === "circuit" ? [...route, route[0]] : [...route, ...route.slice(0, -1).reverse()];
+  const total = (loop === "circuit" ? 1 : 2) * period;
+  const still = Math.min(1, Math.max(0, progress)) * (loop === "circuit" ? 1 : 0.5);
+  // Distance along the path is measured on screen (that is what offset-distance uses); x and y units are equal there.
+  const lengths = cycle.slice(1).map((p, i) => Math.hypot(...project([p[0] - cycle[i][0], p[1] - cycle[i][1], p[2] - cycle[i][2]], 1)));
+  const sum = lengths.reduce((a, b) => a + b, 0) || 1;
+  const stops = lengths.reduce<number[]>((acc, l) => [...acc, acc[acc.length - 1] + l / sum], [0]);
   const nearest = route.reduce((best, p) => (p[0] + p[1] > best[0] + best[1] ? p : best), route[0]);
-  return {
+
+  /** One drawing of the rover. `show` = the parts of the cycle (0–1) during which this copy is the visible one. */
+  const copy = (sortDepth: number | undefined, show: [number, number][] | null, copyKey: string | undefined): IsoPart => ({
     at: nearest,
     footprint: [0, 0],
     layer: 0,
-    depth,
-    key,
+    depth: sortDepth,
+    key: copyKey,
     render: (ctx) => {
       const { unit, offset } = ctx;
-      const meta = STATUS_META[status];
-      const pts = route.map((p) => project(add(offset, p), unit).map((n) => n.toFixed(1)).join(" "));
+      const pts = cycle.slice(0, loop === "circuit" ? -1 : undefined).map((p) => project(add(offset, p), unit).map((n) => n.toFixed(1)).join(" "));
       const path = `path("M${pts.join("L")}${loop === "circuit" ? "Z" : ""}")`;
       // Drawn around the origin: the route moves that origin.
       const local = { ...ctx, offset: [0, 0, 0] as Vec3 };
       const wheel = unit * 0.085;
       const [mx, my] = project([-L / 2 + 0.06, -Wd / 2 + 0.06, lift + H], unit);
+      const shownAt = (f: number) => !show || show.some(([a, b]) => f >= a - 1e-6 && f <= b + 1e-6);
+      const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
+      const first = shownAt(0) ? "visible" : "hidden";
+      const frames = show && `0%,100%{visibility:${first}}${show.map(([a, b]) => `${a > 1e-6 ? `${pct(a)}{visibility:visible}` : ""}${b < 1 - 1e-6 ? `${pct(b)}{visibility:hidden}` : ""}`).join("")}`;
+      const name = frames && `iso-vis-${hash(frames)}`;
       return h(
         "g",
         {
           style: {
             "offset-path": path,
             "offset-rotate": "0deg",
-            "offset-distance": `${(Math.min(1, Math.max(0, progress)) * 100).toFixed(1)}%`,
+            "offset-distance": pct(still),
+            visibility: shownAt(still) ? "visible" : "hidden",
             ...(meta.active && {
-              animation: `iso-route ${period}s ${loop === "shuttle" ? "ease-in-out" : "linear"} infinite ${loop === "shuttle" ? "alternate" : "normal"}`,
+              animation: `iso-route ${total}s linear infinite${name ? `, ${name} ${total}s step-end infinite` : ""}`,
               "animation-delay": `${(-delay).toFixed(2)}s`,
             }),
           },
         },
+        name && h("style", { key: "vis" }, `@keyframes ${name}{${frames}}`),
         h("ellipse", { cx: 0, cy: unit * 0.02, rx: unit * 0.42, ry: unit * 0.2, fill: INK, opacity: 0.14 }),
         drawBox(local, {
           at: [-L / 2, -Wd / 2, lift],
@@ -76,5 +94,47 @@ export function isoRover({ route, loop = "circuit", status = "running", period =
         h("circle", { cx: mx, cy: my - unit * 0.3, r: 2.2, fill: status === "idle" ? "var(--color-surface)" : TONE_VAR[meta.tone], stroke: INK, "stroke-width": 1, class: status === "failed" ? "animate-blink" : undefined }),
       );
     },
+  });
+
+  const whole = copy(depth, null, key);
+  if (depth !== undefined) return whole;
+  return {
+    ...whole,
+    expand: (depths) => {
+      const ds = cycle.map((p) => p[0] + p[1]);
+      const lo = Math.min(...ds), hi = Math.max(...ds);
+      const cuts = [...new Set(depths.filter((d) => d > lo && d < hi).map((d) => +d.toFixed(3)))].sort((a, b) => a - b);
+      if (!cuts.length) return [whole];
+      const out: IsoPart[] = [];
+      for (let j = 0; j <= cuts.length; j++) {
+        const from = j === 0 ? -Infinity : cuts[j - 1], to = j === cuts.length ? Infinity : cuts[j];
+        // when, along each leg, is the rover's depth inside this band?
+        const show: [number, number][] = [];
+        for (let i = 0; i < cycle.length - 1; i++) {
+          const a = ds[i], b = ds[i + 1];
+          let t0 = 0, t1 = 1;
+          if (a === b) {
+            if (a < from || a >= to) continue;
+          } else {
+            const u = (Math.max(from, Math.min(a, b)) - a) / (b - a), v = (Math.min(to, Math.max(a, b)) - a) / (b - a);
+            t0 = Math.max(0, Math.min(u, v));
+            t1 = Math.min(1, Math.max(u, v));
+            if (!(t1 > t0)) continue;
+          }
+          const s = stops[i] + (stops[i + 1] - stops[i]) * t0, e = stops[i] + (stops[i + 1] - stops[i]) * t1;
+          const last = show[show.length - 1];
+          if (last && s - last[1] < 1e-4) last[1] = e;
+          else show.push([s, e]);
+        }
+        if (show.length) out.push(copy(j === 0 ? cuts[0] - 1e-3 : cuts[j - 1] + 1e-3, show, `${key ?? "rover"}-band${j}`));
+      }
+      return out;
+    },
   };
+}
+
+function hash(text: string) {
+  let n = 5381;
+  for (let i = 0; i < text.length; i++) n = (Math.imul(n, 33) ^ text.charCodeAt(i)) >>> 0;
+  return n.toString(36);
 }

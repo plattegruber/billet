@@ -101,7 +101,12 @@ that needs). The registry is generated from the import graph, so:
 - Build new machines as functions returning an `IsoPart`: combine built-ins with `isoGroup`, or implement
   `render(ctx)` using `drawBox` / `drawPlane` / `drawPolygon` / `drawBeacon`. Set `footprint` so sorting works.
   Return an array of parts when pieces must sort separately (`isoCrane` returns its far frame and the rest).
-- Moving parts (`isoRover`) cannot re-sort mid-trip: route them through open aisles.
+- Moving parts stay pure CSS. `isoRover` implements `expand` and is drawn once per depth band of its route, so
+  it passes behind and in front of things correctly. Sorting compares centre points, so keep routes clear of
+  very long objects.
+- Tracked work is `isoLane`: every lane gets the same list of crates and shows only those inside its own volume.
+  A crate whose position changes glides there; between lanes it is hidden, which is how it "enters" a machine.
+  `FactoryFloor` does this for you from `items` (`{ id, at: stationId, status }`).
 - Buildings are not decoration. Each shows state its own way: `isoShed` lights its glazing and smokes while
   running, `isoTank` shows a level, `isoTower` lights floors with load. Pick the one whose metaphor fits.
 - Labels (`isoLabel`) are always flat and face the reader. Never put essential text on a skewed face.
