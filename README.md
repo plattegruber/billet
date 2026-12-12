@@ -5,8 +5,10 @@ the control rooms around them.
 
 - **2D components** — buttons, status lamps, pipelines, agent cards, work-order lists, log streams, meters, stamps.
 - **Charts** — trend, sparkline, yield gauge, run tape, flow ribbon, cycle strip, load matrix. Hand-written SVG.
-- **Isometric kit** — line-drawn parts (stations, conveyors, crates, stacks, agents, beacons, labels, pipes) on a
-  shared grid, plus `FactoryFloor`, which draws a whole line from data.
+- **Project views** — a kanban board with WIP limits, a schedule timeline and a task dependency graph.
+- **Isometric kit** — line-drawn parts on a shared grid: stations, conveyors, crates, stacks, agents, rovers that
+  drive a route, a gantry crane, buildings (hall, tank, tower), beacons, labels and pipes. Plus `FactoryFloor`,
+  which draws a whole line from data.
 
 ## One core, thin shells
 
@@ -31,7 +33,31 @@ npm run build      # typecheck (tsc + svelte-check) and production build
 
 ## Use it
 
-Billet is source you copy, not a package you pin. Copy `src/styles/billet.css`, `src/core` and the shell you use.
+Billet is source you own, not a package you pin. Install it with the [shadcn CLI](https://ui.shadcn.com/docs/cli),
+one component at a time or all at once. Add the registry to your `components.json`:
+
+```json
+{
+  "registries": {
+    "@billet": "https://raw.githubusercontent.com/plattegruber/billet/claude/serene-mayer-5sbjhh/r/{name}.json"
+  }
+}
+```
+
+```sh
+npx shadcn@latest add @billet/react-board      # one component, plus the core files and theme it needs
+npx shadcn@latest add @billet/svelte-timeline  # the same for Svelte
+npx shadcn@latest add @billet/react            # everything for React (or @billet/svelte)
+```
+
+Items are named `react-<component>`, `svelte-<component>` and `core-<part>`; `registry.json` lists them all.
+Files land in `billet/` inside your source folder and keep their layout (`billet/core`, `billet/react`,
+`billet/svelte`, `billet/styles`). They import each other with relative paths, so you can move the folder.
+Then import `billet/styles/billet.css` once, and edit anything: restyle a token in the CSS, or open a
+component's core file and change its markup.
+
+The examples below use this repo's own paths (`@/core`, `@/react`); in your project they are
+`@/billet/core/...` and `@/billet/react/...`, or the `index.ts` barrels if you installed everything.
 
 React:
 
@@ -105,6 +131,18 @@ const [cards, setCards] = useState<BoardCard[]>(initial);
 ```
 
 Drag with a mouse, or focus a card and press `Shift` + arrow keys. Touch dragging is not built in yet.
+
+### More floor parts
+
+```ts
+isoRover({ route: [[1, 4, 0], [9, 4, 0]], loop: "shuttle", status: "running", carrying: "info" }) // drives a route
+isoCrane({ at: [1, 4, 0], span: 4.5, status: "running", carrying: "info" })  // gantry; put belts or stacks under it
+isoShed({ at: [1, 1, 0], status: "running", code: "H1" })    // a hall: lit glazing, smokes while running
+isoTank({ at: [7, 1, 0], level: 0.6 })                       // something that fills up
+isoTower({ at: [5, 1, 0], status: "running", load: 0.8 })    // something that oversees; floors light with load
+```
+
+`<FactoryFloor rovers={1} />` adds a cart shuttling along the aisle.
 
 ## Opinions
 

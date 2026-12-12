@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-chart",
+  "type": "registry:item",
+  "title": "core-chart",
+  "description": "Framework-free drawing and logic for chart.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/charts/kit.ts",
+      "type": "registry:file",
+      "target": "billet/core/charts/kit.ts",
+      "content": "import { h, type VNode } from \"../vnode\";\n\n/** What a shell hands a chart function on every render. */\nexport interface ChartEnv {\n  /** Available width in px (the shell measures its host element). */\n  width: number;\n  /** Pointer position relative to the chart's top-left, or null when not hovering. */\n  pointer: { x: number; y: number } | null;\n  /** A document-unique id prefix for patterns and clip paths. */\n  id: string;\n}\n\nexport interface ChartTip {\n  x: number;\n  y: number;\n  /** Put the bubble to the left of the anchor (near the right edge). */\n  flip?: boolean;\n  title?: string;\n  rows: { color?: string; label: string; value?: string }[];\n}\n\nexport interface ChartTable {\n  caption: string;\n  head?: string[];\n  rows: string[][];\n}\n\n/** What a chart function returns: the drawing, plus the hover readout and screen-reader table for the shell to render. */\nexport interface ChartModel {\n  svg: VNode;\n  tip?: ChartTip;\n  table?: ChartTable;\n}\n\n/** Every chart is a pure function of its props and the environment. */\nexport type ChartFn<P> = (props: P, env: ChartEnv) => ChartModel;\n\n/** Classes for the hover readout bubble shared by all charts. */\nexport const CHART_TIP_CLASS = \"num pointer-events-none absolute z-10 rounded-xs bg-ink px-1.5 py-1 text-[11px] leading-4 whitespace-nowrap text-paper\";\n\n/** An SVG texture fill. Put it in <defs>; reference with fill=\"url(#id)\". */\nexport function texturePattern(id: string, kind: \"hatch\" | \"cross\" | \"dots\", color: string, gap = 5): VNode {\n  if (kind === \"dots\") {\n    return h(\"pattern\", { id, width: gap, height: gap, patternUnits: \"userSpaceOnUse\" }, h(\"circle\", { cx: gap / 2, cy: gap / 2, r: 0.8, fill: color }));\n  }\n  return h(\n    \"pattern\",\n    { id, width: gap, height: gap, patternUnits: \"userSpaceOnUse\", patternTransform: \"rotate(45)\" },\n    h(\"line\", { x1: 0, y1: 0, x2: 0, y2: gap, stroke: color, \"stroke-width\": 1.2 }),\n    kind === \"cross\" && h(\"line\", { x1: 0, y1: 0, x2: gap, y2: 0, stroke: color, \"stroke-width\": 1.2 }),\n  );\n}\n\n/** Round a max value up to a clean axis bound: 87 → 100, 412 → 500, 0.34 → 0.4. */\nexport function niceMax(max: number) {\n  if (max <= 0) return 1;\n  const pow = 10 ** Math.floor(Math.log10(max));\n  const n = max / pow;\n  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 4 ? 4 : n <= 5 ? 5 : 10) * pow;\n}\n\n/** Evenly spaced, round tick values from 0 to a `niceMax` bound. */\nexport function niceTicks(top: number) {\n  const n = top / 10 ** Math.floor(Math.log10(top));\n  const steps = Math.abs(n - 2) < 1e-9 || Math.abs(n - 4) < 1e-9 ? 4 : 5;\n  return Array.from({ length: steps + 1 }, (_, i) => +((top * i) / steps).toPrecision(6));\n}\n\nexport const linePath = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? \"L\" : \"M\"}${x.toFixed(1)} ${y.toFixed(1)}`).join(\"\");\nexport const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));\n"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import { TABS, nextTabIndex } from "@/core";
+  import { TABS, nextTabIndex } from "../core/ui/tabs";
   import { getTabs } from "./tabs-context";
 
   let { id, disabled, class: className, children }: { id: string; disabled?: boolean; class?: string; children?: Snippet } = $props();

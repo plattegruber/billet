@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { statClass, statHead, type StatOptions } from "@/core";
+  import { statClass, statHead, type StatOptions } from "../core/ui/stat";
   import View from "./View.svelte";
 
   // `children` is the slot under the value, typically a <Sparkline />.

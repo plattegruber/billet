@@ -1,5 +1,5 @@
 import { STATUS_META, TONE_VAR, type Status, type Tone } from "../status";
-import { statusGlyph } from "../ui";
+import { statusGlyph } from "../ui/status-lamp";
 import { h, type VInput, type VNode } from "../vnode";
 import { add, planeMatrix, project, type IsoPlaneName, type Vec3 } from "./projection";
 import type { IsoCtx, IsoPart } from "./scene";
@@ -47,6 +47,27 @@ export function drawPlane(ctx: IsoCtx, { plane, at, size, fill = "paper", tone =
     fill !== "paper" && fill !== "solid" && fill !== "tint" && h("rect", { key: "tx", ...box, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
     decal ? h("g", { key: "decal" }, decal) : null,
     outline && h("rect", { key: "line", ...box, fill: "none", stroke: INK, "stroke-width": 1.25 }),
+  );
+}
+
+export interface IsoPolygonProps {
+  /** Corners in world space, in drawing order. Use it for faces a box cannot make: slopes, gables, wedges. */
+  points: Vec3[];
+  fill?: IsoFill;
+  tone?: Tone;
+}
+
+/** Draw a flat polygon between any world points. Textures on it are not skewed to the face. (A drawing helper.) */
+export function drawPolygon(ctx: IsoCtx, { points, fill = "paper", tone = "neutral" }: IsoPolygonProps): VNode {
+  const pts = points.map((p) => project(add(ctx.offset, p), ctx.unit).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const color = TONE_VAR[tone];
+  return h(
+    "g",
+    null,
+    h("polygon", { points: pts, fill: fill === "solid" ? color : "var(--color-surface)" }),
+    fill === "tint" && h("polygon", { key: "tint", points: pts, fill: color, opacity: 0.18 }),
+    fill !== "paper" && fill !== "solid" && fill !== "tint" && h("polygon", { key: "tx", points: pts, fill: `url(#${ctx.pid}-${fill}-${tone})` }),
+    h("polygon", { key: "line", points: pts, fill: "none", stroke: INK, "stroke-width": 1.25 }),
   );
 }
 
@@ -298,7 +319,8 @@ export interface IsoBeaconProps {
   key?: string;
 }
 
-function drawBeacon(ctx: IsoCtx, { at, status, height = 0.45 }: IsoBeaconProps): VNode {
+/** Draw a signal lamp on a pole. (A drawing helper for building parts: returns a VNode.) */
+export function drawBeacon(ctx: IsoCtx, { at, status, height = 0.45 }: IsoBeaconProps): VNode {
   const meta = STATUS_META[status];
   const [bx, by] = project(add(ctx.offset, at), ctx.unit);
   const ty = by - height * ctx.unit;

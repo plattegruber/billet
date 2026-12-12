@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-board",
+  "type": "registry:item",
+  "title": "svelte-board",
+  "description": "board for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-board",
+    "@billet/svelte-view"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Board.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Board.svelte",
+      "content": "<script lang=\"ts\">\n  // Kanban board. Apply `onMove` with the core's `moveCard` (or your own store) and pass the new `cards` back.\n  import { attachBoard, board, type BoardHandlers, type BoardProps } from \"../core/ui/board\";\n  import View from \"./View.svelte\";\n\n  let { onMove, onSelect, ...props }: BoardProps & BoardHandlers = $props();\n  let el: HTMLDivElement;\n  $effect(() => attachBoard(el, { onMove: (...a) => onMove?.(...a), onSelect: (id) => onSelect?.(id) }));\n</script>\n\n<div bind:this={el}><View node={board(props)} /></div>\n"
+    }
+  ]
+}

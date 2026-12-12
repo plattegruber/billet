@@ -8,11 +8,16 @@ import {
   isoBeacon,
   isoBox,
   isoConveyor,
+  isoCrane,
   isoFloor,
   isoLabel,
   isoPipe,
+  isoRover,
+  isoShed,
   isoStack,
   isoStation,
+  isoTank,
+  isoTower,
   moveCard,
   type Status,
   type TextureKind,
@@ -52,6 +57,7 @@ import {
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { yardScene } from "./yard";
 import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "./project";
 import { initialState, step } from "./sim";
 
@@ -132,6 +138,7 @@ export function App() {
             <div className="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
               <FactoryFloor
                 title="LINE 1 — MAIN"
+                rovers={1}
                 stations={live ? sim.stations : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
                 rework={{ from: "test", to: "build", active: sim.incident?.station === "test" }}
                 className="shrink-0"
@@ -419,6 +426,28 @@ export function App() {
                 isoAgent({ at: [2, 0.6, 0], status: "idle" }),
               ]} />
             </Part>
+            <Part name="isoRover" note="Carts that drive a route. They move only while running.">
+              <IsoScene extent={[3.4, 2, 1]} unit={34} label="Two rovers on a loop" parts={[
+                isoRover({ route: [[0.5, 0.4, 0], [2.9, 0.4, 0], [2.9, 1.6, 0], [0.5, 1.6, 0]], status: run, carrying: "signal", period: 6 }),
+                isoRover({ route: [[0.5, 0.4, 0], [2.9, 0.4, 0], [2.9, 1.6, 0], [0.5, 1.6, 0]], status: "blocked", progress: 0.9 }),
+              ]} />
+            </Part>
+            <Part name="isoCrane" note="A gantry. The trolley carries work across the span.">
+              <IsoScene extent={[3.4, 1.6, 2.3]} unit={26} label="A gantry crane over a stack" parts={[
+                isoCrane({ at: [0.2, 0.1, 0], span: 3, status: run, carrying: "info", height: 1.8, period: 3.5 }),
+                isoStack({ at: [0.6, 0.6, 0], count: 3 }),
+              ]} />
+            </Part>
+            <Part name="isoShed" note="A hall. Roof glazing lights up; it smokes while running.">
+              <IsoScene extent={[3, 2, 2]} unit={26} label="A factory hall" parts={[isoShed({ at: [0.2, 0.1, 0], size: [2.6, 1.8, 0.8], status: run, code: "H1" })]} />
+            </Part>
+            <Part name="isoTank · isoTower" note="Something that fills up; something that oversees.">
+              <IsoScene extent={[3.6, 1.6, 2.6]} unit={24} label="Two tanks and a control tower" parts={[
+                isoTank({ at: [0.1, 0.1, 0], radius: 0.6, height: 1.3, status: run, level: sim.stations[3].load ?? 0.5 }),
+                isoTank({ at: [1.4, 0.1, 0], radius: 0.6, height: 1.3, level: 0.3 }),
+                isoTower({ at: [2.7, 0.3, 0], size: [0.9, 0.9, 2.2], status: run, load: sim.stations[2].load ?? 0.6 }),
+              ]} />
+            </Part>
             <Part name="isoBeacon" note="One lamp per state.">
               <IsoScene extent={[3.2, 0.6, 1]} unit={34} label="Beacons for each status" parts={STATUSES.map((s, i) => isoBeacon({ at: [0.2 + i * 0.55, 0.3, 0], status: s, height: 0.7 }))} />
             </Part>
@@ -495,6 +524,11 @@ export function App() {
   rework={{ from: "test", to: "build" }} />`}</Code>
             </Panel>
           </div>
+          <Panel code="I-11" title="A yard: rovers, a crane and buildings" flush className="mt-4">
+            <div className="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
+              <IsoScene {...yardScene({ run, blocked: !!sim.incident, load: sim.stations[2].load ?? 0.6, queue: sim.stations[3].queue ?? 3 })} className="shrink-0" />
+            </div>
+          </Panel>
         </Section>
 
         {/* ── Agents ── */}
@@ -503,7 +537,7 @@ export function App() {
             {[
               ["AGENTS.md", "The rules, stated once: which tokens exist, what each texture and status means, when motion is allowed, and how to add a component."],
               ["llms.txt", "A flat index of every core function with its purpose and full props, so a model can pick the right part without reading the source."],
-              ["registry.json", "The theme, the core and each shell as copyable items, generated from the source. The code lands in your repo, so the model edits real files, not a black-box package."],
+              ["registry.json", "A shadcn registry with one item per component, generated from the import graph. `npx shadcn add @billet/react-board` copies that component and the core files it needs into your repo, so the model edits real files, not a black-box package."],
             ].map(([name, body]) => (
               <Panel key={name} title={name}>
                 <p className="text-sm leading-6 text-ink-2">{body}</p>

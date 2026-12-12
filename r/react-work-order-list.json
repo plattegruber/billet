@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-work-order-list",
+  "type": "registry:item",
+  "title": "react-work-order-list",
+  "description": "work-order-list for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-work-order-list",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/work-order-list.tsx",
+      "type": "registry:file",
+      "target": "billet/react/work-order-list.tsx",
+      "content": "import { workOrderList, type WorkOrderListProps as CoreWorkOrderListProps } from \"../core/ui/work-order-list\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type WorkOrderListProps = ReactProps<Omit<CoreWorkOrderListProps, \"selectable\">> & { /** Makes rows pressable. */ onSelect?: (id: string) => void };\nexport function WorkOrderList({ onSelect, className, ...p }: WorkOrderListProps) {\n  return (\n    <div\n      onClick={(e) => {\n        const id = (e.target as HTMLElement).closest<HTMLElement>(\"[data-id]\")?.dataset.id;\n        if (id && onSelect) onSelect(id);\n      }}\n    >\n      {render(workOrderList({ ...p, selectable: !!onSelect, class: className }))}\n    </div>\n  );\n}\n"
+    }
+  ]
+}

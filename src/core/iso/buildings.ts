@@ -1,0 +1,205 @@
+/**
+ * Buildings: larger structures that give a floor landmarks to scan by. Each has its own silhouette and its own
+ * way of showing state, so they are not interchangeable decoration:
+ * shed = a hall where work happens (lit roof glazing, smoke while running) · tank = something that fills up ·
+ * tower = something that oversees (floors light up with load).
+ */
+import { STATUS_META, TONE_VAR, type Status } from "../status";
+import { h, type VNode } from "../vnode";
+import { drawBeacon, drawBox, drawPlane, drawPolygon } from "./parts";
+import { ISO_COS, add, project, type Vec3 } from "./projection";
+import type { IsoPart } from "./scene";
+
+const INK = "var(--color-ink)";
+const codeText = (code?: string) => (code ? h("text", { x: 8, y: 16, class: "num fill-ink text-[11px] font-medium" }, code) : null);
+
+export interface IsoShedProps {
+  at?: Vec3;
+  /** [width, depth, wall height]. The sawtooth roof adds to the height. Default [3, 2, 0.9]. */
+  size?: Vec3;
+  /** Number of roof teeth along x. Default: one per world unit of width. */
+  bays?: number;
+  status?: Status;
+  /** Short reference painted on the left wall. */
+  code?: string;
+  /** Draw the chimney. It smokes while running. Default true. */
+  chimney?: boolean;
+  depth?: number;
+  key?: string;
+}
+
+/** A factory hall with a sawtooth roof. The roof glazing lights up in the status tone; the chimney smokes while it runs. */
+export function isoShed({ at = [0, 0, 0], size = [3, 2, 0.9], bays, status = "idle", code, chimney = true, depth, key }: IsoShedProps = {}): IsoPart {
+  const [x, y, z] = at;
+  const [w, d, hgt] = size;
+  const n = Math.max(1, bays ?? Math.round(w));
+  const bw = w / n, rise = Math.min(0.42, bw * 0.45);
+  return {
+    at,
+    footprint: [w, d],
+    layer: 0,
+    depth,
+    key,
+    render: (ctx) => {
+      const { unit } = ctx;
+      const meta = STATUS_META[status];
+      const lit = status !== "idle";
+      const top = z + hgt;
+      const doorW = Math.min(w * 0.28, 0.9) * unit, doorH = hgt * 0.62 * unit, doorX = w * unit - doorW - 10;
+      const [sx, sy] = project(add(ctx.offset, [x + 0.35, y + 0.35, top + rise + 0.75]), unit);
+      const roof: VNode[] = [];
+      for (let i = 0; i < n; i++) {
+        const x0 = x + i * bw, x1 = x0 + bw;
+        roof.push(
+          drawPolygon(ctx, { points: [[x0, y, top], [x1, y, top + rise], [x1, y + d, top + rise], [x0, y + d, top]] }),
+          drawPlane(ctx, { plane: "right", at: [x1, y + d, top + rise], size: [d, rise], fill: lit ? "tint" : "dense", tone: meta.tone }),
+          drawPolygon(ctx, { points: [[x0, y + d, top], [x1, y + d, top + rise], [x1, y + d, top]], fill: "dense" }),
+        );
+      }
+      return h(
+        "g",
+        null,
+        chimney && drawBox(ctx, { key: "stack", at: [x + 0.2, y + 0.2, top], size: [0.3, 0.3, rise + 0.75], right: "dense", top: "solid" }),
+        chimney &&
+          meta.active &&
+          h(
+            "g",
+            { key: "smoke", fill: "var(--color-surface)", stroke: INK, "stroke-width": 1 },
+            [0, 1, 2].map((i) => h("circle", { cx: sx + (i - 1) * 2, cy: sy - 5, r: 3.5, style: { "transform-box": "fill-box", "transform-origin": "center", animation: "iso-puff 2.4s ease-out infinite", "animation-delay": `${-i * 0.8}s` } })),
+          ),
+        drawBox(ctx, {
+          at,
+          size: [w, d, hgt],
+          tone: meta.tone,
+          left: lit ? "tint" : "paper",
+          right: "hatch",
+          decals: {
+            left: [
+              codeText(code),
+              h("rect", { x: doorX, y: hgt * unit - doorH, width: doorW, height: doorH, fill: "var(--color-surface)", stroke: INK, "stroke-width": 1.25 }),
+              h("g", { stroke: "var(--color-ink-3)", "stroke-width": 1 }, [1, 2, 3, 4].map((i) => h("line", { x1: doorX, x2: doorX + doorW, y1: hgt * unit - (doorH * i) / 5, y2: hgt * unit - (doorH * i) / 5 }))),
+            ],
+          },
+        }),
+        roof,
+        drawBeacon(ctx, { at: [x + w - 0.12, y + 0.12, top + rise], status }),
+      );
+    },
+  };
+}
+
+export interface IsoTankProps {
+  at?: Vec3;
+  /** Default 0.8. */
+  radius?: number;
+  /** Default 1.6. */
+  height?: number;
+  /** 0–1 fill, shown in the sight glass. Omit for a tank without one. */
+  level?: number;
+  status?: Status;
+  depth?: number;
+  key?: string;
+}
+
+/** A storage tank: a cache, a queue, a database, a budget. The sight glass shows how full it is. */
+export function isoTank({ at = [0, 0, 0], radius = 0.8, height = 1.6, level, status = "idle", depth, key }: IsoTankProps = {}): IsoPart {
+  return {
+    at,
+    footprint: [radius * 2, radius * 2],
+    layer: 0,
+    depth,
+    key,
+    render: (ctx) => {
+      const { unit, offset, pid } = ctx;
+      const meta = STATUS_META[status];
+      const color = TONE_VAR[meta.tone];
+      const centre: Vec3 = [at[0] + radius, at[1] + radius, at[2]];
+      const [cx, by] = project(add(offset, centre), unit);
+      const ty = by - height * unit;
+      // a circle on the floor projects to an axis-aligned ellipse
+      const rx = radius * Math.SQRT2 * ISO_COS * unit, ry = radius * Math.SQRT1_2 * unit;
+      const edge = (f: number) => ry * Math.sqrt(1 - f * f);
+      const body = `M${cx - rx} ${ty}V${by}A${rx} ${ry} 0 0 0 ${cx + rx} ${by}V${ty}Z`;
+      const f = 0.25;
+      const shade = `M${cx + rx * f} ${ty + edge(f)}V${by + edge(f)}A${rx} ${ry} 0 0 0 ${cx + rx} ${by}V${ty}A${rx} ${ry} 0 0 1 ${cx + rx * f} ${ty + edge(f)}Z`;
+      const hoop = (t: number) => h("path", { d: `M${cx - rx} ${ty + (by - ty) * t}A${rx} ${ry} 0 0 0 ${cx + rx} ${ty + (by - ty) * t}`, fill: "none", stroke: INK, "stroke-width": 1 });
+      const v = Math.min(1, Math.max(0, level ?? 0));
+      const gx = cx - rx * 0.5, g0 = ty + edge(0.5) + 8, g1 = by + edge(0.5) - 6;
+      return h(
+        "g",
+        null,
+        h("path", { d: body, fill: "var(--color-surface)" }),
+        status !== "idle" && h("path", { key: "wash", d: body, fill: color, opacity: 0.18 }),
+        h("path", { d: shade, fill: `url(#${pid}-hatch-neutral)` }),
+        h("path", { d: body, fill: "none", stroke: INK, "stroke-width": 1.25 }),
+        hoop(0.33),
+        hoop(0.66),
+        h("ellipse", { cx, cy: ty, rx, ry, fill: "var(--color-surface)", stroke: INK, "stroke-width": 1.25 }),
+        h("ellipse", { cx, cy: ty, rx: rx * 0.3, ry: ry * 0.3, fill: status === "idle" ? "none" : color, stroke: INK, "stroke-width": 1 }),
+        level !== undefined &&
+          h(
+            "g",
+            { key: "glass" },
+            h("rect", { x: gx - 3, y: g0, width: 6, height: g1 - g0, fill: "var(--color-surface)", stroke: INK, "stroke-width": 1 }),
+            h("rect", { x: gx - 3, y: g1 - (g1 - g0) * v, width: 6, height: (g1 - g0) * v, fill: v >= 0.9 ? "var(--color-signal)" : status === "idle" ? INK : color, stroke: INK, "stroke-width": 1, style: { transition: "y 500ms var(--ease-snap), height 500ms var(--ease-snap)" } }),
+          ),
+      );
+    },
+  };
+}
+
+export interface IsoTowerProps {
+  at?: Vec3;
+  /** [width, depth, height]. Default [1.1, 1.1, 2.6]. */
+  size?: Vec3;
+  /** Rows of windows. Default 4. */
+  floors?: number;
+  status?: Status;
+  /** 0–1. The share of floors that are lit, from the bottom up. */
+  load?: number;
+  /** Short reference painted on the left wall. */
+  code?: string;
+  depth?: number;
+  key?: string;
+}
+
+/** A control tower: the scheduler, the orchestrator, whatever oversees the line. Floors light up with load. */
+export function isoTower({ at = [0, 0, 0], size = [1.1, 1.1, 2.6], floors = 4, status = "idle", load, code, depth, key }: IsoTowerProps = {}): IsoPart {
+  const [x, y, z] = at;
+  const [w, d, hgt] = size;
+  return {
+    at,
+    footprint: [w, d],
+    layer: 0,
+    depth,
+    key,
+    render: (ctx) => {
+      const { unit } = ctx;
+      const meta = STATUS_META[status];
+      const color = TONE_VAR[meta.tone];
+      const cab = 0.42, shaft = hgt - cab;
+      const litFloors = status === "idle" ? 0 : Math.round(Math.min(1, Math.max(0, load ?? 1)) * floors);
+      const windows = (faceW: number) => {
+        const cols = Math.max(2, Math.round(faceW / 0.36));
+        const top = 24, rowH = (shaft * unit - top - 6) / floors, cw = (faceW * unit - 12) / cols;
+        const out: VNode[] = [];
+        for (let r = 0; r < floors; r++)
+          for (let c = 0; c < cols; c++) {
+            const on = floors - 1 - r < litFloors;
+            out.push(h("rect", { x: 6 + c * cw + 1.5, y: top + r * rowH, width: cw - 3, height: rowH * 0.55, fill: on ? color : "var(--color-surface)", stroke: INK, "stroke-width": 1 }));
+          }
+        return out;
+      };
+      const [ax, ay] = project(add(ctx.offset, [x + w / 2, y + d / 2, z + hgt]), unit);
+      return h(
+        "g",
+        null,
+        drawBox(ctx, { at, size: [w, d, shaft], tone: meta.tone, right: "hatch", decals: { left: [codeText(code), windows(w)], right: windows(d) } }),
+        drawBox(ctx, { at: [x - 0.12, y - 0.12, z + shaft], size: [w + 0.24, d + 0.24, cab], tone: meta.tone, top: "paper", left: status === "idle" ? "dots" : "tint", right: "dense" }),
+        h("line", { x1: ax, y1: ay, x2: ax, y2: ay - unit * 0.55, stroke: INK, "stroke-width": 1.25 }),
+        h("line", { x1: ax - 4, y1: ay - unit * 0.38, x2: ax + 4, y2: ay - unit * 0.38, stroke: INK, "stroke-width": 1.25 }),
+        drawBeacon(ctx, { at: [x + w / 2, y + d / 2, z + hgt + 0.55], status, height: 0 }),
+      );
+    },
+  };
+}

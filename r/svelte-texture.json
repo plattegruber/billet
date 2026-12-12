@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-texture",
+  "type": "registry:item",
+  "title": "svelte-texture",
+  "description": "texture for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core",
+    "@billet/core-texture"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Texture.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Texture.svelte",
+      "content": "<script lang=\"ts\">\n  import { type Tone } from \"../core/status\";\n  import { textureClass, type TextureKind } from \"../core/ui/texture\";\n\n  let { kind, tone, class: className }: { kind: TextureKind; tone?: Tone; class?: string } = $props();\n</script>\n\n<div aria-hidden=\"true\" class={textureClass(kind, tone, className)}></div>\n"
+    }
+  ]
+}

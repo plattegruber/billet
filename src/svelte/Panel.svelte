@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { PANEL } from "@/core";
+  import { PANEL } from "../core/ui/panel";
 
   interface Props {
     /** Short uppercase heading. */

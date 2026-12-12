@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-iso-scene",
+  "type": "registry:item",
+  "title": "svelte-iso-scene",
+  "description": "iso-scene for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-iso",
+    "@billet/svelte-view"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/IsoScene.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/IsoScene.svelte",
+      "content": "<script lang=\"ts\">\n  // The isometric canvas. Pass `parts` built with the core's iso* functions, in any order.\n  import { isoScene, type IsoSceneProps } from \"../core/iso/scene\";\n  import View from \"./View.svelte\";\n\n  let props: IsoSceneProps = $props();\n  const id = $props.id();\n</script>\n\n<View node={isoScene(props, `bl${id}`)} />\n"
+    }
+  ]
+}

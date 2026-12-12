@@ -1,5 +1,5 @@
 import { createElement, type CSSProperties, type ReactNode } from "react";
-import type { StyleMap, VChild } from "@/core/vnode";
+import type { StyleMap, VChild } from "../core/vnode";
 
 const RENAME: Record<string, string> = { class: "className", for: "htmlFor", tabindex: "tabIndex" };
 const camel = (s: string) => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());

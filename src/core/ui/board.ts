@@ -2,10 +2,12 @@
  * Kanban board, framework-free: `board()` draws it, `attachBoard()` adds drag-and-drop and keyboard moves to the
  * rendered DOM, and `moveCard()` is the pure state update. Shells wire the three together.
  */
-import { cn } from "./cn";
-import { STATUS_META, TONE_TEXT } from "./status";
-import { identityPlate, statusGlyph, type WorkOrder } from "./ui";
-import { h, type VNode } from "./vnode";
+import { cn } from "../cn";
+import { STATUS_META, TONE_TEXT } from "../status";
+import { identityPlate } from "./identity-plate";
+import { statusGlyph } from "./status-lamp";
+import { type WorkOrder } from "./work-order-list";
+import { h, type VNode } from "../vnode";
 
 export interface BoardColumn {
   id: string;

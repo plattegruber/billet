@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { workOrderList, type WorkOrderListProps } from "@/core";
+  import { workOrderList, type WorkOrderListProps } from "../core/ui/work-order-list";
   import View from "./View.svelte";
 
   // `onSelect` makes rows pressable.

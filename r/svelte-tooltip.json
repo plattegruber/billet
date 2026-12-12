@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-tooltip",
+  "type": "registry:item",
+  "title": "svelte-tooltip",
+  "description": "tooltip for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core",
+    "@billet/core-tooltip"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Tooltip.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Tooltip.svelte",
+      "content": "<script lang=\"ts\">\n  // Hover/focus hint. Wrap a focusable trigger (a Button, a link); the hint is linked to it with aria-describedby.\n  import type { Snippet } from \"svelte\";\n  import { cn } from \"../core/cn\";\n  import { TOOLTIP_CLASS } from \"../core/ui/tooltip\";\n\n  let { content, delay = 300, class: className, children }: { content: string; delay?: number; class?: string; children?: Snippet } = $props();\n  const id = $props.id();\n  let open = $state(false);\n  let host: HTMLSpanElement;\n  let timer: ReturnType<typeof setTimeout> | undefined;\n\n  const show = (wait: number) => {\n    clearTimeout(timer);\n    timer = setTimeout(() => (open = true), wait);\n  };\n  const hide = () => {\n    clearTimeout(timer);\n    open = false;\n  };\n  $effect(() => {\n    host.querySelector<HTMLElement>(\"button, a, input, [tabindex]\")?.setAttribute(\"aria-describedby\", id);\n    return () => clearTimeout(timer);\n  });\n</script>\n\n<span\n  bind:this={host}\n  role=\"presentation\"\n  class=\"relative inline-flex\"\n  onpointerenter={() => show(delay)}\n  onpointerleave={hide}\n  onfocusin={() => show(0)}\n  onfocusout={hide}\n  onkeydown={(e) => e.key === \"Escape\" && hide()}\n>\n  {@render children?.()}\n  <span {id} role=\"tooltip\" class={cn(TOOLTIP_CLASS, \"pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 w-max -translate-x-1/2\", open ? \"animate-enter\" : \"hidden\", className)}>{content}</span>\n</span>\n"
+    }
+  ]
+}

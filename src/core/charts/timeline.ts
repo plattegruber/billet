@@ -1,5 +1,5 @@
 import { STATUS_META, TONE_VAR, type Status } from "../status";
-import { statusGlyph } from "../ui";
+import { statusGlyph } from "../ui/status-lamp";
 import { h, type VNode } from "../vnode";
 import { texturePattern, type ChartFn } from "./kit";
 

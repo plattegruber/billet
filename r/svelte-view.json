@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-view",
+  "type": "registry:item",
+  "title": "svelte-view",
+  "description": "view for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/View.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/View.svelte",
+      "content": "<script lang=\"ts\">\n  // Turns a core VNode (or a list of them) into DOM. Keyed, so elements and their running animations survive updates.\n  import { styleToString, type VChild } from \"../core/vnode\";\n  import Self from \"./View.svelte\";\n\n  let { node, svg = false }: { node: VChild | VChild[]; svg?: boolean } = $props();\n  const keyOf = (c: VChild, i: number) => (typeof c === \"string\" ? `t${i}` : (c.key ?? `i${i}`));\n</script>\n\n{#if Array.isArray(node)}{#each node as c, i (keyOf(c, i))}<Self node={c} {svg} />{/each}{:else if typeof node === \"string\"}{node}{:else}{@const inSvg = svg || node.tag === \"svg\"}<svelte:element this={node.tag} xmlns={inSvg ? \"http://www.w3.org/2000/svg\" : undefined} {...node.attrs} style={styleToString(node.style) || undefined}>{#each node.children as c, i (keyOf(c, i))}<Self node={c} svg={inSvg} />{/each}</svelte:element>{/if}\n"
+    }
+  ]
+}

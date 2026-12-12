@@ -11,12 +11,13 @@ follow it exactly; if a request conflicts with it, say so instead of improvising
 src/styles/billet.css   tokens, textures, keyframes: the only file with raw colour values
 src/core/               framework-free TypeScript: ALL drawing, geometry, logic, class recipes and prop types
   vnode.ts              h() and VNode: a plain description of markup; toHtml() serialises it
-  ui.ts                 2D components: view functions (data in, VNode out) and class recipes
-  board.ts              kanban: board() draws, attachBoard() adds drag and keyboard to the DOM, moveCard() updates
+  ui/<component>.ts     2D components, one file each: view functions (data in, VNode out) and class recipes
+  ui/board.ts           kanban: board() draws, attachBoard() adds drag and keyboard to the DOM, moveCard() updates
   charts/               one pure function per chart: (props, env) => { svg, tip, table }
-  iso/                  projection maths, scene, parts (isoBox, isoStation …), factoryFloor
-src/react/              React 19 shell: renders core output, wires events and children
+  iso/                  projection maths, scene, parts (isoBox, isoStation …), rover, crane, buildings, factoryFloor
+src/react/              React 19 shell, one file per component: renders core output, wires events and children
 src/svelte/             Svelte 5 shell: the same component names and props
+r/                      generated shadcn registry: one item per component (do not edit by hand)
 src/docs/               React showcase (index.html) and the shared simulation
 src/docs-svelte/        Svelte showcase (svelte.html)
 ```
@@ -55,6 +56,18 @@ Svelte 5 (runes). Charts and scenes are hand-written SVG: do not add a chart or 
 10. **Accessibility.** Use the native element where one exists (`<button>`, `<input type="checkbox" role="switch">`).
     Charts and scenes take a required `label`; charts return a `table` the shell renders visually hidden.
 
+## One file per component, relative imports
+
+Each component is installable on its own with the shadcn CLI (`@billet/react-board` pulls `core-board` and what
+that needs). The registry is generated from the import graph, so:
+
+- Inside `src/core`, `src/react` and `src/svelte`, import with **relative paths to the specific file**
+  (`../core/ui/button`), never `@/…` and never a barrel. The registry build fails otherwise.
+- Shells import only from the core and from their own folder.
+- A new file becomes a new registry item automatically. The `index.ts` barrels are for the docs and for people
+  who install everything.
+- App code and the docs pages may use the barrels (`@/core`, `@/react`, `@/svelte`).
+
 ## Core conventions
 
 - A component that is data in, markup out is a **view function** returning a `VNode` (`meter`, `pipeline`,
@@ -86,14 +99,18 @@ Svelte 5 (runes). Charts and scenes are hand-written SVG: do not add a chart or 
 - A scene is data: `<IsoScene extent label parts={[isoFloor({…}), isoStation({…}), …]} />`. The scene depth-sorts
   `parts`; order in the array does not matter. Falsy entries are skipped, so `cond && isoStack({…})` works.
 - Build new machines as functions returning an `IsoPart`: combine built-ins with `isoGroup`, or implement
-  `render(ctx)` using `drawBox` / `drawPlane`. Set `footprint` so sorting works.
+  `render(ctx)` using `drawBox` / `drawPlane` / `drawPolygon` / `drawBeacon`. Set `footprint` so sorting works.
+  Return an array of parts when pieces must sort separately (`isoCrane` returns its far frame and the rest).
+- Moving parts (`isoRover`) cannot re-sort mid-trip: route them through open aisles.
+- Buildings are not decoration. Each shows state its own way: `isoShed` lights its glazing and smokes while
+  running, `isoTank` shows a level, `isoTower` lights floors with load. Pick the one whose metaphor fits.
 - Labels (`isoLabel`) are always flat and face the reader. Never put essential text on a skewed face.
 - For a standard line, use `FactoryFloor` with data rather than placing parts by hand.
 
 ## Adding or changing a component
 
-1. Write the drawing, logic, classes and props in `src/core`; export from `src/core/index.ts`.
+1. Write the drawing, logic, classes and props in its own file in `src/core`; export from `src/core/index.ts`.
 2. Add the thin wrapper to **both** shells and export it from each `index.ts`.
 3. Add it to both docs pages.
-4. Run `npm run typecheck && npm run registry` (regenerates `registry.json` and `llms.txt`).
+4. Run `npm run typecheck && npm run registry` (regenerates `registry.json`, `r/*.json` and `llms.txt`).
 5. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`).

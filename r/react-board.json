@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-board",
+  "type": "registry:item",
+  "title": "react-board",
+  "description": "board for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-board",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/board.tsx",
+      "type": "registry:file",
+      "target": "billet/react/board.tsx",
+      "content": "import { useEffect, useRef } from \"react\";\nimport { attachBoard, board, type BoardHandlers, type BoardProps as CoreBoardProps } from \"../core/ui/board\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type BoardProps = ReactProps<CoreBoardProps> & BoardHandlers;\n/** Kanban board. Apply `onMove` with the core's `moveCard` (or your own store) and pass the new `cards` back. */\nexport function Board({ onMove, onSelect, className, ...p }: BoardProps) {\n  const ref = useRef<HTMLDivElement>(null);\n  const handlers = useRef<BoardHandlers>({});\n  handlers.current = { onMove, onSelect };\n  useEffect(() => attachBoard(ref.current!, { onMove: (...a) => handlers.current.onMove?.(...a), onSelect: (id) => handlers.current.onSelect?.(id) }), []);\n  return <div ref={ref}>{render(board({ ...p, class: className }))}</div>;\n}\n"
+    }
+  ]
+}

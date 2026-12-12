@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-identity-plate",
+  "type": "registry:item",
+  "title": "core-identity-plate",
+  "description": "Framework-free drawing and logic for identity-plate.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/identity-plate.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/identity-plate.ts",
+      "content": "import { cn } from \"../cn\";\nimport { h, type VNode } from \"../vnode\";\n\n/** A 4×4 punched plate derived from a name, so workers are recognisable without avatars. */\nexport function identityPlate(seed: string, active: boolean, className?: string): VNode {\n  let hash = 2166136261;\n  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);\n  const cells: VNode[] = [];\n  for (let i = 0; i < 8; i++) {\n    if (((hash >>> i) & 1) !== 1) continue;\n    const x = i % 2, y = Math.floor(i / 2);\n    // mirrored left/right so every plate is symmetric\n    cells.push(h(\"rect\", { x: x * 4, y: y * 4, width: 3.4, height: 3.4, fill: \"currentColor\" }), h(\"rect\", { x: (3 - x) * 4, y: y * 4, width: 3.4, height: 3.4, fill: \"currentColor\" }));\n  }\n  return h(\"svg\", { viewBox: \"0 0 16 16\", \"aria-hidden\": \"true\", class: cn(\"size-8 shrink-0 rounded-xs border border-ink bg-paper p-0.5\", active ? \"text-signal\" : \"text-ink\", className) }, cells);\n}\n"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isPinnedToBottom, logStreamClass, logStreamLines, type LogStreamProps } from "@/core";
+  import { isPinnedToBottom, logStreamClass, logStreamLines, type LogStreamProps } from "../core/ui/log-stream";
   import View from "./View.svelte";
 
   let { lines, live, class: className }: LogStreamProps = $props();

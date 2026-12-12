@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-panel",
+  "type": "registry:item",
+  "title": "react-panel",
+  "description": "panel for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-panel"
+  ],
+  "files": [
+    {
+      "path": "src/react/panel.tsx",
+      "type": "registry:file",
+      "target": "billet/react/panel.tsx",
+      "content": "import { type HTMLAttributes, type ReactNode } from \"react\";\nimport { PANEL } from \"../core/ui/panel\";\n\nexport interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, \"title\"> {\n  /** Short uppercase heading. */\n  title?: ReactNode;\n  /** Drawing-sheet style reference shown before the title, e.g. \"A-02\". */\n  code?: string;\n  /** Right-aligned header slot for buttons, badges or a status lamp. */\n  actions?: ReactNode;\n  /** Remove body padding (for tables, logs and full-bleed charts). */\n  flush?: boolean;\n  /** Adds paper grain to the surface. */\n  grain?: boolean;\n}\nexport function Panel({ title, code, actions, flush, grain, className, children, ...props }: PanelProps) {\n  return (\n    <section {...props} className={PANEL.root(grain, className)}>\n      {PANEL.ticks.map((c) => <span key={c} aria-hidden className={c} />)}\n      {(title || actions) && (\n        <header className={PANEL.header}>\n          {code && <span className={PANEL.code}>{code}</span>}\n          <h3 className={PANEL.title}>{title}</h3>\n          <div className={PANEL.actions}>{actions}</div>\n        </header>\n      )}\n      <div className={PANEL.body(flush)}>{children}</div>\n    </section>\n  );\n}\n"
+    }
+  ]
+}

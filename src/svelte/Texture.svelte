@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { textureClass, type TextureKind, type Tone } from "@/core";
+  import { type Tone } from "../core/status";
+  import { textureClass, type TextureKind } from "../core/ui/texture";
 
   let { kind, tone, class: className }: { kind: TextureKind; tone?: Tone; class?: string } = $props();
 </script>

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-switch",
+  "type": "registry:item",
+  "title": "svelte-switch",
+  "description": "switch for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-switch"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Switch.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Switch.svelte",
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { SWITCH } from \"../core/ui/switch\";\n\n  interface Props {\n    checked?: boolean;\n    onChange?: (checked: boolean) => void;\n    disabled?: boolean;\n    class?: string;\n    children?: Snippet;\n  }\n  let { checked = $bindable(false), onChange, disabled, class: className, children }: Props = $props();\n</script>\n\n<label class={SWITCH.root(className)}>\n  <input type=\"checkbox\" role=\"switch\" class={SWITCH.input} bind:checked {disabled} onchange={() => onChange?.(checked)} />\n  <span class={SWITCH.track}><span class={SWITCH.handle}></span></span>\n  {@render children?.()}\n</label>\n"
+    }
+  ]
+}

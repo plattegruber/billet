@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import { BUTTON_CONTENT_CLASS, BUTTON_PENDING_CLASS, buttonClass, type ButtonOptions } from "@/core";
+  import { BUTTON_CONTENT_CLASS, BUTTON_PENDING_CLASS, buttonClass, type ButtonOptions } from "../core/ui/button";
 
   let { variant, size, pending, class: className, children, onclick, ...rest }: ButtonOptions & Omit<HTMLButtonAttributes, "class"> & { children?: Snippet } = $props();
 </script>

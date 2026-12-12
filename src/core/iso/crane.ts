@@ -1,0 +1,98 @@
+import { STATUS_META, type Status, type Tone } from "../status";
+import { h } from "../vnode";
+import { drawBeacon, drawBox } from "./parts";
+import { add, project, type Vec3 } from "./projection";
+import type { IsoPart } from "./scene";
+
+const INK = "var(--color-ink)";
+
+export interface IsoCraneProps {
+  /** Far corner of the footprint. */
+  at?: Vec3;
+  /** Distance between the two end frames, along `axis`. */
+  span: number;
+  axis?: "x" | "y";
+  /** Footprint across the span. Default 1.4. */
+  width?: number;
+  /** Height of the beam. Default 2.1. */
+  height?: number;
+  /** The trolley travels only while running. */
+  status?: Status;
+  /** Tone of the crate on the hook. Omit for an empty hook. */
+  carrying?: Tone;
+  /** Seconds for the trolley to cross the span. */
+  period?: number;
+  /** 0–1 trolley position while it is not travelling. */
+  progress?: number;
+  key?: string;
+}
+
+/**
+ * A gantry crane: two end frames, a beam and a trolley that carries work across. Place it over belts, stacks
+ * or docks. Returns two parts (the far frame, and the rest) so things underneath sort between them.
+ */
+export function isoCrane({ at = [0, 0, 0], span, axis = "x", width = 1.4, height = 2.1, status = "idle", carrying, period = 5, progress = 0.5, key }: IsoCraneProps): IsoPart[] {
+  const [x, y, z] = at;
+  const alongX = axis === "x";
+  const POST = 0.16;
+  // (along the span, across it, up) → world
+  const P = (a: number, c: number, up: number): Vec3 => (alongX ? [x + a, y + c, z + up] : [x + c, y + a, z + up]);
+  const S = (a: number, c: number, up: number): Vec3 => (alongX ? [a, c, up] : [c, a, up]);
+  const meta = STATUS_META[status];
+
+  const frame = (ctx: Parameters<IsoPart["render"]>[0], a: number) => [
+    drawBox(ctx, { at: P(a, 0, 0), size: S(POST, POST, height), right: "dense" }),
+    drawBox(ctx, { at: P(a, width - POST, 0), size: S(POST, POST, height), right: "dense" }),
+    drawBox(ctx, { at: P(a, 0, height), size: S(POST, width, 0.14), right: "solid" }),
+  ];
+
+  const far: IsoPart = {
+    at: P(0, 0, 0),
+    footprint: alongX ? [POST, width] : [width, POST],
+    layer: 0,
+    key: key && `${key}-far`,
+    render: (ctx) => h("g", null, frame(ctx, 0)),
+  };
+
+  const near: IsoPart = {
+    at: P(0, 0, 0),
+    footprint: alongX ? [span, width] : [width, span],
+    layer: 0,
+    // sorts at its near corner, so the beam and trolley draw over whatever stands underneath
+    depth: x + y + span + width,
+    key,
+    render: (ctx) => {
+      const { unit, offset } = ctx;
+      const T = 0.44; // trolley length
+      const a0 = POST + 0.15, a1 = span - POST - 0.15 - T;
+      const c = (width - 0.4) / 2;
+      const from = project(add(offset, P(a0, c, 0)), unit), to = project(add(offset, P(a1, c, 0)), unit);
+      const dx = to[0] - from[0], dy = to[1] - from[1];
+      const hang = height * 0.42;
+      const [cx, cy] = project(add(offset, P(a0 + T / 2, width / 2, height - 0.12)), unit);
+      const drop = hang * unit;
+      const still = Math.min(1, Math.max(0, progress));
+      return h(
+        "g",
+        null,
+        drawBox(ctx, { at: P(0, (width - 0.26) / 2, height + 0.14), size: S(span, 0.26, 0.2), tone: meta.tone, left: alongX ? (status === "idle" ? "paper" : "tint") : "paper", right: alongX ? "dense" : status === "idle" ? "hatch" : "tint" }),
+        h(
+          "g",
+          {
+            style: meta.active
+              ? { "--iso-dx": `${dx.toFixed(1)}px`, "--iso-dy": `${dy.toFixed(1)}px`, animation: `iso-travel ${period}s ease-in-out infinite alternate` }
+              : { transform: `translate(${(dx * still).toFixed(1)}px, ${(dy * still).toFixed(1)}px)` },
+          },
+          h("line", { x1: cx, y1: cy, x2: cx, y2: cy + drop, stroke: INK, "stroke-width": 1.25 }),
+          carrying
+            ? drawBox(ctx, { at: P(a0 + T / 2 - 0.19, width / 2 - 0.19, height - 0.12 - hang - 0.38), size: [0.38, 0.38, 0.38], tone: carrying, top: "tint", left: "tint", right: "hatch" })
+            : h("path", { key: "hook", d: `M${cx} ${cy + drop}v4a3.5 3.5 0 1 1-6 0`, fill: "none", stroke: INK, "stroke-width": 1.5 }),
+          drawBox(ctx, { at: P(a0, c, height - 0.12), size: S(T, 0.4, 0.2), tone: meta.tone, top: status === "idle" ? "paper" : "solid", right: "dense" }),
+        ),
+        frame(ctx, span - POST),
+        drawBeacon(ctx, { at: P(span - POST / 2, width - POST / 2, height + 0.14), status }),
+      );
+    },
+  };
+  return [far, near];
+}

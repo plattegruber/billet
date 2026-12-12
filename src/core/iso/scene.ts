@@ -30,15 +30,20 @@ export interface IsoPart {
   render: (ctx: IsoCtx) => VNode;
 }
 
+/** What a parts list accepts: a part, a list of parts (flattened), or a falsy value (skipped). */
+export type IsoChild = IsoPart | null | undefined | false | IsoChild[];
+
+const flatten = (parts: IsoChild[]): (IsoPart | null | undefined | false)[] => parts.flatMap((p) => (Array.isArray(p) ? flatten(p) : [p]));
+
 /** Painter's algorithm: lower layers first, then things further from the viewer (smaller x + y). */
-function sortParts(parts: (IsoPart | null | undefined | false)[]) {
-  return parts
+function sortParts(parts: IsoChild[]) {
+  return flatten(parts)
     .map((p, i) => (p ? { p, i, depth: p.depth ?? p.at[0] + p.footprint[0] / 2 + p.at[1] + p.footprint[1] / 2 + p.at[2] * 0.01 } : null))
     .filter((s) => s !== null)
     .sort((a, b) => a.p.layer - b.p.layer || a.depth - b.depth || a.i - b.i);
 }
 
-function renderParts(parts: (IsoPart | null | undefined | false)[], ctx: IsoCtx) {
+function renderParts(parts: IsoChild[], ctx: IsoCtx) {
   return sortParts(parts).map(({ p, i }) => {
     const node = p.render(ctx);
     node.key = p.key ?? `p${i}`;
@@ -56,7 +61,7 @@ export interface IsoGroupProps {
 }
 
 /** Move a set of parts together and sort them as one unit. This is how you build your own machines. */
-export function isoGroup({ at = [0, 0, 0], size = [0, 0], depth, key }: IsoGroupProps, parts: (IsoPart | null | undefined | false)[]): IsoPart {
+export function isoGroup({ at = [0, 0, 0], size = [0, 0], depth, key }: IsoGroupProps, parts: IsoChild[]): IsoPart {
   return { at, footprint: size, layer: 0, depth, key, render: (ctx) => h("g", null, renderParts(parts, { ...ctx, offset: add(ctx.offset, at) })) };
 }
 
@@ -83,8 +88,8 @@ function scenePatterns(pid: string) {
 export interface IsoSceneProps {
   /** World bounds to frame: [width along x, depth along y, height along z]. */
   extent: Vec3;
-  /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped. */
-  parts: (IsoPart | null | undefined | false)[];
+  /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped; nested lists are flattened. */
+  parts: IsoChild[];
   /** Pixels per world unit. Default 32. */
   unit?: number;
   /** Extra screen-space margin in px. */

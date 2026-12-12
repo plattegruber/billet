@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-load-matrix",
+  "type": "registry:item",
+  "title": "svelte-load-matrix",
+  "description": "load-matrix for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-load-matrix",
+    "@billet/svelte-chart"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/LoadMatrix.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/LoadMatrix.svelte",
+      "content": "<script lang=\"ts\">\n  import { loadMatrix, type LoadMatrixProps } from \"../core/charts/load-matrix\";\n  import Chart from \"./Chart.svelte\";\n\n  let { class: className, ...props }: LoadMatrixProps & { class?: string } = $props();\n</script>\n\n<Chart chart={loadMatrix} {props} class={className} />\n"
+    }
+  ]
+}

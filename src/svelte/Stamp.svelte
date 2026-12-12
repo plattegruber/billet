@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { stamp, type StampProps } from "@/core";
+  import { stamp, type StampProps } from "../core/ui/stamp";
   import View from "./View.svelte";
 
   let props: StampProps = $props();

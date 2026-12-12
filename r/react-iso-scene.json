@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-iso-scene",
+  "type": "registry:item",
+  "title": "react-iso-scene",
+  "description": "iso-scene for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-iso",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/iso-scene.tsx",
+      "type": "registry:file",
+      "target": "billet/react/iso-scene.tsx",
+      "content": "import { useId } from \"react\";\nimport { isoScene, type IsoSceneProps as CoreIsoSceneProps } from \"../core/iso/scene\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type IsoSceneProps = ReactProps<CoreIsoSceneProps>;\n/** The isometric canvas. Pass `parts` built with the core's `iso*` functions, in any order. */\nexport function IsoScene({ className, ...props }: IsoSceneProps) {\n  const id = useId();\n  return render(isoScene({ ...props, class: className }, `bl${id}`));\n}\n"
+    }
+  ]
+}

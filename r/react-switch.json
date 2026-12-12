@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-switch",
+  "type": "registry:item",
+  "title": "react-switch",
+  "description": "switch for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-switch"
+  ],
+  "files": [
+    {
+      "path": "src/react/switch.tsx",
+      "type": "registry:file",
+      "target": "billet/react/switch.tsx",
+      "content": "import { type InputHTMLAttributes } from \"react\";\nimport { SWITCH } from \"../core/ui/switch\";\n\nexport interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, \"type\" | \"onChange\" | \"checked\"> {\n  checked?: boolean;\n  onChange?: (checked: boolean) => void;\n}\nexport function Switch({ className, children, onChange, ...props }: SwitchProps) {\n  return (\n    <label className={SWITCH.root(className)}>\n      <input {...props} type=\"checkbox\" role=\"switch\" className={SWITCH.input} onChange={(e) => onChange?.(e.target.checked)} />\n      <span className={SWITCH.track}><span className={SWITCH.handle} /></span>\n      {children}\n    </label>\n  );\n}\n"
+    }
+  ]
+}

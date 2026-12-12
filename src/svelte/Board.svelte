@@ -1,6 +1,6 @@
 <script lang="ts">
   // Kanban board. Apply `onMove` with the core's `moveCard` (or your own store) and pass the new `cards` back.
-  import { attachBoard, board, type BoardHandlers, type BoardProps } from "@/core";
+  import { attachBoard, board, type BoardHandlers, type BoardProps } from "../core/ui/board";
   import View from "./View.svelte";
 
   let { onMove, onSelect, ...props }: BoardProps & BoardHandlers = $props();

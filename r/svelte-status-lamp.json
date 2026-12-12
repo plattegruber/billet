@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-status-lamp",
+  "type": "registry:item",
+  "title": "svelte-status-lamp",
+  "description": "status-lamp for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-status-lamp",
+    "@billet/svelte-view"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/StatusLamp.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/StatusLamp.svelte",
+      "content": "<script lang=\"ts\">\n  import { statusLamp, type StatusLampProps } from \"../core/ui/status-lamp\";\n  import View from \"./View.svelte\";\n\n  let props: StatusLampProps = $props();\n</script>\n\n<View node={statusLamp(props)} />\n"
+    }
+  ]
+}

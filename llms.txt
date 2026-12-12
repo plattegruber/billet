@@ -6,8 +6,10 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
 
 ## How to use it
 
-- Components come from the shell: `@/react` or `@/svelte`. Both export the same names with the same props.
-- Types, formatters, the status vocabulary and the `iso*` part functions come from `@/core`.
+- Install with the shadcn CLI: `npx shadcn@latest add @billet/react-<component>` (or `svelte-<component>`, or `@billet/react` for everything). Files land in `billet/` and are yours to edit.
+- Components come from the shell: `billet/react/<component>` or `billet/svelte/<Component>.svelte`. Both shells have the same names and props.
+- Types, formatters, the status vocabulary and the `iso*` part functions come from the core file named in each heading below.
+- If everything is installed, the barrels `billet/core`, `billet/react` and `billet/svelte` export it all.
 - Props are documented once, below, on the core types. Shells differ only where frameworks do:
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
@@ -15,45 +17,6 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
 React components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
 Svelte components: AgentCard, Badge, Board, Button, Chart, CycleStrip, FactoryFloor, FlowRibbon, IsoScene, Kbd, LoadMatrix, LogStream, Meter, NumberTicker, Panel, Pipeline, RunTape, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Texture, Timeline, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
-
-## src/core/board.ts
-
-- `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit gets a hatched warn bar, so the bottleneck is visible before you read a number.
-- `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
-- `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
-
-```ts
-export interface BoardColumn {
-  id: string;
-  label: string;
-  /** Work-in-progress limit. Going over it turns the count to the warn tone and adds a hatched bar. */
-  limit?: number;
-}
-
-export interface BoardCard extends WorkOrder {
-  /** Id of the column the card is in. Order within a column is the order of the `cards` array. */
-  column: string;
-  tags?: string[];
-  /** 0–1 progress, shown as a meter. */
-  progress?: number;
-}
-
-export interface BoardProps {
-  columns: BoardColumn[];
-  cards: BoardCard[];
-  selectedId?: string;
-  /** Accessible name for the board. */
-  label: string;
-  class?: string;
-}
-
-export interface BoardHandlers {
-  /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
-  onMove?: (id: string, column: string, beforeId?: string) => void;
-  /** A card was clicked or activated with Enter/Space. */
-  onSelect?: (id: string) => void;
-}
-```
 
 ## src/core/charts/cycle-strip.ts
 
@@ -310,6 +273,84 @@ export interface YieldGaugeProps {
 - `formatDuration` — 95 → "1m 35s" · 3700 → "1h 01m" · 12 → "12s"
 - `formatPercent` — 0.934 → "93.4%"
 
+## src/core/iso/buildings.ts
+
+- `isoShed` — A factory hall with a sawtooth roof. The roof glazing lights up in the status tone; the chimney smokes while it runs.
+- `isoTank` — A storage tank: a cache, a queue, a database, a budget. The sight glass shows how full it is.
+- `isoTower` — A control tower: the scheduler, the orchestrator, whatever oversees the line. Floors light up with load.
+
+```ts
+export interface IsoShedProps {
+  at?: Vec3;
+  /** [width, depth, wall height]. The sawtooth roof adds to the height. Default [3, 2, 0.9]. */
+  size?: Vec3;
+  /** Number of roof teeth along x. Default: one per world unit of width. */
+  bays?: number;
+  status?: Status;
+  /** Short reference painted on the left wall. */
+  code?: string;
+  /** Draw the chimney. It smokes while running. Default true. */
+  chimney?: boolean;
+  depth?: number;
+  key?: string;
+}
+
+export interface IsoTankProps {
+  at?: Vec3;
+  /** Default 0.8. */
+  radius?: number;
+  /** Default 1.6. */
+  height?: number;
+  /** 0–1 fill, shown in the sight glass. Omit for a tank without one. */
+  level?: number;
+  status?: Status;
+  depth?: number;
+  key?: string;
+}
+
+export interface IsoTowerProps {
+  at?: Vec3;
+  /** [width, depth, height]. Default [1.1, 1.1, 2.6]. */
+  size?: Vec3;
+  /** Rows of windows. Default 4. */
+  floors?: number;
+  status?: Status;
+  /** 0–1. The share of floors that are lit, from the bottom up. */
+  load?: number;
+  /** Short reference painted on the left wall. */
+  code?: string;
+  depth?: number;
+  key?: string;
+}
+```
+
+## src/core/iso/crane.ts
+
+- `isoCrane` — A gantry crane: two end frames, a beam and a trolley that carries work across. Place it over belts, stacks or docks. Returns two parts (the far frame, and the rest) so things underneath sort between them.
+
+```ts
+export interface IsoCraneProps {
+  /** Far corner of the footprint. */
+  at?: Vec3;
+  /** Distance between the two end frames, along `axis`. */
+  span: number;
+  axis?: "x" | "y";
+  /** Footprint across the span. Default 1.4. */
+  width?: number;
+  /** Height of the beam. Default 2.1. */
+  height?: number;
+  /** The trolley travels only while running. */
+  status?: Status;
+  /** Tone of the crate on the hook. Omit for an empty hook. */
+  carrying?: Tone;
+  /** Seconds for the trolley to cross the span. */
+  period?: number;
+  /** 0–1 trolley position while it is not travelling. */
+  progress?: number;
+  key?: string;
+}
+```
+
 ## src/core/iso/factory-floor.ts
 
 - `factoryFloor` — A whole production line from data: one station per stage, belts between them, queues in front, workers alongside. A belt runs when the station it feeds is running; everything else derives from each station's `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
@@ -340,6 +381,8 @@ export interface FactoryFloorProps {
   layout?: "line" | "u";
   /** Draws a rework loop from one station back to an earlier one (both by id). */
   rework?: { from: string; to: string; active?: boolean };
+  /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
+  rovers?: number;
   /** Name painted on the floor. */
   title?: string;
   /** Pixels per world unit. Default 32. */
@@ -351,12 +394,14 @@ export interface FactoryFloorProps {
 ## src/core/iso/parts.ts
 
 - `drawPlane` — Draw a single flat face. Anything in `decal` lies on that face. (A drawing helper: returns a VNode, not a part.)
+- `drawPolygon` — Draw a flat polygon between any world points. Textures on it are not skewed to the face. (A drawing helper.)
 - `drawBox` — Draw a box. (A drawing helper for building parts: returns a VNode.)
 - `isoBox` — The basic solid. Everything else in the kit is made of these.
 - `isoFloor` — The ground slab. Always drawn first. The grid is the same one you position parts on.
 - `isoCrate` — One unit of work: a ticket, a PR, a build artifact.
 - `isoStack` — A pile of waiting work on a pallet: queue depth you can see from across the room.
 - `isoConveyor` — A belt between two stations. Motion means flow: crates and rollers move only while `running`, at a speed set by `period`.
+- `drawBeacon` — Draw a signal lamp on a pole. (A drawing helper for building parts: returns a VNode.)
 - `isoBeacon` — A signal lamp on a pole. Pulses while running, blinks when failed, otherwise sits still.
 - `isoLabel` — A callout. Labels are drawn flat, facing the reader, above everything else: the drawing is isometric, the words never are.
 - `isoPipe` — A line on the ground between things: a rework loop, a data feed, a dependency. Ends in an arrowhead.
@@ -382,6 +427,13 @@ export interface IsoPlaneProps {
   outline?: boolean;
   /** Drawn in the plane's flat pixel space: 0,0 is the origin, x runs along the face, y runs across/down. */
   decal?: VInput;
+}
+
+export interface IsoPolygonProps {
+  /** Corners in world space, in drawing order. Use it for faces a box cannot make: slopes, gables, wedges. */
+  points: Vec3[];
+  fill?: IsoFill;
+  tone?: Tone;
 }
 
 export interface IsoBoxProps {
@@ -538,6 +590,31 @@ export type Vec2 = [x: number, y: number];
 export type IsoPlaneName = "top" | "left" | "right";
 ```
 
+## src/core/iso/rover.ts
+
+- `isoRover` — A cart that drives a route across the floor: an AMR, a courier between stations, a job in transit. A moving part cannot re-sort as it travels, so route rovers through open aisles; by default it sorts at the nearest point of its route.
+
+```ts
+export interface IsoRoverProps {
+  /** Waypoints on the floor in world units (the rover's centre). It drives them in order. */
+  route: Vec3[];
+  /** circuit = after the last waypoint, drive back to the first. shuttle = drive to the end and back the same way. */
+  loop?: "circuit" | "shuttle";
+  /** It drives only while running. Blocked and failed rovers stop where `progress` puts them. */
+  status?: Status;
+  /** Seconds for one trip along the route. */
+  period?: number;
+  /** Seconds into the trip to start at, so several rovers on one route are spread out. */
+  delay?: number;
+  /** Tone of the crate on its deck. Omit for an empty deck. */
+  carrying?: Tone;
+  /** 0–1 position along the route while it is not driving. */
+  progress?: number;
+  depth?: number;
+  key?: string;
+}
+```
+
 ## src/core/iso/scene.ts
 
 - `isoGroup` — Move a set of parts together and sort them as one unit. This is how you build your own machines.
@@ -567,6 +644,8 @@ export interface IsoPart {
   render: (ctx: IsoCtx) => VNode;
 }
 
+export type IsoChild = IsoPart | null | undefined | false | IsoChild[];
+
 export interface IsoGroupProps {
   /** World position of the group's origin. Parts inside are positioned relative to it. */
   at?: Vec3;
@@ -579,8 +658,8 @@ export interface IsoGroupProps {
 export interface IsoSceneProps {
   /** World bounds to frame: [width along x, depth along y, height along z]. */
   extent: Vec3;
-  /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped. */
-  parts: (IsoPart | null | undefined | false)[];
+  /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped; nested lists are flattened. */
+  parts: IsoChild[];
   /** Pixels per world unit. Default 32. */
   unit?: number;
   /** Extra screen-space margin in px. */
@@ -611,125 +690,11 @@ export interface StatusMeta {
 }
 ```
 
-## src/core/ui.ts
+## src/core/ui/agent-card.ts
 
-- `buttonClass` — Classes for a native `<button>`. A plate you press: the hard shadow is its travel and compresses on press.
-- `BUTTON_PENDING_CLASS` — The moving-hatch overlay shown inside a pending button.
-- `BUTTON_CONTENT_CLASS`
-- `badgeClass` — Classes for a small metadata tag: branch names, model ids, counts. Wrap the text in `badgeTextClass`.
-- `badgeTextClass`
-- `KBD_CLASS` — Classes for a keyboard key.
-- `textureClass` — Classes for a textured fill (legend swatch, empty state). hatch = in progress · cross = scrap · dots = waiting.
-- `PANEL` — Classes for the parts of a Panel: a hairline sheet with registration ticks in the corners.
-- `SWITCH` — Classes for a breaker switch built on `<label><input type="checkbox" role="switch">`.
-- `TABS` — Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre.
-- `nextTabIndex` — Roving-focus arithmetic for a tab list: which index a key press moves to (or null to ignore the key).
-- `TOOLTIP_CLASS` — Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation.
-- `statusGlyph` — The bare glyph for a status, drawn for a 12×12 viewBox in `currentColor`. Each state has its own shape.
-- `statusLamp` — The status indicator. Shape and colour both encode the state, and only `running` moves.
-- `numberTicker` — A mechanical counter: each digit is a wheel that rolls to its new position when the value changes.
-- `statHead` — The label, rolling value, unit and direction-of-travel row of a Stat. Shells append a slot (e.g. a sparkline) after it.
-- `statClass`
-- `meter` — A level gauge for progress, budget and capacity. Solid = settled, moving hatch = still changing.
-- `pipeline` — The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.
-- `stamp` — The result of a quality gate, inked onto the work. It lands once, with weight, when it mounts — remount it (a new `key`) when a new decision is made.
-- `identityPlate` — A 4×4 punched plate derived from a name, so workers are recognisable without avatars.
 - `agentCard` — One worker (an agent, a runner, a human) and what it is doing.
-- `logStreamClass` — Classes for the scrolling log container (`role="log"`, focusable).
-- `logStreamLines` — The rows of a tailing log. The shell owns the scroll container and follows new output while pinned to the bottom.
-- `isPinnedToBottom` — True when a scroll container is close enough to the bottom that it should keep following new lines.
-- `workOrderList` — The queue: units of work (tickets, PRs, tasks) and where each one is.
 
 ```ts
-export interface ButtonOptions {
-  /** `primary` = the one action that moves work forward. Use at most one per view. */
-  variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "sm" | "md";
-  /** Shows a moving hatch (work in progress) and blocks presses. */
-  pending?: boolean;
-  class?: string;
-}
-
-export interface BadgeOptions {
-  tone?: Tone;
-  /** `outline` for metadata, `solid` for counts that need attention, `hatch` for provisional values. */
-  variant?: "outline" | "solid" | "hatch";
-  class?: string;
-}
-
-export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
-
-export interface StatusLampProps {
-  status: Status;
-  /** Show the status name next to the lamp. Default true; when false it is still read by screen readers. */
-  showLabel?: boolean;
-  /** Override the visible text, e.g. "Running · 3m". */
-  label?: string;
-  size?: "sm" | "md";
-  class?: string;
-}
-
-export interface NumberTickerProps {
-  /** The already-formatted value, e.g. "1,284" or "93.4%". Digits roll; other characters stay put. */
-  value: string;
-  class?: string;
-}
-
-export interface StatOptions {
-  label: string;
-  /** Formatted value. Digits animate when it changes. */
-  value: string;
-  unit?: string;
-  /** Signed change vs the comparison period, as a ratio: 0.12 = +12%. */
-  delta?: number;
-  /** Set when a *decrease* is the good direction (cycle time, cost, failures). */
-  lowerIsBetter?: boolean;
-  class?: string;
-}
-
-export interface MeterProps {
-  /** 0–1. */
-  value: number;
-  /** Visible label on the left. */
-  label?: string;
-  /** Text at the right of the label row, e.g. "42 / 60". Defaults to a percentage. */
-  valueLabel?: string;
-  /** Accessible name when there is no visible `label`. */
-  ariaLabel?: string;
-  tone?: Tone;
-  /** Work is in flight: the filled part gets a moving hatch. */
-  active?: boolean;
-  /** 0–1 position of a target/limit tick. */
-  target?: number;
-  size?: "sm" | "md";
-  class?: string;
-}
-
-export interface PipelineStage {
-  id: string;
-  label: string;
-  status: Status;
-  /** Secondary line: duration, count, agent name. */
-  detail?: string;
-}
-
-export interface PipelineProps {
-  stages: PipelineStage[];
-  size?: "sm" | "md";
-  class?: string;
-}
-
-export type Verdict = "pass" | "fail" | "rework" | "hold";
-
-export interface StampProps {
-  verdict: Verdict;
-  /** Small line under the verdict: who/what made the call, e.g. "QA-2 · 14:02". */
-  by?: string;
-  /** Skip the landing animation (for stamps that were already there when the view opened). */
-  settled?: boolean;
-  class?: string;
-}
-
 export interface AgentCardProps {
   /** Unique name; also seeds the identity plate. */
   name: string;
@@ -744,7 +709,93 @@ export interface AgentCardProps {
   meta?: { label: string; value: string }[];
   class?: string;
 }
+```
 
+## src/core/ui/badge.ts
+
+- `badgeClass` — Classes for a small metadata tag: branch names, model ids, counts. Wrap the text in `badgeTextClass`.
+- `badgeTextClass`
+
+```ts
+export interface BadgeOptions {
+  tone?: Tone;
+  /** `outline` for metadata, `solid` for counts that need attention, `hatch` for provisional values. */
+  variant?: "outline" | "solid" | "hatch";
+  class?: string;
+}
+```
+
+## src/core/ui/board.ts
+
+- `board` — A kanban board. Each column shows its count against its WIP limit as a row of pips; a column over its limit gets a hatched warn bar, so the bottleneck is visible before you read a number.
+- `moveCard` — Pure state update: move a card to a column, before another card or (by default) at the end of that column.
+- `attachBoard` — Make a rendered board interactive. Mouse: drag a card to any column or between cards. Keyboard: focus a card, then Shift+←/→ moves it across columns and Shift+↑/↓ reorders it; moves are announced. Call once on the element that contains the board; returns a cleanup function.
+
+```ts
+export interface BoardColumn {
+  id: string;
+  label: string;
+  /** Work-in-progress limit. Going over it turns the count to the warn tone and adds a hatched bar. */
+  limit?: number;
+}
+
+export interface BoardCard extends WorkOrder {
+  /** Id of the column the card is in. Order within a column is the order of the `cards` array. */
+  column: string;
+  tags?: string[];
+  /** 0–1 progress, shown as a meter. */
+  progress?: number;
+}
+
+export interface BoardProps {
+  columns: BoardColumn[];
+  cards: BoardCard[];
+  selectedId?: string;
+  /** Accessible name for the board. */
+  label: string;
+  class?: string;
+}
+
+export interface BoardHandlers {
+  /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
+  onMove?: (id: string, column: string, beforeId?: string) => void;
+  /** A card was clicked or activated with Enter/Space. */
+  onSelect?: (id: string) => void;
+}
+```
+
+## src/core/ui/button.ts
+
+- `buttonClass` — Classes for a native `<button>`. A plate you press: the hard shadow is its travel and compresses on press.
+- `BUTTON_PENDING_CLASS` — The moving-hatch overlay shown inside a pending button.
+- `BUTTON_CONTENT_CLASS`
+
+```ts
+export interface ButtonOptions {
+  /** `primary` = the one action that moves work forward. Use at most one per view. */
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md";
+  /** Shows a moving hatch (work in progress) and blocks presses. */
+  pending?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/identity-plate.ts
+
+- `identityPlate` — A 4×4 punched plate derived from a name, so workers are recognisable without avatars.
+
+## src/core/ui/kbd.ts
+
+- `KBD_CLASS` — Classes for a keyboard key.
+
+## src/core/ui/log-stream.ts
+
+- `logStreamClass` — Classes for the scrolling log container (`role="log"`, focusable).
+- `logStreamLines` — The rows of a tailing log. The shell owns the scroll container and follows new output while pinned to the bottom.
+- `isPinnedToBottom` — True when a scroll container is close enough to the bottom that it should keep following new lines.
+
+```ts
 export interface LogLine {
   id: string | number;
   /** Preformatted timestamp, e.g. "14:02:11". */
@@ -762,7 +813,147 @@ export interface LogStreamProps {
   /** Give it a height, e.g. "h-56". */
   class?: string;
 }
+```
 
+## src/core/ui/meter.ts
+
+- `meter` — A level gauge for progress, budget and capacity. Solid = settled, moving hatch = still changing.
+
+```ts
+export interface MeterProps {
+  /** 0–1. */
+  value: number;
+  /** Visible label on the left. */
+  label?: string;
+  /** Text at the right of the label row, e.g. "42 / 60". Defaults to a percentage. */
+  valueLabel?: string;
+  /** Accessible name when there is no visible `label`. */
+  ariaLabel?: string;
+  tone?: Tone;
+  /** Work is in flight: the filled part gets a moving hatch. */
+  active?: boolean;
+  /** 0–1 position of a target/limit tick. */
+  target?: number;
+  size?: "sm" | "md";
+  class?: string;
+}
+```
+
+## src/core/ui/number-ticker.ts
+
+- `numberTicker` — A mechanical counter: each digit is a wheel that rolls to its new position when the value changes.
+
+```ts
+export interface NumberTickerProps {
+  /** The already-formatted value, e.g. "1,284" or "93.4%". Digits roll; other characters stay put. */
+  value: string;
+  class?: string;
+}
+```
+
+## src/core/ui/panel.ts
+
+- `PANEL` — Classes for the parts of a Panel: a hairline sheet with registration ticks in the corners.
+
+## src/core/ui/pipeline.ts
+
+- `pipeline` — The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.
+
+```ts
+export interface PipelineStage {
+  id: string;
+  label: string;
+  status: Status;
+  /** Secondary line: duration, count, agent name. */
+  detail?: string;
+}
+
+export interface PipelineProps {
+  stages: PipelineStage[];
+  size?: "sm" | "md";
+  class?: string;
+}
+```
+
+## src/core/ui/stamp.ts
+
+- `stamp` — The result of a quality gate, inked onto the work. It lands once, with weight, when it mounts — remount it (a new `key`) when a new decision is made.
+
+```ts
+export type Verdict = "pass" | "fail" | "rework" | "hold";
+
+export interface StampProps {
+  verdict: Verdict;
+  /** Small line under the verdict: who/what made the call, e.g. "QA-2 · 14:02". */
+  by?: string;
+  /** Skip the landing animation (for stamps that were already there when the view opened). */
+  settled?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/stat.ts
+
+- `statHead` — The label, rolling value, unit and direction-of-travel row of a Stat. Shells append a slot (e.g. a sparkline) after it.
+- `statClass`
+
+```ts
+export interface StatOptions {
+  label: string;
+  /** Formatted value. Digits animate when it changes. */
+  value: string;
+  unit?: string;
+  /** Signed change vs the comparison period, as a ratio: 0.12 = +12%. */
+  delta?: number;
+  /** Set when a *decrease* is the good direction (cycle time, cost, failures). */
+  lowerIsBetter?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/status-lamp.ts
+
+- `statusGlyph` — The bare glyph for a status, drawn for a 12×12 viewBox in `currentColor`. Each state has its own shape.
+- `statusLamp` — The status indicator. Shape and colour both encode the state, and only `running` moves.
+
+```ts
+export interface StatusLampProps {
+  status: Status;
+  /** Show the status name next to the lamp. Default true; when false it is still read by screen readers. */
+  showLabel?: boolean;
+  /** Override the visible text, e.g. "Running · 3m". */
+  label?: string;
+  size?: "sm" | "md";
+  class?: string;
+}
+```
+
+## src/core/ui/switch.ts
+
+- `SWITCH` — Classes for a breaker switch built on `<label><input type="checkbox" role="switch">`.
+
+## src/core/ui/tabs.ts
+
+- `TABS` — Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre.
+- `nextTabIndex` — Roving-focus arithmetic for a tab list: which index a key press moves to (or null to ignore the key).
+
+## src/core/ui/texture.ts
+
+- `textureClass` — Classes for a textured fill (legend swatch, empty state). hatch = in progress · cross = scrap · dots = waiting.
+
+```ts
+export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
+```
+
+## src/core/ui/tooltip.ts
+
+- `TOOLTIP_CLASS` — Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation.
+
+## src/core/ui/work-order-list.ts
+
+- `workOrderList` — The queue: units of work (tickets, PRs, tasks) and where each one is.
+
+```ts
 export interface WorkOrder {
   /** Short reference, e.g. "WO-1042" or "#381". */
   id: string;

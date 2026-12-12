@@ -1,7 +1,8 @@
 <script lang="ts">
   // Hover/focus hint. Wrap a focusable trigger (a Button, a link); the hint is linked to it with aria-describedby.
   import type { Snippet } from "svelte";
-  import { TOOLTIP_CLASS, cn } from "@/core";
+  import { cn } from "../core/cn";
+  import { TOOLTIP_CLASS } from "../core/ui/tooltip";
 
   let { content, delay = 300, class: className, children }: { content: string; delay?: number; class?: string; children?: Snippet } = $props();
   const id = $props.id();

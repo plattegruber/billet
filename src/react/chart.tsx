@@ -1,30 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import {
-  CHART_TIP_CLASS,
-  cn,
-  cycleStrip,
-  flowRibbon,
-  loadMatrix,
-  runTape,
-  sparkline,
-  taskGraph,
-  timeline,
-  trendChart,
-  yieldGauge,
-  type ChartFn,
-  type CycleStripProps as CoreCycleStripProps,
-  type FlowRibbonProps as CoreFlowRibbonProps,
-  type LoadMatrixProps as CoreLoadMatrixProps,
-  type RunTapeProps as CoreRunTapeProps,
-  type SparklineProps as CoreSparklineProps,
-  type TaskGraphProps as CoreTaskGraphProps,
-  type TimelineProps as CoreTimelineProps,
-  type TrendChartProps as CoreTrendChartProps,
-  type YieldGaugeProps as CoreYieldGaugeProps,
-} from "@/core";
+import { CHART_TIP_CLASS, type ChartFn } from "../core/charts/kit";
+import { cn } from "../core/cn";
 import { render } from "./view";
 
-type WithClassName<P> = P & { className?: string };
+export type WithClassName<P> = P & { className?: string };
 
 /**
  * Hosts any core chart function: measures the available width, tracks the pointer, and renders the drawing,
@@ -83,26 +62,8 @@ export function Chart<P>({ chart, props, className }: { chart: ChartFn<P>; props
   );
 }
 
-const wrap = <P,>(chart: ChartFn<P>) =>
+/** Make a component from a core chart function. */
+export const chartComponent = <P,>(chart: ChartFn<P>) =>
   function BilletChart({ className, ...props }: WithClassName<P>) {
     return <Chart chart={chart} props={props as P} className={className} />;
   };
-
-export type SparklineProps = WithClassName<CoreSparklineProps>;
-export const Sparkline = wrap(sparkline);
-export type TrendChartProps = WithClassName<CoreTrendChartProps>;
-export const TrendChart = wrap(trendChart);
-export type YieldGaugeProps = WithClassName<CoreYieldGaugeProps>;
-export const YieldGauge = wrap(yieldGauge);
-export type RunTapeProps = WithClassName<CoreRunTapeProps>;
-export const RunTape = wrap(runTape);
-export type FlowRibbonProps = WithClassName<CoreFlowRibbonProps>;
-export const FlowRibbon = wrap(flowRibbon);
-export type CycleStripProps = WithClassName<CoreCycleStripProps>;
-export const CycleStrip = wrap(cycleStrip);
-export type LoadMatrixProps = WithClassName<CoreLoadMatrixProps>;
-export const LoadMatrix = wrap(loadMatrix);
-export type TimelineProps = WithClassName<CoreTimelineProps>;
-export const Timeline = wrap(timeline);
-export type TaskGraphProps = WithClassName<CoreTaskGraphProps>;
-export const TaskGraph = wrap(taskGraph);

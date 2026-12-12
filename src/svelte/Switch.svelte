@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { SWITCH } from "@/core";
+  import { SWITCH } from "../core/ui/switch";
 
   interface Props {
     checked?: boolean;

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-panel",
+  "type": "registry:item",
+  "title": "core-panel",
+  "description": "Framework-free drawing and logic for panel.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/panel.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/panel.ts",
+      "content": "import { cn } from \"../cn\";\n\n/** Classes for the parts of a Panel: a hairline sheet with registration ticks in the corners. */\nexport const PANEL = {\n  root: (grain?: boolean, className?: string) => cn(\"relative min-w-0 rounded-sm border border-line bg-surface\", grain && \"tx-grain\", className),\n  header: \"relative z-1 flex min-h-10 items-center gap-2 border-b border-line px-3.5 py-2\",\n  code: \"num text-[11px] text-ink-3\",\n  title: \"label text-ink\",\n  actions: \"ml-auto flex items-center gap-2\",\n  body: (flush?: boolean) => cn(\"relative z-1\", !flush && \"p-3.5\"),\n  ticks: [\n    \"pointer-events-none absolute size-2 border-ink -top-px -left-px border-t border-l\",\n    \"pointer-events-none absolute size-2 border-ink -top-px -right-px border-t border-r\",\n    \"pointer-events-none absolute size-2 border-ink -bottom-px -left-px border-b border-l\",\n    \"pointer-events-none absolute size-2 border-ink -right-px -bottom-px border-r border-b\",\n  ],\n};\n"
+    }
+  ]
+}

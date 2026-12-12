@@ -48,6 +48,7 @@
     WorkOrderList,
     YieldGauge,
   } from "@/svelte";
+  import { yardScene } from "../docs/yard";
   import { BOARD_CARDS, BOARD_COLUMNS, PLAN, SCHEDULE } from "../docs/project";
   import { initialState, step } from "../docs/sim";
 
@@ -110,6 +111,7 @@
       {/snippet}
       <div class="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
         <FactoryFloor
+          rovers={1}
           title="LINE 1 — MAIN"
           stations={live ? sim.stations : sim.stations.map((s) => ({ ...s, status: s.variant === "dock" ? s.status : ("idle" as Status) }))}
           rework={{ from: "test", to: "build", active: sim.incident?.station === "test" }}
@@ -282,6 +284,12 @@
             isoLabel({ at: [7.9, 1, 1.3], title: "Test", detail: `${sim.stations[3].queue ?? 0} queued`, status: run }),
           ]}
         />
+      </div>
+    </Panel>
+
+    <Panel code="I-02" title="A yard: rovers, a crane and buildings" flush>
+      <div class="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
+        <IsoScene {...yardScene({ run, blocked: !!sim.incident, load: sim.stations[2].load ?? 0.6, queue: sim.stations[3].queue ?? 3 })} class="shrink-0" />
       </div>
     </Panel>
   </main>

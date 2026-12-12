@@ -1,6 +1,6 @@
 <script lang="ts">
   // Turns a core VNode (or a list of them) into DOM. Keyed, so elements and their running animations survive updates.
-  import { styleToString, type VChild } from "@/core/vnode";
+  import { styleToString, type VChild } from "../core/vnode";
   import Self from "./View.svelte";
 
   let { node, svg = false }: { node: VChild | VChild[]; svg?: boolean } = $props();

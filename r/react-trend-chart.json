@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-trend-chart",
+  "type": "registry:item",
+  "title": "react-trend-chart",
+  "description": "trend-chart for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-trend-chart",
+    "@billet/react-chart"
+  ],
+  "files": [
+    {
+      "path": "src/react/trend-chart.tsx",
+      "type": "registry:file",
+      "target": "billet/react/trend-chart.tsx",
+      "content": "import { trendChart, type TrendChartProps as CoreTrendChartProps } from \"../core/charts/trend-chart\";\nimport { chartComponent, type WithClassName } from \"./chart\";\n\nexport type TrendChartProps = WithClassName<CoreTrendChartProps>;\nexport const TrendChart = chartComponent(trendChart);\n"
+    }
+  ]
+}

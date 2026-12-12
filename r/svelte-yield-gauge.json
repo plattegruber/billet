@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-yield-gauge",
+  "type": "registry:item",
+  "title": "svelte-yield-gauge",
+  "description": "yield-gauge for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-yield-gauge",
+    "@billet/svelte-chart"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/YieldGauge.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/YieldGauge.svelte",
+      "content": "<script lang=\"ts\">\n  import { yieldGauge, type YieldGaugeProps } from \"../core/charts/yield-gauge\";\n  import Chart from \"./Chart.svelte\";\n\n  let { class: className, ...props }: YieldGaugeProps & { class?: string } = $props();\n</script>\n\n<Chart chart={yieldGauge} {props} class={className} />\n"
+    }
+  ]
+}

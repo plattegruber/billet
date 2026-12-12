@@ -1,7 +1,7 @@
-// Generates registry.json (shadcn-compatible) and llms.txt from the source, so neither can drift.
+// Generates registry.json and r/*.json (shadcn-compatible, one item per component) and llms.txt from the source, so neither can drift.
 // Run: npm run registry
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 
 const walk = (dir) => readdirSync(dir).sort().flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
 const clean = (doc) => doc.replace(/^\/\*\*|\*\/$/g, "").split("\n").map((l) => l.replace(/^\s*\*? ?/, "")).join(" ").replace(/\s+/g, " ").trim();
@@ -15,30 +15,81 @@ function parse(path) {
 }
 
 const core = walk("src/core").filter((f) => f.endsWith(".ts") && !f.endsWith("index.ts"));
-const react = walk("src/react");
-const svelte = walk("src/svelte");
-const item = (name, title, description, files, dependencies, registryDependencies = []) => ({
+const react = walk("src/react").filter((f) => !f.endsWith("index.ts"));
+const svelte = walk("src/svelte").filter((f) => !f.endsWith("index.ts"));
+
+/* ── registry: one item per component, dependencies read from the imports ── */
+
+const NAMESPACE = "@billet";
+const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+const base = (f) => f.split("/").pop().replace(/\.\w+$/, "");
+
+/** Which registry item a source file belongs to. */
+function itemOf(file) {
+  if (file === "src/styles/billet.css") return "theme";
+  if (/^src\/core\/[^/]+\.ts$/.test(file)) return "core";
+  if (file === "src/core/charts/kit.ts") return "core-chart";
+  if (/^src\/core\/iso\/(projection|scene|parts)\.ts$/.test(file)) return "core-iso";
+  if (file.startsWith("src/core/")) return `core-${base(file)}`;
+  if (file.startsWith("src/react/")) return `react-${base(file)}`;
+  if (/^src\/svelte\/(Tabs?|TabList|TabPanel|tabs-context)\./.test(file)) return "svelte-tabs";
+  return `svelte-${kebab(base(file))}`;
+}
+
+const FRAMEWORK = new Set(["react", "react-dom", "svelte"]); // assumed present in the consumer's project
+const pkg = (spec) => (spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]);
+const resolveImport = (from, spec) => {
+  const path = normalize(join(dirname(from), spec));
+  return [path, `${path}.ts`, `${path}.tsx`].find((p) => existsSync(p) && statSync(p).isFile());
+};
+
+const items = new Map();
+const ensure = (name) => items.get(name) ?? items.set(name, { files: [], npm: new Set(), needs: new Set() }).get(name);
+for (const file of ["src/styles/billet.css", ...core, ...react, ...svelte]) {
+  const item = ensure(itemOf(file));
+  item.files.push(file);
+  if (file.endsWith(".css")) continue;
+  for (const [, spec] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s+"([^"]+)"/g)) {
+    if (spec.startsWith(".")) {
+      const target = resolveImport(file, spec);
+      if (!target) throw new Error(`${file}: cannot resolve ${spec}`);
+      if (itemOf(target) !== itemOf(file)) item.needs.add(itemOf(target));
+    } else if (spec.startsWith("@/")) {
+      throw new Error(`${file}: library files must use relative imports so they work wherever they are installed (found "${spec}")`);
+    } else if (!FRAMEWORK.has(pkg(spec))) item.npm.add(pkg(spec));
+  }
+}
+ensure("core").needs.add("theme");
+ensure("theme").npm = new Set(["tailwindcss", "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-sans-condensed", "@fontsource/ibm-plex-mono"]);
+// bundles: everything for one framework, plus the barrel files
+for (const shell of ["react", "svelte"]) {
+  const all = ensure(shell);
+  all.files.push("src/core/index.ts", `src/${shell}/index.ts`);
+  for (const name of items.keys()) if (name.startsWith("core") || name.startsWith(`${shell}-`)) all.needs.add(name);
+}
+
+const DESCRIBE = { theme: "Design tokens, textures and motion. Import billet.css once in your app.", core: "Status vocabulary, VNode, cn and formatters. Everything depends on it.", react: "Every Billet component for React 19.", svelte: "Every Billet component for Svelte 5." };
+const describe = (name) => DESCRIBE[name] ?? (name.startsWith("core-") ? `Framework-free drawing and logic for ${name.slice(5)}.` : `${name.replace(/^(react|svelte)-/, "")} for ${name.startsWith("react") ? "React 19" : "Svelte 5"}: a thin shell over the core.`);
+/** Files install under billet/ and keep their layout, so the relative imports between them keep working. */
+const target = (path) => `billet/${path.replace(/^src\//, "")}`;
+const toItem = (name, { files, npm, needs }, withContent) => ({
+  ...(withContent && { $schema: "https://ui.shadcn.com/schema/registry-item.json" }),
   name,
-  type: "registry:lib",
-  title,
-  description,
-  dependencies,
-  registryDependencies,
-  files: files.map((path) => ({ path, type: "registry:file", target: path })),
+  type: "registry:item",
+  title: name,
+  description: describe(name),
+  dependencies: [...npm].sort(),
+  registryDependencies: [...needs].sort().map((n) => `${NAMESPACE}/${n}`),
+  files: files.map((path) => ({ path, type: "registry:file", target: target(path), ...(withContent && { content: readFileSync(path, "utf8") }) })),
 });
 
-const registry = {
-  $schema: "https://ui.shadcn.com/schema/registry.json",
-  name: "billet",
-  homepage: "https://github.com/plattegruber/billet",
-  items: [
-    item("billet-theme", "Billet theme", "Design tokens, textures and motion. Required by everything.", ["src/styles/billet.css"], ["tailwindcss"]),
-    item("billet-core", "Billet core", "Framework-free drawing, logic, class recipes and types.", core.concat("src/core/index.ts"), ["clsx", "tailwind-merge"], ["billet-theme"]),
-    item("billet-react", "Billet for React", "React 19 components: a thin shell over the core.", react, ["react", "react-aria-components"], ["billet-core"]),
-    item("billet-svelte", "Billet for Svelte", "Svelte 5 components: a thin shell over the core.", svelte, ["svelte"], ["billet-core"]),
-  ],
-};
+const sorted = [...items].sort(([a], [b]) => a.localeCompare(b));
+const registry = { $schema: "https://ui.shadcn.com/schema/registry.json", name: "billet", homepage: "https://github.com/plattegruber/billet", items: sorted.map(([n, it]) => toItem(n, it, false)) };
 writeFileSync("registry.json", JSON.stringify(registry, null, 2) + "\n");
+// r/<name>.json: what `npx shadcn add @billet/<name>` fetches, with file contents inlined
+rmSync("r", { recursive: true, force: true });
+mkdirSync("r");
+for (const [n, it] of sorted) writeFileSync(`r/${n}.json`, JSON.stringify(toItem(n, it, true), null, 2) + "\n");
 
 const svelteNames = svelte.filter((f) => f.endsWith(".svelte")).map((f) => f.split("/").pop().replace(".svelte", ""));
 const reactNames = [...new Set(react.filter((f) => f.endsWith(".tsx")).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/export (?:function|const) ([A-Z]\w+)/g)].map((m) => m[1])))].sort();
@@ -51,8 +102,10 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
 
 ## How to use it
 
-- Components come from the shell: \`@/react\` or \`@/svelte\`. Both export the same names with the same props.
-- Types, formatters, the status vocabulary and the \`iso*\` part functions come from \`@/core\`.
+- Install with the shadcn CLI: \`npx shadcn@latest add @billet/react-<component>\` (or \`svelte-<component>\`, or \`@billet/react\` for everything). Files land in \`billet/\` and are yours to edit.
+- Components come from the shell: \`billet/react/<component>\` or \`billet/svelte/<Component>.svelte\`. Both shells have the same names and props.
+- Types, formatters, the status vocabulary and the \`iso*\` part functions come from the core file named in each heading below.
+- If everything is installed, the barrels \`billet/core\`, \`billet/react\` and \`billet/svelte\` export it all.
 - Props are documented once, below, on the core types. Shells differ only where frameworks do:
   React uses \`className\`, \`children\` and \`onClick\`; Svelte uses \`class\`, snippets and \`onclick\`.
 - Isometric scenes take data, not children: \`<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />\`.

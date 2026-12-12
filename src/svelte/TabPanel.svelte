@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { TABS } from "@/core";
+  import { TABS } from "../core/ui/tabs";
   import { getTabs } from "./tabs-context";
 
   let { id, class: className, children }: { id: string; class?: string; children?: Snippet } = $props();

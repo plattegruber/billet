@@ -1,0 +1,43 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-tabs",
+  "type": "registry:item",
+  "title": "svelte-tabs",
+  "description": "tabs for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-tabs"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/Tab.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Tab.svelte",
+      "content": "<script lang=\"ts\">\n  import { untrack, type Snippet } from \"svelte\";\n  import { TABS, nextTabIndex } from \"../core/ui/tabs\";\n  import { getTabs } from \"./tabs-context\";\n\n  let { id, disabled, class: className, children }: { id: string; disabled?: boolean; class?: string; children?: Snippet } = $props();\n  const tabs = getTabs();\n  // The first tab selects itself when nothing is selected yet.\n  if (tabs.selected === undefined) tabs.selected = untrack(() => id);\n  const isSelected = $derived(tabs.selected === id);\n\n  function onkeydown(e: KeyboardEvent & { currentTarget: HTMLButtonElement }) {\n    const all = [...e.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=\"tab\"]:not(:disabled)')];\n    const next = nextTabIndex(e.key, all.indexOf(e.currentTarget), all.length);\n    if (next === null) return;\n    e.preventDefault();\n    all[next].focus();\n    tabs.selected = all[next].dataset.tab;\n  }\n</script>\n\n<button\n  type=\"button\"\n  role=\"tab\"\n  id=\"{tabs.baseId}-tab-{id}\"\n  data-tab={id}\n  aria-selected={isSelected}\n  aria-controls=\"{tabs.baseId}-panel-{id}\"\n  tabindex={isSelected ? 0 : -1}\n  data-selected={isSelected ? \"\" : undefined}\n  {disabled}\n  class={TABS.tab(className)}\n  onclick={() => (tabs.selected = id)}\n  {onkeydown}\n>\n  {@render children?.()}\n  <span aria-hidden=\"true\" class={TABS.marker}></span>\n</button>\n"
+    },
+    {
+      "path": "src/svelte/TabList.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/TabList.svelte",
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { TABS } from \"../core/ui/tabs\";\n\n  let { \"aria-label\": ariaLabel, class: className, children }: { \"aria-label\"?: string; class?: string; children?: Snippet } = $props();\n</script>\n\n<div role=\"tablist\" aria-label={ariaLabel} class={TABS.list(className)}>{@render children?.()}</div>\n"
+    },
+    {
+      "path": "src/svelte/TabPanel.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/TabPanel.svelte",
+      "content": "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n  import { TABS } from \"../core/ui/tabs\";\n  import { getTabs } from \"./tabs-context\";\n\n  let { id, class: className, children }: { id: string; class?: string; children?: Snippet } = $props();\n  const tabs = getTabs();\n</script>\n\n{#if tabs.selected === id}\n  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->\n  <div role=\"tabpanel\" id=\"{tabs.baseId}-panel-{id}\" aria-labelledby=\"{tabs.baseId}-tab-{id}\" tabindex=\"0\" class={TABS.panel(className)}>{@render children?.()}</div>\n{/if}\n"
+    },
+    {
+      "path": "src/svelte/Tabs.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/Tabs.svelte",
+      "content": "<script lang=\"ts\">\n  // Compose as <Tabs><TabList><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>.\n  import type { Snippet } from \"svelte\";\n  import { TABS } from \"../core/ui/tabs\";\n  import { setTabs } from \"./tabs-context\";\n\n  let { selected = $bindable(), class: className, children }: { selected?: string; class?: string; children?: Snippet } = $props();\n  const baseId = $props.id();\n  setTabs({\n    baseId,\n    get selected() {\n      return selected;\n    },\n    set selected(id) {\n      selected = id;\n    },\n  });\n</script>\n\n<div class={TABS.root(className)}>{@render children?.()}</div>\n"
+    },
+    {
+      "path": "src/svelte/tabs-context.ts",
+      "type": "registry:file",
+      "target": "billet/svelte/tabs-context.ts",
+      "content": "import { getContext, setContext } from \"svelte\";\n\nexport interface TabsContext {\n  selected: string | undefined;\n  baseId: string;\n}\nconst KEY = Symbol(\"billet-tabs\");\nexport const setTabs = (ctx: TabsContext) => setContext(KEY, ctx);\nexport const getTabs = () => getContext<TabsContext>(KEY);\n"
+    }
+  ]
+}

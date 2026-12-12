@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-flow-ribbon",
+  "type": "registry:item",
+  "title": "svelte-flow-ribbon",
+  "description": "flow-ribbon for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-flow-ribbon",
+    "@billet/svelte-chart"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/FlowRibbon.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/FlowRibbon.svelte",
+      "content": "<script lang=\"ts\">\n  import { flowRibbon, type FlowRibbonProps } from \"../core/charts/flow-ribbon\";\n  import Chart from \"./Chart.svelte\";\n\n  let { class: className, ...props }: FlowRibbonProps & { class?: string } = $props();\n</script>\n\n<Chart chart={flowRibbon} {props} class={className} />\n"
+    }
+  ]
+}

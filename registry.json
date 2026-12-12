@@ -4,11 +4,1968 @@
   "homepage": "https://github.com/plattegruber/billet",
   "items": [
     {
-      "name": "billet-theme",
-      "type": "registry:lib",
-      "title": "Billet theme",
-      "description": "Design tokens, textures and motion. Required by everything.",
+      "name": "core",
+      "type": "registry:item",
+      "title": "core",
+      "description": "Status vocabulary, VNode, cn and formatters. Everything depends on it.",
       "dependencies": [
+        "clsx",
+        "tailwind-merge"
+      ],
+      "registryDependencies": [
+        "@billet/theme"
+      ],
+      "files": [
+        {
+          "path": "src/core/cn.ts",
+          "type": "registry:file",
+          "target": "billet/core/cn.ts"
+        },
+        {
+          "path": "src/core/format.ts",
+          "type": "registry:file",
+          "target": "billet/core/format.ts"
+        },
+        {
+          "path": "src/core/status.ts",
+          "type": "registry:file",
+          "target": "billet/core/status.ts"
+        },
+        {
+          "path": "src/core/vnode.ts",
+          "type": "registry:file",
+          "target": "billet/core/vnode.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-agent-card",
+      "type": "registry:item",
+      "title": "core-agent-card",
+      "description": "Framework-free drawing and logic for agent-card.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-identity-plate",
+        "@billet/core-meter",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/agent-card.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/agent-card.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-badge",
+      "type": "registry:item",
+      "title": "core-badge",
+      "description": "Framework-free drawing and logic for badge.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/badge.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/badge.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-board",
+      "type": "registry:item",
+      "title": "core-board",
+      "description": "Framework-free drawing and logic for board.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-identity-plate",
+        "@billet/core-status-lamp",
+        "@billet/core-work-order-list"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/board.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/board.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-buildings",
+      "type": "registry:item",
+      "title": "core-buildings",
+      "description": "Framework-free drawing and logic for buildings.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-iso"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/buildings.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/buildings.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-button",
+      "type": "registry:item",
+      "title": "core-button",
+      "description": "Framework-free drawing and logic for button.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/button.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/button.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chart",
+      "type": "registry:item",
+      "title": "core-chart",
+      "description": "Framework-free drawing and logic for chart.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/kit.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/kit.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-crane",
+      "type": "registry:item",
+      "title": "core-crane",
+      "description": "Framework-free drawing and logic for crane.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-iso"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/crane.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/crane.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-cycle-strip",
+      "type": "registry:item",
+      "title": "core-cycle-strip",
+      "description": "Framework-free drawing and logic for cycle-strip.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/cycle-strip.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/cycle-strip.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-factory-floor",
+      "type": "registry:item",
+      "title": "core-factory-floor",
+      "description": "Framework-free drawing and logic for factory-floor.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-iso",
+        "@billet/core-rover"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/factory-floor.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/factory-floor.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-flow-ribbon",
+      "type": "registry:item",
+      "title": "core-flow-ribbon",
+      "description": "Framework-free drawing and logic for flow-ribbon.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/flow-ribbon.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/flow-ribbon.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-identity-plate",
+      "type": "registry:item",
+      "title": "core-identity-plate",
+      "description": "Framework-free drawing and logic for identity-plate.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/identity-plate.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/identity-plate.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-iso",
+      "type": "registry:item",
+      "title": "core-iso",
+      "description": "Framework-free drawing and logic for iso.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/parts.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/parts.ts"
+        },
+        {
+          "path": "src/core/iso/projection.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/projection.ts"
+        },
+        {
+          "path": "src/core/iso/scene.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/scene.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-kbd",
+      "type": "registry:item",
+      "title": "core-kbd",
+      "description": "Framework-free drawing and logic for kbd.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/kbd.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/kbd.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-load-matrix",
+      "type": "registry:item",
+      "title": "core-load-matrix",
+      "description": "Framework-free drawing and logic for load-matrix.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/load-matrix.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/load-matrix.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-log-stream",
+      "type": "registry:item",
+      "title": "core-log-stream",
+      "description": "Framework-free drawing and logic for log-stream.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/log-stream.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/log-stream.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-meter",
+      "type": "registry:item",
+      "title": "core-meter",
+      "description": "Framework-free drawing and logic for meter.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/meter.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/meter.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-number-ticker",
+      "type": "registry:item",
+      "title": "core-number-ticker",
+      "description": "Framework-free drawing and logic for number-ticker.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/number-ticker.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/number-ticker.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-panel",
+      "type": "registry:item",
+      "title": "core-panel",
+      "description": "Framework-free drawing and logic for panel.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/panel.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/panel.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-pipeline",
+      "type": "registry:item",
+      "title": "core-pipeline",
+      "description": "Framework-free drawing and logic for pipeline.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/pipeline.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/pipeline.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-rover",
+      "type": "registry:item",
+      "title": "core-rover",
+      "description": "Framework-free drawing and logic for rover.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-iso"
+      ],
+      "files": [
+        {
+          "path": "src/core/iso/rover.ts",
+          "type": "registry:file",
+          "target": "billet/core/iso/rover.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-run-tape",
+      "type": "registry:item",
+      "title": "core-run-tape",
+      "description": "Framework-free drawing and logic for run-tape.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/run-tape.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/run-tape.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-sparkline",
+      "type": "registry:item",
+      "title": "core-sparkline",
+      "description": "Framework-free drawing and logic for sparkline.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/sparkline.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/sparkline.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-stamp",
+      "type": "registry:item",
+      "title": "core-stamp",
+      "description": "Framework-free drawing and logic for stamp.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/stamp.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/stamp.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-stat",
+      "type": "registry:item",
+      "title": "core-stat",
+      "description": "Framework-free drawing and logic for stat.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-number-ticker"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/stat.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/stat.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-status-lamp",
+      "type": "registry:item",
+      "title": "core-status-lamp",
+      "description": "Framework-free drawing and logic for status-lamp.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/status-lamp.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/status-lamp.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-switch",
+      "type": "registry:item",
+      "title": "core-switch",
+      "description": "Framework-free drawing and logic for switch.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/switch.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/switch.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-tabs",
+      "type": "registry:item",
+      "title": "core-tabs",
+      "description": "Framework-free drawing and logic for tabs.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/tabs.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/tabs.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-task-graph",
+      "type": "registry:item",
+      "title": "core-task-graph",
+      "description": "Framework-free drawing and logic for task-graph.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/task-graph.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/task-graph.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-texture",
+      "type": "registry:item",
+      "title": "core-texture",
+      "description": "Framework-free drawing and logic for texture.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/texture.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/texture.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-timeline",
+      "type": "registry:item",
+      "title": "core-timeline",
+      "description": "Framework-free drawing and logic for timeline.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/timeline.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/timeline.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-tooltip",
+      "type": "registry:item",
+      "title": "core-tooltip",
+      "description": "Framework-free drawing and logic for tooltip.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/tooltip.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/tooltip.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-trend-chart",
+      "type": "registry:item",
+      "title": "core-trend-chart",
+      "description": "Framework-free drawing and logic for trend-chart.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/trend-chart.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/trend-chart.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-work-order-list",
+      "type": "registry:item",
+      "title": "core-work-order-list",
+      "description": "Framework-free drawing and logic for work-order-list.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-badge",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/work-order-list.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/work-order-list.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-yield-gauge",
+      "type": "registry:item",
+      "title": "core-yield-gauge",
+      "description": "Framework-free drawing and logic for yield-gauge.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart"
+      ],
+      "files": [
+        {
+          "path": "src/core/charts/yield-gauge.ts",
+          "type": "registry:file",
+          "target": "billet/core/charts/yield-gauge.ts"
+        }
+      ]
+    },
+    {
+      "name": "react",
+      "type": "registry:item",
+      "title": "react",
+      "description": "Every Billet component for React 19.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-agent-card",
+        "@billet/core-badge",
+        "@billet/core-board",
+        "@billet/core-buildings",
+        "@billet/core-button",
+        "@billet/core-chart",
+        "@billet/core-crane",
+        "@billet/core-cycle-strip",
+        "@billet/core-factory-floor",
+        "@billet/core-flow-ribbon",
+        "@billet/core-identity-plate",
+        "@billet/core-iso",
+        "@billet/core-kbd",
+        "@billet/core-load-matrix",
+        "@billet/core-log-stream",
+        "@billet/core-meter",
+        "@billet/core-number-ticker",
+        "@billet/core-panel",
+        "@billet/core-pipeline",
+        "@billet/core-rover",
+        "@billet/core-run-tape",
+        "@billet/core-sparkline",
+        "@billet/core-stamp",
+        "@billet/core-stat",
+        "@billet/core-status-lamp",
+        "@billet/core-switch",
+        "@billet/core-tabs",
+        "@billet/core-task-graph",
+        "@billet/core-texture",
+        "@billet/core-timeline",
+        "@billet/core-tooltip",
+        "@billet/core-trend-chart",
+        "@billet/core-work-order-list",
+        "@billet/core-yield-gauge",
+        "@billet/react-agent-card",
+        "@billet/react-badge",
+        "@billet/react-board",
+        "@billet/react-button",
+        "@billet/react-chart",
+        "@billet/react-cycle-strip",
+        "@billet/react-factory-floor",
+        "@billet/react-flow-ribbon",
+        "@billet/react-iso-scene",
+        "@billet/react-kbd",
+        "@billet/react-load-matrix",
+        "@billet/react-log-stream",
+        "@billet/react-meter",
+        "@billet/react-number-ticker",
+        "@billet/react-panel",
+        "@billet/react-pipeline",
+        "@billet/react-run-tape",
+        "@billet/react-sparkline",
+        "@billet/react-stamp",
+        "@billet/react-stat",
+        "@billet/react-status-lamp",
+        "@billet/react-switch",
+        "@billet/react-tabs",
+        "@billet/react-task-graph",
+        "@billet/react-texture",
+        "@billet/react-timeline",
+        "@billet/react-tooltip",
+        "@billet/react-trend-chart",
+        "@billet/react-view",
+        "@billet/react-work-order-list",
+        "@billet/react-yield-gauge"
+      ],
+      "files": [
+        {
+          "path": "src/core/index.ts",
+          "type": "registry:file",
+          "target": "billet/core/index.ts"
+        },
+        {
+          "path": "src/react/index.ts",
+          "type": "registry:file",
+          "target": "billet/react/index.ts"
+        }
+      ]
+    },
+    {
+      "name": "react-agent-card",
+      "type": "registry:item",
+      "title": "react-agent-card",
+      "description": "agent-card for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-agent-card",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/agent-card.tsx",
+          "type": "registry:file",
+          "target": "billet/react/agent-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-badge",
+      "type": "registry:item",
+      "title": "react-badge",
+      "description": "badge for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-badge",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/badge.tsx",
+          "type": "registry:file",
+          "target": "billet/react/badge.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-board",
+      "type": "registry:item",
+      "title": "react-board",
+      "description": "board for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-board",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/board.tsx",
+          "type": "registry:file",
+          "target": "billet/react/board.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-button",
+      "type": "registry:item",
+      "title": "react-button",
+      "description": "button for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-button",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/button.tsx",
+          "type": "registry:file",
+          "target": "billet/react/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chart",
+      "type": "registry:item",
+      "title": "react-chart",
+      "description": "chart for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chart.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chart.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-cycle-strip",
+      "type": "registry:item",
+      "title": "react-cycle-strip",
+      "description": "cycle-strip for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-cycle-strip",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/cycle-strip.tsx",
+          "type": "registry:file",
+          "target": "billet/react/cycle-strip.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-factory-floor",
+      "type": "registry:item",
+      "title": "react-factory-floor",
+      "description": "factory-floor for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-factory-floor",
+        "@billet/react-iso-scene",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/factory-floor.tsx",
+          "type": "registry:file",
+          "target": "billet/react/factory-floor.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-flow-ribbon",
+      "type": "registry:item",
+      "title": "react-flow-ribbon",
+      "description": "flow-ribbon for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-flow-ribbon",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/flow-ribbon.tsx",
+          "type": "registry:file",
+          "target": "billet/react/flow-ribbon.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-iso-scene",
+      "type": "registry:item",
+      "title": "react-iso-scene",
+      "description": "iso-scene for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-iso",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/iso-scene.tsx",
+          "type": "registry:file",
+          "target": "billet/react/iso-scene.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-kbd",
+      "type": "registry:item",
+      "title": "react-kbd",
+      "description": "kbd for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-kbd"
+      ],
+      "files": [
+        {
+          "path": "src/react/kbd.tsx",
+          "type": "registry:file",
+          "target": "billet/react/kbd.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-load-matrix",
+      "type": "registry:item",
+      "title": "react-load-matrix",
+      "description": "load-matrix for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-load-matrix",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/load-matrix.tsx",
+          "type": "registry:file",
+          "target": "billet/react/load-matrix.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-log-stream",
+      "type": "registry:item",
+      "title": "react-log-stream",
+      "description": "log-stream for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-log-stream",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/log-stream.tsx",
+          "type": "registry:file",
+          "target": "billet/react/log-stream.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-meter",
+      "type": "registry:item",
+      "title": "react-meter",
+      "description": "meter for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-meter",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/meter.tsx",
+          "type": "registry:file",
+          "target": "billet/react/meter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-number-ticker",
+      "type": "registry:item",
+      "title": "react-number-ticker",
+      "description": "number-ticker for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-number-ticker",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/number-ticker.tsx",
+          "type": "registry:file",
+          "target": "billet/react/number-ticker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-panel",
+      "type": "registry:item",
+      "title": "react-panel",
+      "description": "panel for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-panel"
+      ],
+      "files": [
+        {
+          "path": "src/react/panel.tsx",
+          "type": "registry:file",
+          "target": "billet/react/panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-pipeline",
+      "type": "registry:item",
+      "title": "react-pipeline",
+      "description": "pipeline for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-pipeline",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/pipeline.tsx",
+          "type": "registry:file",
+          "target": "billet/react/pipeline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-run-tape",
+      "type": "registry:item",
+      "title": "react-run-tape",
+      "description": "run-tape for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-run-tape",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/run-tape.tsx",
+          "type": "registry:file",
+          "target": "billet/react/run-tape.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-sparkline",
+      "type": "registry:item",
+      "title": "react-sparkline",
+      "description": "sparkline for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-sparkline",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/sparkline.tsx",
+          "type": "registry:file",
+          "target": "billet/react/sparkline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-stamp",
+      "type": "registry:item",
+      "title": "react-stamp",
+      "description": "stamp for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stamp",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/stamp.tsx",
+          "type": "registry:file",
+          "target": "billet/react/stamp.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-stat",
+      "type": "registry:item",
+      "title": "react-stat",
+      "description": "stat for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stat",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/stat.tsx",
+          "type": "registry:file",
+          "target": "billet/react/stat.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-status-lamp",
+      "type": "registry:item",
+      "title": "react-status-lamp",
+      "description": "status-lamp for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-status-lamp",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/status-lamp.tsx",
+          "type": "registry:file",
+          "target": "billet/react/status-lamp.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-switch",
+      "type": "registry:item",
+      "title": "react-switch",
+      "description": "switch for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-switch"
+      ],
+      "files": [
+        {
+          "path": "src/react/switch.tsx",
+          "type": "registry:file",
+          "target": "billet/react/switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-tabs",
+      "type": "registry:item",
+      "title": "react-tabs",
+      "description": "tabs for React 19: a thin shell over the core.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "@billet/core-tabs"
+      ],
+      "files": [
+        {
+          "path": "src/react/tabs.tsx",
+          "type": "registry:file",
+          "target": "billet/react/tabs.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-task-graph",
+      "type": "registry:item",
+      "title": "react-task-graph",
+      "description": "task-graph for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-task-graph",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/task-graph.tsx",
+          "type": "registry:file",
+          "target": "billet/react/task-graph.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-texture",
+      "type": "registry:item",
+      "title": "react-texture",
+      "description": "texture for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-texture"
+      ],
+      "files": [
+        {
+          "path": "src/react/texture.tsx",
+          "type": "registry:file",
+          "target": "billet/react/texture.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-timeline",
+      "type": "registry:item",
+      "title": "react-timeline",
+      "description": "timeline for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-timeline",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/timeline.tsx",
+          "type": "registry:file",
+          "target": "billet/react/timeline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-tooltip",
+      "type": "registry:item",
+      "title": "react-tooltip",
+      "description": "tooltip for React 19: a thin shell over the core.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-tooltip"
+      ],
+      "files": [
+        {
+          "path": "src/react/tooltip.tsx",
+          "type": "registry:file",
+          "target": "billet/react/tooltip.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-trend-chart",
+      "type": "registry:item",
+      "title": "react-trend-chart",
+      "description": "trend-chart for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-trend-chart",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/trend-chart.tsx",
+          "type": "registry:file",
+          "target": "billet/react/trend-chart.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-view",
+      "type": "registry:item",
+      "title": "react-view",
+      "description": "view for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/react/view.tsx",
+          "type": "registry:file",
+          "target": "billet/react/view.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-work-order-list",
+      "type": "registry:item",
+      "title": "react-work-order-list",
+      "description": "work-order-list for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-work-order-list",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/work-order-list.tsx",
+          "type": "registry:file",
+          "target": "billet/react/work-order-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-yield-gauge",
+      "type": "registry:item",
+      "title": "react-yield-gauge",
+      "description": "yield-gauge for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-yield-gauge",
+        "@billet/react-chart"
+      ],
+      "files": [
+        {
+          "path": "src/react/yield-gauge.tsx",
+          "type": "registry:file",
+          "target": "billet/react/yield-gauge.tsx"
+        }
+      ]
+    },
+    {
+      "name": "svelte",
+      "type": "registry:item",
+      "title": "svelte",
+      "description": "Every Billet component for Svelte 5.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-agent-card",
+        "@billet/core-badge",
+        "@billet/core-board",
+        "@billet/core-buildings",
+        "@billet/core-button",
+        "@billet/core-chart",
+        "@billet/core-crane",
+        "@billet/core-cycle-strip",
+        "@billet/core-factory-floor",
+        "@billet/core-flow-ribbon",
+        "@billet/core-identity-plate",
+        "@billet/core-iso",
+        "@billet/core-kbd",
+        "@billet/core-load-matrix",
+        "@billet/core-log-stream",
+        "@billet/core-meter",
+        "@billet/core-number-ticker",
+        "@billet/core-panel",
+        "@billet/core-pipeline",
+        "@billet/core-rover",
+        "@billet/core-run-tape",
+        "@billet/core-sparkline",
+        "@billet/core-stamp",
+        "@billet/core-stat",
+        "@billet/core-status-lamp",
+        "@billet/core-switch",
+        "@billet/core-tabs",
+        "@billet/core-task-graph",
+        "@billet/core-texture",
+        "@billet/core-timeline",
+        "@billet/core-tooltip",
+        "@billet/core-trend-chart",
+        "@billet/core-work-order-list",
+        "@billet/core-yield-gauge",
+        "@billet/svelte-agent-card",
+        "@billet/svelte-badge",
+        "@billet/svelte-board",
+        "@billet/svelte-button",
+        "@billet/svelte-chart",
+        "@billet/svelte-cycle-strip",
+        "@billet/svelte-factory-floor",
+        "@billet/svelte-flow-ribbon",
+        "@billet/svelte-iso-scene",
+        "@billet/svelte-kbd",
+        "@billet/svelte-load-matrix",
+        "@billet/svelte-log-stream",
+        "@billet/svelte-meter",
+        "@billet/svelte-number-ticker",
+        "@billet/svelte-panel",
+        "@billet/svelte-pipeline",
+        "@billet/svelte-run-tape",
+        "@billet/svelte-sparkline",
+        "@billet/svelte-stamp",
+        "@billet/svelte-stat",
+        "@billet/svelte-status-lamp",
+        "@billet/svelte-switch",
+        "@billet/svelte-tabs",
+        "@billet/svelte-task-graph",
+        "@billet/svelte-texture",
+        "@billet/svelte-timeline",
+        "@billet/svelte-tooltip",
+        "@billet/svelte-trend-chart",
+        "@billet/svelte-view",
+        "@billet/svelte-work-order-list",
+        "@billet/svelte-yield-gauge"
+      ],
+      "files": [
+        {
+          "path": "src/core/index.ts",
+          "type": "registry:file",
+          "target": "billet/core/index.ts"
+        },
+        {
+          "path": "src/svelte/index.ts",
+          "type": "registry:file",
+          "target": "billet/svelte/index.ts"
+        }
+      ]
+    },
+    {
+      "name": "svelte-agent-card",
+      "type": "registry:item",
+      "title": "svelte-agent-card",
+      "description": "agent-card for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-agent-card",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/AgentCard.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/AgentCard.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-badge",
+      "type": "registry:item",
+      "title": "svelte-badge",
+      "description": "badge for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-badge"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Badge.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Badge.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-board",
+      "type": "registry:item",
+      "title": "svelte-board",
+      "description": "board for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-board",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Board.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Board.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-button",
+      "type": "registry:item",
+      "title": "svelte-button",
+      "description": "button for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-button"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Button.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Button.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chart",
+      "type": "registry:item",
+      "title": "svelte-chart",
+      "description": "chart for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chart",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Chart.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Chart.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-cycle-strip",
+      "type": "registry:item",
+      "title": "svelte-cycle-strip",
+      "description": "cycle-strip for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-cycle-strip",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/CycleStrip.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/CycleStrip.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-factory-floor",
+      "type": "registry:item",
+      "title": "svelte-factory-floor",
+      "description": "factory-floor for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-factory-floor",
+        "@billet/core-iso",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/FactoryFloor.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/FactoryFloor.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-flow-ribbon",
+      "type": "registry:item",
+      "title": "svelte-flow-ribbon",
+      "description": "flow-ribbon for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-flow-ribbon",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/FlowRibbon.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/FlowRibbon.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-iso-scene",
+      "type": "registry:item",
+      "title": "svelte-iso-scene",
+      "description": "iso-scene for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-iso",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/IsoScene.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/IsoScene.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-kbd",
+      "type": "registry:item",
+      "title": "svelte-kbd",
+      "description": "kbd for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-kbd"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Kbd.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Kbd.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-load-matrix",
+      "type": "registry:item",
+      "title": "svelte-load-matrix",
+      "description": "load-matrix for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-load-matrix",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/LoadMatrix.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/LoadMatrix.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-log-stream",
+      "type": "registry:item",
+      "title": "svelte-log-stream",
+      "description": "log-stream for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-log-stream",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/LogStream.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/LogStream.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-meter",
+      "type": "registry:item",
+      "title": "svelte-meter",
+      "description": "meter for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-meter",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Meter.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Meter.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-number-ticker",
+      "type": "registry:item",
+      "title": "svelte-number-ticker",
+      "description": "number-ticker for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-number-ticker",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/NumberTicker.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/NumberTicker.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-panel",
+      "type": "registry:item",
+      "title": "svelte-panel",
+      "description": "panel for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-panel"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Panel.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Panel.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-pipeline",
+      "type": "registry:item",
+      "title": "svelte-pipeline",
+      "description": "pipeline for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-pipeline",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Pipeline.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Pipeline.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-run-tape",
+      "type": "registry:item",
+      "title": "svelte-run-tape",
+      "description": "run-tape for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-run-tape",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/RunTape.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/RunTape.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-sparkline",
+      "type": "registry:item",
+      "title": "svelte-sparkline",
+      "description": "sparkline for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-sparkline",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Sparkline.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Sparkline.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-stamp",
+      "type": "registry:item",
+      "title": "svelte-stamp",
+      "description": "stamp for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stamp",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Stamp.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Stamp.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-stat",
+      "type": "registry:item",
+      "title": "svelte-stat",
+      "description": "stat for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stat",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Stat.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Stat.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-status-lamp",
+      "type": "registry:item",
+      "title": "svelte-status-lamp",
+      "description": "status-lamp for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-status-lamp",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/StatusLamp.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/StatusLamp.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-switch",
+      "type": "registry:item",
+      "title": "svelte-switch",
+      "description": "switch for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-switch"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Switch.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Switch.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-tabs",
+      "type": "registry:item",
+      "title": "svelte-tabs",
+      "description": "tabs for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-tabs"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Tab.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Tab.svelte"
+        },
+        {
+          "path": "src/svelte/TabList.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/TabList.svelte"
+        },
+        {
+          "path": "src/svelte/TabPanel.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/TabPanel.svelte"
+        },
+        {
+          "path": "src/svelte/Tabs.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Tabs.svelte"
+        },
+        {
+          "path": "src/svelte/tabs-context.ts",
+          "type": "registry:file",
+          "target": "billet/svelte/tabs-context.ts"
+        }
+      ]
+    },
+    {
+      "name": "svelte-task-graph",
+      "type": "registry:item",
+      "title": "svelte-task-graph",
+      "description": "task-graph for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-task-graph",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/TaskGraph.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/TaskGraph.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-texture",
+      "type": "registry:item",
+      "title": "svelte-texture",
+      "description": "texture for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-texture"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Texture.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Texture.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-timeline",
+      "type": "registry:item",
+      "title": "svelte-timeline",
+      "description": "timeline for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-timeline",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Timeline.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Timeline.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-tooltip",
+      "type": "registry:item",
+      "title": "svelte-tooltip",
+      "description": "tooltip for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-tooltip"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Tooltip.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Tooltip.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-trend-chart",
+      "type": "registry:item",
+      "title": "svelte-trend-chart",
+      "description": "trend-chart for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-trend-chart",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/TrendChart.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/TrendChart.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-view",
+      "type": "registry:item",
+      "title": "svelte-view",
+      "description": "view for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/View.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/View.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-work-order-list",
+      "type": "registry:item",
+      "title": "svelte-work-order-list",
+      "description": "work-order-list for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-work-order-list",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/WorkOrderList.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/WorkOrderList.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-yield-gauge",
+      "type": "registry:item",
+      "title": "svelte-yield-gauge",
+      "description": "yield-gauge for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-yield-gauge",
+        "@billet/svelte-chart"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/YieldGauge.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/YieldGauge.svelte"
+        }
+      ]
+    },
+    {
+      "name": "theme",
+      "type": "registry:item",
+      "title": "theme",
+      "description": "Design tokens, textures and motion. Import billet.css once in your app.",
+      "dependencies": [
+        "@fontsource/ibm-plex-mono",
+        "@fontsource/ibm-plex-sans",
+        "@fontsource/ibm-plex-sans-condensed",
         "tailwindcss"
       ],
       "registryDependencies": [],
@@ -16,361 +1973,7 @@
         {
           "path": "src/styles/billet.css",
           "type": "registry:file",
-          "target": "src/styles/billet.css"
-        }
-      ]
-    },
-    {
-      "name": "billet-core",
-      "type": "registry:lib",
-      "title": "Billet core",
-      "description": "Framework-free drawing, logic, class recipes and types.",
-      "dependencies": [
-        "clsx",
-        "tailwind-merge"
-      ],
-      "registryDependencies": [
-        "billet-theme"
-      ],
-      "files": [
-        {
-          "path": "src/core/board.ts",
-          "type": "registry:file",
-          "target": "src/core/board.ts"
-        },
-        {
-          "path": "src/core/charts/cycle-strip.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/cycle-strip.ts"
-        },
-        {
-          "path": "src/core/charts/flow-ribbon.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/flow-ribbon.ts"
-        },
-        {
-          "path": "src/core/charts/kit.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/kit.ts"
-        },
-        {
-          "path": "src/core/charts/load-matrix.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/load-matrix.ts"
-        },
-        {
-          "path": "src/core/charts/run-tape.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/run-tape.ts"
-        },
-        {
-          "path": "src/core/charts/sparkline.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/sparkline.ts"
-        },
-        {
-          "path": "src/core/charts/task-graph.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/task-graph.ts"
-        },
-        {
-          "path": "src/core/charts/timeline.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/timeline.ts"
-        },
-        {
-          "path": "src/core/charts/trend-chart.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/trend-chart.ts"
-        },
-        {
-          "path": "src/core/charts/yield-gauge.ts",
-          "type": "registry:file",
-          "target": "src/core/charts/yield-gauge.ts"
-        },
-        {
-          "path": "src/core/cn.ts",
-          "type": "registry:file",
-          "target": "src/core/cn.ts"
-        },
-        {
-          "path": "src/core/format.ts",
-          "type": "registry:file",
-          "target": "src/core/format.ts"
-        },
-        {
-          "path": "src/core/iso/factory-floor.ts",
-          "type": "registry:file",
-          "target": "src/core/iso/factory-floor.ts"
-        },
-        {
-          "path": "src/core/iso/parts.ts",
-          "type": "registry:file",
-          "target": "src/core/iso/parts.ts"
-        },
-        {
-          "path": "src/core/iso/projection.ts",
-          "type": "registry:file",
-          "target": "src/core/iso/projection.ts"
-        },
-        {
-          "path": "src/core/iso/scene.ts",
-          "type": "registry:file",
-          "target": "src/core/iso/scene.ts"
-        },
-        {
-          "path": "src/core/status.ts",
-          "type": "registry:file",
-          "target": "src/core/status.ts"
-        },
-        {
-          "path": "src/core/ui.ts",
-          "type": "registry:file",
-          "target": "src/core/ui.ts"
-        },
-        {
-          "path": "src/core/vnode.ts",
-          "type": "registry:file",
-          "target": "src/core/vnode.ts"
-        },
-        {
-          "path": "src/core/index.ts",
-          "type": "registry:file",
-          "target": "src/core/index.ts"
-        }
-      ]
-    },
-    {
-      "name": "billet-react",
-      "type": "registry:lib",
-      "title": "Billet for React",
-      "description": "React 19 components: a thin shell over the core.",
-      "dependencies": [
-        "react",
-        "react-aria-components"
-      ],
-      "registryDependencies": [
-        "billet-core"
-      ],
-      "files": [
-        {
-          "path": "src/react/charts.tsx",
-          "type": "registry:file",
-          "target": "src/react/charts.tsx"
-        },
-        {
-          "path": "src/react/index.ts",
-          "type": "registry:file",
-          "target": "src/react/index.ts"
-        },
-        {
-          "path": "src/react/iso.tsx",
-          "type": "registry:file",
-          "target": "src/react/iso.tsx"
-        },
-        {
-          "path": "src/react/ui.tsx",
-          "type": "registry:file",
-          "target": "src/react/ui.tsx"
-        },
-        {
-          "path": "src/react/view.tsx",
-          "type": "registry:file",
-          "target": "src/react/view.tsx"
-        }
-      ]
-    },
-    {
-      "name": "billet-svelte",
-      "type": "registry:lib",
-      "title": "Billet for Svelte",
-      "description": "Svelte 5 components: a thin shell over the core.",
-      "dependencies": [
-        "svelte"
-      ],
-      "registryDependencies": [
-        "billet-core"
-      ],
-      "files": [
-        {
-          "path": "src/svelte/AgentCard.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/AgentCard.svelte"
-        },
-        {
-          "path": "src/svelte/Badge.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Badge.svelte"
-        },
-        {
-          "path": "src/svelte/Board.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Board.svelte"
-        },
-        {
-          "path": "src/svelte/Button.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Button.svelte"
-        },
-        {
-          "path": "src/svelte/Chart.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Chart.svelte"
-        },
-        {
-          "path": "src/svelte/CycleStrip.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/CycleStrip.svelte"
-        },
-        {
-          "path": "src/svelte/FactoryFloor.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/FactoryFloor.svelte"
-        },
-        {
-          "path": "src/svelte/FlowRibbon.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/FlowRibbon.svelte"
-        },
-        {
-          "path": "src/svelte/IsoScene.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/IsoScene.svelte"
-        },
-        {
-          "path": "src/svelte/Kbd.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Kbd.svelte"
-        },
-        {
-          "path": "src/svelte/LoadMatrix.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/LoadMatrix.svelte"
-        },
-        {
-          "path": "src/svelte/LogStream.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/LogStream.svelte"
-        },
-        {
-          "path": "src/svelte/Meter.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Meter.svelte"
-        },
-        {
-          "path": "src/svelte/NumberTicker.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/NumberTicker.svelte"
-        },
-        {
-          "path": "src/svelte/Panel.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Panel.svelte"
-        },
-        {
-          "path": "src/svelte/Pipeline.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Pipeline.svelte"
-        },
-        {
-          "path": "src/svelte/RunTape.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/RunTape.svelte"
-        },
-        {
-          "path": "src/svelte/Sparkline.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Sparkline.svelte"
-        },
-        {
-          "path": "src/svelte/Stamp.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Stamp.svelte"
-        },
-        {
-          "path": "src/svelte/Stat.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Stat.svelte"
-        },
-        {
-          "path": "src/svelte/StatusLamp.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/StatusLamp.svelte"
-        },
-        {
-          "path": "src/svelte/Switch.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Switch.svelte"
-        },
-        {
-          "path": "src/svelte/Tab.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Tab.svelte"
-        },
-        {
-          "path": "src/svelte/TabList.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/TabList.svelte"
-        },
-        {
-          "path": "src/svelte/TabPanel.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/TabPanel.svelte"
-        },
-        {
-          "path": "src/svelte/Tabs.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Tabs.svelte"
-        },
-        {
-          "path": "src/svelte/TaskGraph.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/TaskGraph.svelte"
-        },
-        {
-          "path": "src/svelte/Texture.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Texture.svelte"
-        },
-        {
-          "path": "src/svelte/Timeline.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Timeline.svelte"
-        },
-        {
-          "path": "src/svelte/Tooltip.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/Tooltip.svelte"
-        },
-        {
-          "path": "src/svelte/TrendChart.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/TrendChart.svelte"
-        },
-        {
-          "path": "src/svelte/View.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/View.svelte"
-        },
-        {
-          "path": "src/svelte/WorkOrderList.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/WorkOrderList.svelte"
-        },
-        {
-          "path": "src/svelte/YieldGauge.svelte",
-          "type": "registry:file",
-          "target": "src/svelte/YieldGauge.svelte"
-        },
-        {
-          "path": "src/svelte/index.ts",
-          "type": "registry:file",
-          "target": "src/svelte/index.ts"
-        },
-        {
-          "path": "src/svelte/tabs-context.ts",
-          "type": "registry:file",
-          "target": "src/svelte/tabs-context.ts"
+          "target": "billet/styles/billet.css"
         }
       ]
     }

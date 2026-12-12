@@ -2,7 +2,8 @@ import { formatPercent } from "../format";
 import { STATUS_META, type Status } from "../status";
 import { isoAgent, isoConveyor, isoFloor, isoLabel, isoPipe, isoStack, isoStation, type IsoStationProps } from "./parts";
 import type { Vec3 } from "./projection";
-import type { IsoPart, IsoSceneProps } from "./scene";
+import { isoRover } from "./rover";
+import type { IsoChild, IsoSceneProps } from "./scene";
 
 export interface FloorStation {
   id: string;
@@ -29,6 +30,8 @@ export interface FactoryFloorProps {
   layout?: "line" | "u";
   /** Draws a rework loop from one station back to an earlier one (both by id). */
   rework?: { from: string; to: string; active?: boolean };
+  /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
+  rovers?: number;
   /** Name painted on the floor. */
   title?: string;
   /** Pixels per world unit. Default 32. */
@@ -43,7 +46,7 @@ const W = 2, D = 2, GAP = 2.6, MARGIN = 1.2, BELT = 0.7;
  * alongside. A belt runs when the station it feeds is running; everything else derives from each station's
  * `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
  */
-export function factoryFloor({ stations, layout, rework, title, unit = 32, class: className }: FactoryFloorProps): IsoSceneProps {
+export function factoryFloor({ stations, layout, rework, rovers = 0, title, unit = 32, class: className }: FactoryFloorProps): IsoSceneProps {
   const n = stations.length;
   const u = (layout ?? (n > 4 ? "u" : "line")) === "u";
   const cols = u ? Math.ceil(n / 2) : n;
@@ -56,7 +59,7 @@ export function factoryFloor({ stations, layout, rework, title, unit = 32, class
   const aisle = MARGIN + D + 2.05;
   const summary = stations.map((s) => `${s.label} ${STATUS_META[s.status].label.toLowerCase()}${s.queue ? `, ${s.queue} queued` : ""}`).join("; ");
 
-  const parts: IsoPart[] = [isoFloor({ size: [floorW, floorD], title })];
+  const parts: IsoChild[] = [isoFloor({ size: [floorW, floorD], title })];
 
   const fromI = rework ? stations.findIndex((s) => s.id === rework.from) : -1;
   const toI = rework ? stations.findIndex((s) => s.id === rework.to) : -1;
@@ -103,6 +106,24 @@ export function factoryFloor({ stations, layout, rework, title, unit = 32, class
       parts.push(isoAgent({ key: `${s.id}-agent${a}`, at: [x + 1.5 + a * 0.5, y + D + 0.35 + (a % 2) * 0.4, 0], status: active ? "running" : "idle" }));
     }
   });
+
+  const working = stations.some((s) => STATUS_META[s.status].active);
+  const lane = MARGIN + D + 1.3;
+  for (let r = 0; r < Math.min(rovers, 3); r++) {
+    const period = 9 + r * 2.5;
+    parts.push(
+      isoRover({
+        key: `rover${r}`,
+        route: [[MARGIN + 0.3, lane + r * 0.1, 0], [floorW - MARGIN - (u ? W : 0.3), lane + r * 0.1, 0]],
+        loop: "shuttle",
+        status: working ? "running" : "idle",
+        carrying: r % 2 === 0 ? "info" : undefined,
+        period,
+        delay: (r * period) / Math.min(rovers, 3),
+        progress: (r + 0.5) / Math.min(rovers, 3),
+      }),
+    );
+  }
 
   return { extent: [floorW, floorD, 2.7], unit, label: `Factory floor. ${summary}.`, parts, class: className };
 }

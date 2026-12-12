@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-agent-card",
+  "type": "registry:item",
+  "title": "react-agent-card",
+  "description": "agent-card for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-agent-card",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/agent-card.tsx",
+      "type": "registry:file",
+      "target": "billet/react/agent-card.tsx",
+      "content": "import { agentCard, type AgentCardProps as CoreAgentCardProps } from \"../core/ui/agent-card\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type AgentCardProps = ReactProps<CoreAgentCardProps>;\nexport const AgentCard = ({ className, ...p }: AgentCardProps) => render(agentCard({ ...p, class: className }));\n"
+    }
+  ]
+}

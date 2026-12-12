@@ -1,7 +1,7 @@
 <script lang="ts">
   // Compose as <Tabs><TabList><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>.
   import type { Snippet } from "svelte";
-  import { TABS } from "@/core";
+  import { TABS } from "../core/ui/tabs";
   import { setTabs } from "./tabs-context";
 
   let { selected = $bindable(), class: className, children }: { selected?: string; class?: string; children?: Snippet } = $props();
