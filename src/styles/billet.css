@@ -1,0 +1,265 @@
+/*
+ * Billet design tokens, textures and motion.
+ * This is the ONLY place raw colour values live. Components use the semantic
+ * Tailwind utilities generated below (bg-paper, text-ink-2, border-line, bg-signal ...).
+ */
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ── 1. Raw values, per theme ─────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --bl-paper: #f3f0e8; /* page: drafting paper */
+  --bl-surface: #fbf9f4; /* panels */
+  --bl-sunk: #e9e5da; /* wells, tracks */
+  --bl-ink: #15171c; /* text, line work */
+  --bl-ink-2: #4a4e57; /* secondary text */
+  --bl-ink-3: #71757d; /* muted text, axes */
+  --bl-line: #d3cec1; /* hairlines */
+  --bl-signal: #f0501a; /* the one loud colour: "this is moving" */
+  --bl-on-signal: #15171c;
+  --bl-info: #2747e8;
+  --bl-ok: #17854b;
+  --bl-warn: #b47800;
+  --bl-fail: #d42a2a;
+  /* categorical series, fixed order — validated for CVD separation on --bl-surface */
+  --bl-series-1: #2747e8;
+  --bl-series-2: #f0501a;
+  --bl-series-3: #00958a;
+  --bl-series-4: #8a4fd6;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bl-paper: #101216;
+  --bl-surface: #171a20;
+  --bl-sunk: #0b0d10;
+  --bl-ink: #ece8dd;
+  --bl-ink-2: #a9a79f;
+  --bl-ink-3: #7d7e83;
+  --bl-line: #2c303a;
+  --bl-signal: #f26430;
+  --bl-on-signal: #101216;
+  --bl-info: #6e8bff;
+  --bl-ok: #3fbf7f;
+  --bl-warn: #f2b735;
+  --bl-fail: #ff5c5c;
+  --bl-series-1: #6e8bff;
+  --bl-series-2: #f26430;
+  --bl-series-3: #2bb5a8;
+  --bl-series-4: #a57bea;
+}
+
+/* ── 2. Semantic tokens → Tailwind utilities ─────────────────────────────── */
+@theme inline {
+  --color-paper: var(--bl-paper);
+  --color-surface: var(--bl-surface);
+  --color-sunk: var(--bl-sunk);
+  --color-ink: var(--bl-ink);
+  --color-ink-2: var(--bl-ink-2);
+  --color-ink-3: var(--bl-ink-3);
+  --color-line: var(--bl-line);
+  --color-signal: var(--bl-signal);
+  --color-on-signal: var(--bl-on-signal);
+  --color-info: var(--bl-info);
+  --color-ok: var(--bl-ok);
+  --color-warn: var(--bl-warn);
+  --color-fail: var(--bl-fail);
+  --color-series-1: var(--bl-series-1);
+  --color-series-2: var(--bl-series-2);
+  --color-series-3: var(--bl-series-3);
+  --color-series-4: var(--bl-series-4);
+
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Machined, not pillowy. */
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+
+  /* Elevation is a hard offset, never a blur. */
+  --shadow-plate: 2px 2px 0 0 var(--bl-ink);
+  --shadow-plate-lg: 4px 4px 0 0 var(--bl-ink);
+
+  --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-settle: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --animate-lamp: bl-lamp 1.6s ease-out infinite;
+  --animate-belt: bl-belt 0.9s linear infinite;
+  --animate-enter: bl-enter 0.28s var(--ease-snap) both;
+  --animate-stamp: bl-stamp 0.42s var(--ease-settle) both;
+  --animate-blink: bl-blink 1.1s steps(2, jump-none) infinite;
+  --animate-draw: bl-draw 0.9s var(--ease-snap) both;
+  --animate-grow: bl-grow 0.6s var(--ease-snap) both;
+
+  @keyframes bl-lamp {
+    0% { transform: scale(1); opacity: 0.7; }
+    100% { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes bl-belt {
+    to { background-position: var(--bl-belt-shift, 12px) 0; }
+  }
+  @keyframes bl-enter {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+  @keyframes bl-stamp {
+    0% { opacity: 0; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1.7); }
+    60% { opacity: 1; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(0.96); }
+    100% { opacity: 1; transform: rotate(var(--bl-stamp-tilt, -6deg)) scale(1); }
+  }
+  @keyframes bl-blink {
+    50% { opacity: 0.25; }
+  }
+  @keyframes bl-draw {
+    from { stroke-dashoffset: var(--bl-draw-len, 1); }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes bl-grow {
+    from { transform: scaleY(0); }
+  }
+}
+
+/* ── 3. Base ─────────────────────────────────────────────────────────────── */
+@layer base {
+  html {
+    background: var(--bl-paper);
+    color: var(--bl-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--bl-signal);
+    color: var(--bl-on-signal);
+  }
+}
+
+/* ── 4. Textures ─────────────────────────────────────────────────────────────
+ * Texture carries meaning, the same way everywhere:
+ *   hatch  → in progress / provisional      cross → rejected / scrap
+ *   dots   → waiting / capacity              grain → physical surface
+ * Colour comes from `currentColor`, so `text-signal tx-hatch` gives an orange hatch.
+ */
+@utility tx-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, currentColor 55%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+@utility tx-hatch-dense {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, currentColor 70%, transparent) 0 1px,
+    transparent 1px 3.5px
+  );
+}
+@utility tx-cross {
+  background-image:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, currentColor 55%, transparent) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(45deg, color-mix(in srgb, currentColor 55%, transparent) 0 1px, transparent 1px 6px);
+}
+@utility tx-dots {
+  background-image: radial-gradient(color-mix(in srgb, currentColor 60%, transparent) 0.8px, transparent 1.2px);
+  background-size: 6px 6px;
+}
+@utility tx-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* A moving hatch: the universal "work is happening here" fill. */
+@utility tx-belt {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, currentColor 60%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+  background-size: 11.314px 100%;
+  --bl-belt-shift: 11.314px;
+  animation: var(--animate-belt);
+}
+/* Paper grain: an SVG turbulence overlay. Put on a positioned element. */
+@utility tx-grain {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 0.5;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  [data-theme="dark"] &::after {
+    mix-blend-mode: screen;
+    filter: invert(1);
+    opacity: 0.35;
+  }
+}
+
+/* Small caps label used for every piece of chrome text. */
+@utility label {
+  font-family: var(--font-label);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* Numbers are always mono + tabular so they don't jitter when they tick. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* One focus ring for the whole system. */
+@utility focus-ring {
+  outline: 2px solid var(--bl-info);
+  outline-offset: 2px;
+}
+
+/* ── 5. Isometric scene motion (SVG) ─────────────────────────────────────── */
+@keyframes iso-travel {
+  from { transform: translate(0px, 0px); }
+  to { transform: translate(var(--iso-dx), var(--iso-dy)); }
+}
+@keyframes iso-press {
+  0%, 100% { transform: translateY(0); }
+  45%, 55% { transform: translateY(var(--iso-stroke, 8px)); }
+}
+@keyframes iso-hover {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes iso-flow {
+  to { stroke-dashoffset: -16; }
+}
+@keyframes iso-ring {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes iso-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.2px); }
+  75% { transform: translateX(1.2px); }
+}
+.iso-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iso-ring 1.8s ease-out infinite;
+}
+
+/* ── 6. Motion is information, so it can be turned off without losing any ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

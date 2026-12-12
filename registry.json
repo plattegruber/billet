@@ -1,0 +1,750 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "billet",
+  "homepage": "https://github.com/plattegruber/billet",
+  "items": [
+    {
+      "name": "billet-theme",
+      "type": "registry:style",
+      "title": "Billet theme",
+      "description": "Design tokens, textures and motion. Required by every component.",
+      "dependencies": [
+        "tailwindcss"
+      ],
+      "files": [
+        {
+          "path": "src/styles/billet.css",
+          "type": "registry:file",
+          "target": "src/styles/billet.css"
+        }
+      ]
+    },
+    {
+      "name": "cn",
+      "type": "registry:lib",
+      "title": "cn",
+      "description": "Merge class names; later Tailwind utilities win over earlier ones.",
+      "dependencies": [
+        "clsx",
+        "tailwind-merge"
+      ],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/cn.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "format",
+      "type": "registry:lib",
+      "title": "format",
+      "description": "1234 → \"1,234\" · 0.5 → \"0.5\"",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/format.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "iso",
+      "type": "registry:lib",
+      "title": "ISO_COS, ISO_SIN",
+      "description": "World → screen.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/iso.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "type": "registry:lib",
+      "title": "STATUSES, STATUS_META, TONE_VAR, TONE_TEXT",
+      "description": "The one status vocabulary shared by every Billet component (2D, chart and isometric). Anything in a factory — a work order, a station, an agent, a run — is in one of these states.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/status.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "use-measure",
+      "type": "registry:lib",
+      "title": "use-measure",
+      "description": "Track an element's content-box width so SVG charts can draw at real pixel size.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-measure.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
+      "name": "agent-card",
+      "type": "registry:ui",
+      "title": "AgentCard",
+      "description": "One worker (an agent, a runner, a human) and what it is doing.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status",
+        "meter",
+        "status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/agent-card.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "badge",
+      "type": "registry:ui",
+      "title": "Badge",
+      "description": "A small tag for metadata: branch names, model ids, counts, labels.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/badge.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Button",
+      "description": "A plate you press. The hard shadow is its travel: it compresses on press instead of glowing.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/button.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "kbd",
+      "type": "registry:ui",
+      "title": "Kbd",
+      "description": "A keyboard key. `<Kbd>⌘</Kbd><Kbd>K</Kbd>`",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/kbd.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "log-stream",
+      "type": "registry:ui",
+      "title": "LogStream",
+      "description": "A tailing log. It follows new output only while you are at the bottom — scroll up to read and it stops chasing; scroll back down and it resumes. Give it a height (e.g. `className=\"h-56\"`).",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/log-stream.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "meter",
+      "type": "registry:ui",
+      "title": "Meter",
+      "description": "A level gauge for progress, budget and capacity. Solid = settled, moving hatch = still changing.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/meter.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "number-ticker",
+      "type": "registry:ui",
+      "title": "NumberTicker",
+      "description": "A mechanical counter. Each digit is a wheel that rolls to its new position, so you can see *that* a number changed and roughly by how much.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/number-ticker.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "panel",
+      "type": "registry:ui",
+      "title": "Panel",
+      "description": "The container for everything. A hairline sheet with registration ticks in the corners — panels are drawn, not floated: no blur shadows.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/panel.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "pipeline",
+      "type": "registry:ui",
+      "title": "Pipeline",
+      "description": "The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status",
+        "status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/pipeline.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "stamp",
+      "type": "registry:ui",
+      "title": "Stamp",
+      "description": "The result of a quality gate, inked onto the work. It lands once, with weight, when it mounts — give it a `key` tied to the decision so a new decision stamps again.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/stamp.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "stat",
+      "type": "registry:ui",
+      "title": "Stat",
+      "description": "A headline number with its label, unit and direction of travel.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "number-ticker"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/stat.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "status-lamp",
+      "type": "registry:ui",
+      "title": "StatusLamp, StatusGlyph",
+      "description": "The status indicator. Every state has its own shape as well as its own colour, and only `running` moves — if something on screen is pulsing, compute is being spent.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/status-lamp.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "switch",
+      "type": "registry:ui",
+      "title": "Switch",
+      "description": "A breaker switch: square handle, hatched track when off, signal colour when on.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/switch.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "tabs",
+      "type": "registry:ui",
+      "title": "Tabs, TabList, Tab, TabPanel",
+      "description": "Tabs. Compose as `<Tabs><TabList><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>`.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/tabs.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "texture",
+      "type": "registry:ui",
+      "title": "Texture",
+      "description": "A textured fill. Use it as a legend swatch, an empty-state backdrop or a placeholder block. hatch = in progress · cross = scrap · dots = waiting/capacity.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/texture.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "tooltip",
+      "type": "registry:ui",
+      "title": "Tooltip",
+      "description": "Hover/focus hint. Ink-on-paper inverted so it reads as an annotation, not a surface.",
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "work-order-list",
+      "type": "registry:ui",
+      "title": "WorkOrderList",
+      "description": "The queue: units of work (tickets, PRs, tasks) and where each one is.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status",
+        "badge",
+        "status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/components/ui/work-order-list.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "chart-kit",
+      "type": "registry:ui",
+      "title": "TexturePattern, ChartTip",
+      "description": "SVG texture fills for charts. Render inside <defs>; reference with fill={`url(#${id})`}.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/chart-kit.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "cycle-strip",
+      "type": "registry:ui",
+      "title": "CycleStrip",
+      "description": "Every unit of work as a dot along a time axis, stacked where they pile up. You see the whole distribution — the typical case (p50), the tail (p95) and each straggler by itself.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "format",
+        "use-measure",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/cycle-strip.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "flow-ribbon",
+      "type": "registry:ui",
+      "title": "FlowRibbon",
+      "description": "Where work survives and where it falls out. A ribbon carries the surviving volume from stage to stage; what is lost at each stage peels off downward as cross-hatched scrap, labelled with the count.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "format",
+        "use-measure",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/flow-ribbon.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "load-matrix",
+      "type": "registry:ui",
+      "title": "LoadMatrix",
+      "description": "Utilisation as a punch card: each cell's ink area is its load, so the pattern reads without relying on colour. Saturated cells switch to the signal colour — those are your bottlenecks.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "format",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/load-matrix.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "run-tape",
+      "type": "registry:ui",
+      "title": "RunTape",
+      "description": "Recent runs as a punched tape: one bar per run, height = duration. Passing runs are quiet ink so that failures (cross-hatched) and rework (hatched) are what you see.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "format",
+        "status",
+        "use-measure",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/run-tape.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "sparkline",
+      "type": "registry:ui",
+      "title": "Sparkline",
+      "description": "A word-sized trend line. The last point is marked because \"now\" is the point that matters.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status",
+        "use-measure",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/sparkline.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "trend-chart",
+      "type": "registry:ui",
+      "title": "TrendChart",
+      "description": "Time series on one axis. The first series gets a hatched area (it is the subject); the others are lines. Series are named at their right-hand end, not in a detached legend.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "use-measure",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/trend-chart.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "yield-gauge",
+      "type": "registry:ui",
+      "title": "YieldGauge",
+      "description": "First-pass yield as a dial. The good share is a solid arc; the lost share is cross-hatched scrap, so the size of the problem is drawn, not just implied by absence.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "status",
+        "number-ticker",
+        "chart-kit"
+      ],
+      "files": [
+        {
+          "path": "src/components/charts/yield-gauge.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "factory-floor",
+      "type": "registry:ui",
+      "title": "FactoryFloor",
+      "description": "A whole production line from data: one station per stage, belts between them, queues in front, workers alongside. A belt runs when the station it feeds is running; everything else derives from each station's `status`. For custom layouts, compose the Iso* parts directly.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "format",
+        "iso",
+        "status",
+        "iso-conveyor",
+        "iso-crate",
+        "iso-floor",
+        "iso-markers",
+        "iso-scene",
+        "iso-station"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/factory-floor.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-box",
+      "type": "registry:ui",
+      "title": "IsoPlane, IsoBox",
+      "description": "A single flat face in the scene. Anything you draw inside it lies on that face.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "status",
+        "iso-scene"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-box.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-conveyor",
+      "type": "registry:ui",
+      "title": "IsoConveyor",
+      "description": "A belt between two stations. Motion means flow: crates and rollers move only while `running`, and `period` sets how fast.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "status",
+        "iso-box",
+        "iso-crate",
+        "iso-scene"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-conveyor.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-crate",
+      "type": "registry:ui",
+      "title": "IsoCrate, IsoStack",
+      "description": "One unit of work: a ticket, a PR, a build artifact.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "status",
+        "iso-box"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-crate.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-floor",
+      "type": "registry:ui",
+      "title": "IsoFloor",
+      "description": "The ground slab. Always drawn first. The grid is the same one you position parts on.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "iso-box",
+        "iso-scene"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-floor.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-markers",
+      "type": "registry:ui",
+      "title": "IsoBeacon, IsoLabel, IsoPipe, IsoAgent",
+      "description": "A signal lamp on a pole. Pulses while running, blinks when failed, otherwise sits still.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "status",
+        "status-lamp",
+        "iso-box",
+        "iso-scene"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-markers.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-scene",
+      "type": "registry:ui",
+      "title": "IsoScene, IsoGroup",
+      "description": "Read the scene's unit size, pattern prefix and current group offset. For building your own iso parts.",
+      "dependencies": [
+        "react"
+      ],
+      "registryDependencies": [
+        "billet-theme",
+        "cn",
+        "iso",
+        "status"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-scene.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "iso-station",
+      "type": "registry:ui",
+      "title": "IsoStation",
+      "description": "A place where work is done. State is encoded three ways at once — colour wash, beacon and motion — and only a running station moves.",
+      "dependencies": [],
+      "registryDependencies": [
+        "billet-theme",
+        "iso",
+        "status",
+        "iso-box",
+        "iso-markers",
+        "iso-scene"
+      ],
+      "files": [
+        {
+          "path": "src/components/iso/iso-station.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,755 @@
+# Billet
+
+> A React + TypeScript + Tailwind v4 component library for software development factories (agent fleets, pipelines, work queues): 2D controls, textured charts, and a composable isometric scene kit. Source is copied into your repo; you own it.
+
+Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture meanings, motion policy).
+Import anything from `@/index`, or from its own file. Every component below lists its exports and its full props.
+
+## Lib
+
+### src/lib/cn.ts
+
+- `cn` — Merge class names; later Tailwind utilities win over earlier ones.
+
+### src/lib/format.ts
+
+- `formatNumber` — 1234 → "1,234" · 0.5 → "0.5"
+- `formatDuration` — 95 → "1m 35s" · 3700 → "1h 01m" · 12 → "12s"
+- `formatPercent` — 0.934 → "93.4%"
+
+### src/lib/iso.ts
+
+- `ISO_COS`
+- `ISO_SIN`
+- `project` — World → screen.
+- `add`
+- `planeMatrix` — SVG matrix that maps a face's flat local pixel space onto the screen, so anything drawn inside (textures, text, gauges) lies on that face.
+
+```ts
+export type Vec3 = [x: number, y: number, z: number];
+
+export type Vec2 = [x: number, y: number];
+
+export type IsoPlaneName = "top" | "left" | "right";
+```
+
+### src/lib/status.ts
+
+- `STATUSES` — The one status vocabulary shared by every Billet component (2D, chart and isometric). Anything in a factory — a work order, a station, an agent, a run — is in one of these states.
+- `STATUS_META`
+- `TONE_VAR` — CSS colour for a tone, usable in `style`, SVG `fill` and `stroke`.
+- `TONE_TEXT` — Tailwind text-colour class for a tone (sets `currentColor`, which textures inherit).
+
+```ts
+export type Status = (typeof STATUSES)[number];
+
+export type Tone = "neutral" | "signal" | "info" | "ok" | "warn" | "fail";
+
+export interface StatusMeta {
+  label: string;
+  tone: Tone;
+  /** True when the thing is actively consuming compute. Only active states animate. */
+  active: boolean;
+}
+```
+
+### src/lib/use-measure.ts
+
+- `useMeasure` — Track an element's content-box width so SVG charts can draw at real pixel size.
+
+## 2D components
+
+### src/components/ui/agent-card.tsx
+
+- `AgentCard` — One worker (an agent, a runner, a human) and what it is doing.
+
+```ts
+export interface AgentCardProps extends React.HTMLAttributes<HTMLElement> {
+  /** Unique name; also seeds the identity plate. */
+  name: string;
+  /** What this worker does: "Implementer", "Reviewer", "claude-sonnet". */
+  role?: string;
+  status: Status;
+  /** What it is doing right now, in one line. */
+  task?: string;
+  /** 0–1 progress on the current task. Omit when unknown. */
+  progress?: number;
+  /** Up to ~3 small facts for the footer: tokens, cost, elapsed. */
+  meta?: { label: string; value: string }[];
+}
+```
+
+### src/components/ui/badge.tsx
+
+- `Badge` — A small tag for metadata: branch names, model ids, counts, labels.
+
+```ts
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  tone?: Tone;
+  /** `outline` for metadata, `solid` for counts that need attention, `hatch` for provisional values. */
+  variant?: "outline" | "solid" | "hatch";
+}
+```
+
+### src/components/ui/button.tsx
+
+- `Button` — A plate you press. The hard shadow is its travel: it compresses on press instead of glowing.
+
+```ts
+export interface ButtonProps extends Omit<AriaButtonProps, "className" | "children"> {
+  /** `primary` = the one action that moves work forward. Use at most one per view. */
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md";
+  /** Shows a moving hatch (work in progress) and blocks presses. */
+  isPending?: boolean;
+  className?: string;
+  children?: React.ReactNode;
+}
+```
+
+### src/components/ui/kbd.tsx
+
+- `Kbd` — A keyboard key. `<Kbd>⌘</Kbd><Kbd>K</Kbd>`
+
+### src/components/ui/log-stream.tsx
+
+- `LogStream` — A tailing log. It follows new output only while you are at the bottom — scroll up to read and it stops chasing; scroll back down and it resumes. Give it a height (e.g. `className="h-56"`).
+
+```ts
+export interface LogLine {
+  id: string | number;
+  /** Preformatted timestamp, e.g. "14:02:11". */
+  time?: string;
+  level?: "info" | "ok" | "warn" | "fail" | "tool";
+  /** Who emitted it: agent or station name. */
+  source?: string;
+  text: string;
+}
+
+export interface LogStreamProps extends React.HTMLAttributes<HTMLDivElement> {
+  lines: LogLine[];
+  /** Still receiving output: shows a cursor on the last line. */
+  live?: boolean;
+}
+```
+
+### src/components/ui/meter.tsx
+
+- `Meter` — A level gauge for progress, budget and capacity. Solid = settled, moving hatch = still changing.
+
+```ts
+export interface MeterProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** 0–1. */
+  value: number;
+  label?: React.ReactNode;
+  /** Text shown at the right of the label row, e.g. "42 / 60". Defaults to a percentage. */
+  valueLabel?: React.ReactNode;
+  tone?: Tone;
+  /** Work is in flight: the filled part gets a moving hatch. */
+  active?: boolean;
+  /** 0–1 position of a target/limit tick. */
+  target?: number;
+  size?: "sm" | "md";
+}
+```
+
+### src/components/ui/number-ticker.tsx
+
+- `NumberTicker` — A mechanical counter. Each digit is a wheel that rolls to its new position, so you can see *that* a number changed and roughly by how much.
+
+```ts
+export interface NumberTickerProps extends React.HTMLAttributes<HTMLSpanElement> {
+  /** The already-formatted value, e.g. "1,284" or "93.4%". Digits roll; other characters stay put. */
+  value: string;
+}
+```
+
+### src/components/ui/panel.tsx
+
+- `Panel` — The container for everything. A hairline sheet with registration ticks in the corners — panels are drawn, not floated: no blur shadows.
+
+```ts
+export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, "title"> {
+  /** Short uppercase heading. */
+  title?: React.ReactNode;
+  /** Drawing-sheet style reference shown before the title, e.g. "A-02". */
+  code?: string;
+  /** Right-aligned header slot for buttons, badges or a status lamp. */
+  actions?: React.ReactNode;
+  /** Remove body padding (for tables, logs and full-bleed charts). */
+  flush?: boolean;
+  /** Adds paper grain to the surface. */
+  grain?: boolean;
+}
+```
+
+### src/components/ui/pipeline.tsx
+
+- `Pipeline` — The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.
+
+```ts
+export interface PipelineStage {
+  id: string;
+  label: string;
+  status: Status;
+  /** Secondary line: duration, count, agent name. */
+  detail?: string;
+}
+
+export interface PipelineProps extends React.HTMLAttributes<HTMLOListElement> {
+  stages: PipelineStage[];
+  size?: "sm" | "md";
+}
+```
+
+### src/components/ui/stamp.tsx
+
+- `Stamp` — The result of a quality gate, inked onto the work. It lands once, with weight, when it mounts — give it a `key` tied to the decision so a new decision stamps again.
+
+```ts
+export type Verdict = "pass" | "fail" | "rework" | "hold";
+
+export interface StampProps extends React.HTMLAttributes<HTMLSpanElement> {
+  verdict: Verdict;
+  /** Small line under the verdict: who/what made the call, e.g. "QA-2 · 14:02". */
+  by?: string;
+}
+```
+
+### src/components/ui/stat.tsx
+
+- `Stat` — A headline number with its label, unit and direction of travel.
+
+```ts
+export interface StatProps extends React.HTMLAttributes<HTMLDivElement> {
+  label: string;
+  /** Formatted value. Digits animate when it changes. */
+  value: string;
+  unit?: string;
+  /** Signed change vs the comparison period, as a ratio: 0.12 = +12%. */
+  delta?: number;
+  /** Set when a *decrease* is the good direction (cycle time, cost, failures). */
+  lowerIsBetter?: boolean;
+  /** Slot under the value, typically a <Sparkline />. */
+  children?: React.ReactNode;
+}
+```
+
+### src/components/ui/status-lamp.tsx
+
+- `StatusLamp` — The status indicator. Every state has its own shape as well as its own colour, and only `running` moves — if something on screen is pulsing, compute is being spent.
+- `StatusGlyph` — The bare 12×12 glyph, for use inside your own SVG. Colour comes from `currentColor`.
+
+```ts
+export interface StatusLampProps extends React.HTMLAttributes<HTMLSpanElement> {
+  status: Status;
+  /** Show the status name next to the lamp. Defaults to true; when false the name is still read by screen readers. */
+  showLabel?: boolean;
+  /** Override the visible text, e.g. "Running · 3m". */
+  label?: React.ReactNode;
+  size?: "sm" | "md";
+}
+```
+
+### src/components/ui/switch.tsx
+
+- `Switch` — A breaker switch: square handle, hatched track when off, signal colour when on.
+
+```ts
+export interface SwitchProps extends Omit<AriaSwitchProps, "className" | "children"> {
+  className?: string;
+  children?: React.ReactNode;
+}
+```
+
+### src/components/ui/tabs.tsx
+
+- `Tabs` — Tabs. Compose as `<Tabs><TabList><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>`.
+- `TabList`
+- `Tab`
+- `TabPanel`
+
+### src/components/ui/texture.tsx
+
+- `Texture` — A textured fill. Use it as a legend swatch, an empty-state backdrop or a placeholder block. hatch = in progress · cross = scrap · dots = waiting/capacity.
+
+```ts
+export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
+
+export interface TextureProps extends React.HTMLAttributes<HTMLDivElement> {
+  kind: TextureKind;
+  tone?: Tone;
+}
+```
+
+### src/components/ui/tooltip.tsx
+
+- `Tooltip` — Hover/focus hint. Ink-on-paper inverted so it reads as an annotation, not a surface.
+
+```ts
+export interface TooltipProps extends Omit<AriaTooltipProps, "children" | "className"> {
+  /** Tooltip text. */
+  content: React.ReactNode;
+  /** The trigger: a Billet `Button` (or any React Aria pressable), or a plain DOM element, which is made focusable for you. */
+  children: React.ReactElement;
+  delay?: number;
+  className?: string;
+}
+```
+
+### src/components/ui/work-order-list.tsx
+
+- `WorkOrderList` — The queue: units of work (tickets, PRs, tasks) and where each one is.
+
+```ts
+export interface WorkOrder {
+  /** Short reference, e.g. "WO-1042" or "#381". */
+  id: string;
+  title: string;
+  status: Status;
+  /** The station it is at, e.g. "Review". */
+  stage?: string;
+  /** Preformatted age or duration, e.g. "4m 12s". */
+  age?: string;
+  /** Who holds it. */
+  assignee?: string;
+}
+
+export interface WorkOrderListProps extends Omit<React.HTMLAttributes<HTMLUListElement>, "onSelect"> {
+  items: WorkOrder[];
+  /** Makes rows pressable. */
+  onSelect?: (id: string) => void;
+  selectedId?: string;
+}
+```
+
+## Charts
+
+### src/components/charts/chart-kit.tsx
+
+- `TexturePattern` — SVG texture fills for charts. Render inside <defs>; reference with fill={`url(#${id})`}.
+- `ChartTip` — The hover readout shared by all charts. Purely visual; charts also expose their data to assistive tech.
+- `niceTicks` — Evenly spaced, round tick values from 0 to a `niceMax` bound.
+- `niceMax` — Round a max value up to a clean axis bound: 87 → 100, 412 → 500, 0.34 → 0.4.
+
+```ts
+export interface ChartTipProps {
+  /** Position in px relative to the chart's (position: relative) wrapper. */
+  x: number;
+  y: number;
+  /** Flip to the left of the anchor when near the right edge. */
+  flip?: boolean;
+  children: React.ReactNode;
+}
+```
+
+### src/components/charts/cycle-strip.tsx
+
+- `CycleStrip` — Every unit of work as a dot along a time axis, stacked where they pile up. You see the whole distribution — the typical case (p50), the tail (p95) and each straggler by itself.
+
+```ts
+export interface CycleStripProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** One value per completed unit of work (seconds by default). */
+  values: number[];
+  /** Service limit. Points beyond it are drawn hollow in the fail tone. */
+  limit?: number;
+  height?: number;
+  format?: (value: number) => string;
+  /** Accessible summary. */
+  label: string;
+}
+```
+
+### src/components/charts/flow-ribbon.tsx
+
+- `FlowRibbon` — Where work survives and where it falls out. A ribbon carries the surviving volume from stage to stage; what is lost at each stage peels off downward as cross-hatched scrap, labelled with the count.
+
+```ts
+export interface FlowStage {
+  id: string;
+  label: string;
+  /** Units of work that entered this stage. */
+  count: number;
+}
+
+export interface FlowRibbonProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** In order. Each stage's count should be ≤ the previous one; the difference is drawn as scrap. */
+  stages: FlowStage[];
+  height?: number;
+  /** Accessible summary. */
+  label: string;
+}
+```
+
+### src/components/charts/load-matrix.tsx
+
+- `LoadMatrix` — Utilisation as a punch card: each cell's ink area is its load, so the pattern reads without relying on colour. Saturated cells switch to the signal colour — those are your bottlenecks.
+
+```ts
+export interface LoadMatrixRow {
+  id: string;
+  label: string;
+  /** 0–1 per column. */
+  values: number[];
+}
+
+export interface LoadMatrixProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  rows: LoadMatrixRow[];
+  /** One label per column; a few are printed, all show on hover. */
+  columns: string[];
+  /** Values at or above this are saturated and drawn in the signal colour. Default 0.9. */
+  saturation?: number;
+  /** Accessible summary. */
+  label: string;
+}
+```
+
+### src/components/charts/run-tape.tsx
+
+- `RunTape` — Recent runs as a punched tape: one bar per run, height = duration. Passing runs are quiet ink so that failures (cross-hatched) and rework (hatched) are what you see.
+
+```ts
+export interface Run {
+  id: string;
+  status: Extract<Status, "done" | "failed" | "blocked" | "running">;
+  /** Seconds. */
+  duration: number;
+  /** Shown in the tooltip, e.g. a branch or work-order id. */
+  label?: string;
+}
+
+export interface RunTapeProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** Oldest first. The tape shows as many of the most recent runs as fit. */
+  runs: Run[];
+  height?: number;
+  /** Accessible summary. */
+  label: string;
+}
+```
+
+### src/components/charts/sparkline.tsx
+
+- `Sparkline` — A word-sized trend line. The last point is marked because "now" is the point that matters.
+
+```ts
+export interface SparklineProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  data: number[];
+  height?: number;
+  tone?: Tone;
+  /** Fill under the line with a hatch. */
+  area?: boolean;
+  /** Format the hovered value. */
+  format?: (value: number, index: number) => string;
+  /** Accessible summary, e.g. "Throughput, last 24 hours". */
+  label: string;
+}
+```
+
+### src/components/charts/trend-chart.tsx
+
+- `TrendChart` — Time series on one axis. The first series gets a hatched area (it is the subject); the others are lines. Series are named at their right-hand end, not in a detached legend.
+
+```ts
+export interface TrendSeries {
+  id: string;
+  label: string;
+  data: number[];
+}
+
+export interface TrendChartProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** 1–4 series sharing one y-axis. Colours are assigned by position and never reshuffled. */
+  series: TrendSeries[];
+  /** One label per data point. A handful are shown on the axis; all appear in the tooltip. */
+  xLabels: string[];
+  height?: number;
+  /** Horizontal reference line (an SLA, a budget, a target rate). */
+  target?: { value: number; label: string };
+  format?: (value: number) => string;
+  /** Accessible summary of what the chart shows. */
+  label: string;
+}
+```
+
+### src/components/charts/yield-gauge.tsx
+
+- `YieldGauge` — First-pass yield as a dial. The good share is a solid arc; the lost share is cross-hatched scrap, so the size of the problem is drawn, not just implied by absence.
+
+```ts
+export interface YieldGaugeProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
+  /** 0–1: share of work that passed. */
+  value: number;
+  /** 0–1: where the needle should be. Below target the arc turns to the warn tone. */
+  target?: number;
+  label: string;
+  /** Text under the number, e.g. "412 of 441 merged". */
+  caption?: string;
+  size?: number;
+}
+```
+
+## Isometric kit
+
+### src/components/iso/factory-floor.tsx
+
+- `FactoryFloor` — A whole production line from data: one station per stage, belts between them, queues in front, workers alongside. A belt runs when the station it feeds is running; everything else derives from each station's `status`. For custom layouts, compose the Iso* parts directly.
+
+```ts
+export interface FloorStation {
+  id: string;
+  label: string;
+  status: Status;
+  variant?: IsoStationProps["variant"];
+  /** 0–1 utilisation. */
+  load?: number;
+  /** Units of work waiting in front of this station. */
+  queue?: number;
+  /** Workers currently assigned here. */
+  agents?: number;
+  /** Overrides the label's second line. */
+  detail?: string;
+}
+
+export interface FactoryFloorProps {
+  /** Stations in line order. Work flows from the first to the last. */
+  stations: FloorStation[];
+  /**
+   * line = one straight run. u = out along the back row and home along the front row (a U-shaped cell),
+   * which keeps long lines compact. Default: `u` when there are more than four stations.
+   */
+  layout?: "line" | "u";
+  /** Draws a rework loop from one station back to an earlier one (both by id). */
+  rework?: { from: string; to: string; active?: boolean };
+  /** Name painted on the floor. */
+  title?: string;
+  /** Pixels per world unit. */
+  unit?: number;
+  className?: string;
+}
+```
+
+### src/components/iso/iso-box.tsx
+
+- `IsoPlane` — A single flat face in the scene. Anything you draw inside it lies on that face.
+- `IsoBox` — The basic solid. Everything else in the kit is made of these.
+
+```ts
+export type IsoFill = "paper" | "tint" | "solid" | "hatch" | "dense" | "cross" | "dots";
+
+export interface IsoPlaneProps {
+  plane: IsoPlaneName;
+  /**
+   * World position of the plane's local origin.
+   * top: the far corner (min x, min y). left: the top-left corner of a face looking toward +y.
+   * right: the top-near corner of a face looking toward +x.
+   */
+  at: Vec3;
+  /** Size in world units: [along, across] for top, [along, down] for left/right. */
+  size: [number, number];
+  fill?: IsoFill;
+  tone?: Tone;
+  /** Draw the outline. Default true. */
+  outline?: boolean;
+  /** Drawn in the plane's flat pixel space: 0,0 is the origin, x runs along the face, y runs across/down. */
+  children?: React.ReactNode;
+}
+
+export interface IsoBoxProps {
+  /** World position of the far-bottom corner (min x, min y, min z). */
+  at?: Vec3;
+  /** [width along x, depth along y, height along z] in world units. */
+  size: Vec3;
+  /** Colour role for tinted, solid and textured faces. */
+  tone?: Tone;
+  /** Face fills. Defaults: light comes from the top-left, so the right face is hatched. */
+  top?: IsoFill;
+  left?: IsoFill;
+  right?: IsoFill;
+  /** Extra drawing on a face, in that face's flat pixel space (see IsoPlane). */
+  decals?: { top?: React.ReactNode; left?: React.ReactNode; right?: React.ReactNode };
+  /** Explicit sort key; overrides the one derived from `at` and `size`. */
+  depth?: number;
+}
+```
+
+### src/components/iso/iso-conveyor.tsx
+
+- `IsoConveyor` — A belt between two stations. Motion means flow: crates and rollers move only while `running`, and `period` sets how fast.
+
+```ts
+export interface IsoConveyorProps {
+  /** World position of the belt's far-bottom corner, where items enter. */
+  at?: Vec3;
+  /** Direction of travel. */
+  axis?: "x" | "y";
+  /** Belt length in world units. */
+  length: number;
+  width?: number;
+  height?: number;
+  /** Travel toward the origin instead of away from it (−x or −y). */
+  reverse?: boolean;
+  /** Is work moving? A stopped belt keeps its crates but freezes them. */
+  running?: boolean;
+  /** Crates on the belt (work in transit). */
+  items?: number;
+  /** Seconds for a crate to travel the belt. Lower = higher throughput. */
+  period?: number;
+  /** Crate colour role and fill. */
+  tone?: Tone;
+  crateFill?: IsoFill;
+  depth?: number;
+}
+```
+
+### src/components/iso/iso-crate.tsx
+
+- `IsoCrate` — One unit of work: a ticket, a PR, a build artifact.
+- `IsoStack` — A pile of waiting work on a pallet: queue depth you can see from across the room.
+
+```ts
+export interface IsoCrateProps {
+  at?: Vec3;
+  /** Edge length in world units. Default 0.36. */
+  size?: number;
+  tone?: Tone;
+  /** Fill of the lit faces. `tint` for normal work, `cross` for scrap, `hatch` for in-progress. */
+  fill?: IsoFill;
+  depth?: number;
+}
+
+export interface IsoStackProps {
+  at?: Vec3;
+  /** How many crates are waiting. */
+  count: number;
+  /** Crates drawn before the stack is capped with a "+n" style top marker. Default 12. */
+  max?: number;
+  tone?: Tone;
+  depth?: number;
+}
+```
+
+### src/components/iso/iso-floor.tsx
+
+- `IsoFloor` — The ground slab. Always drawn first. The grid is the same one you position parts on.
+
+```ts
+export interface IsoFloorProps {
+  at?: Vec3;
+  /** [width along x, depth along y] in world units. */
+  size: [number, number];
+  /** Surface marking. `grid` = one line per world unit, `dots` = one dot per unit. */
+  grid?: "grid" | "dots" | "none";
+  /** Slab thickness in world units. */
+  thickness?: number;
+  /** Text painted along the near-left edge, e.g. a line or bay name. */
+  title?: string;
+}
+```
+
+### src/components/iso/iso-markers.tsx
+
+- `IsoBeacon` — A signal lamp on a pole. Pulses while running, blinks when failed, otherwise sits still.
+- `IsoLabel` — A callout. Labels are drawn flat, facing the reader, above everything else — the drawing can be isometric but the words never are.
+- `IsoPipe` — A line on the ground between things: a rework loop, a data feed, a dependency. Ends in an arrowhead.
+- `IsoAgent` — A worker on the floor: a small hovering unit. It bobs while it is working and sits down when it is not.
+
+```ts
+export interface IsoBeaconProps {
+  /** World position of the base of the pole. */
+  at: Vec3;
+  status: Status;
+  /** Pole height in world units. */
+  height?: number;
+  depth?: number;
+}
+
+export interface IsoLabelProps {
+  /** World point the label refers to. */
+  at: Vec3;
+  title: string;
+  /** Second line in mono: a count, a rate, a duration. */
+  detail?: string;
+  /** Adds the status glyph and colour. */
+  status?: Status;
+  /** Leader line length in px. */
+  rise?: number;
+  /** Which side of the leader the flag sits on. */
+  side?: "left" | "right";
+}
+
+export interface IsoPipeProps {
+  /** World points the line passes through, in order of flow. */
+  points: Vec3[];
+  tone?: Tone;
+  /** Animate dashes along the line in the direction of flow. */
+  flow?: boolean;
+  /** Dashed even when not flowing (a planned or inactive route). */
+  dashed?: boolean;
+}
+
+export interface IsoAgentProps {
+  at?: Vec3;
+  status?: Status;
+  depth?: number;
+}
+```
+
+### src/components/iso/iso-scene.tsx
+
+- `useIso` — Read the scene's unit size, pattern prefix and current group offset. For building your own iso parts.
+- `IsoScene` — The canvas for isometric parts. Give it the world bounds to frame; it works out the viewBox, supplies the textures, and depth-sorts its direct children so you can list parts in any order.
+- `IsoGroup` — Move a set of parts together and sort them as one unit. Use it to build your own machines.
+
+```ts
+export interface IsoSortable {
+  /** -1 = ground (floors, pipes), 0 = objects (default), 1 = overlay (labels). */
+  isoLayer?: number;
+  /** Ground footprint [w, d] for the given props. Defaults to `props.size`. */
+  isoFootprint?: (props: never) => [number, number];
+}
+
+export interface IsoSceneProps extends Omit<React.SVGAttributes<SVGSVGElement>, "viewBox"> {
+  /** World bounds to frame: [width along x, depth along y, height along z]. */
+  extent: Vec3;
+  /** Pixels per world unit. Default 32. */
+  unit?: number;
+  /** Extra screen-space margin in px. */
+  padding?: number;
+  /** Accessible description of what the scene shows. Required: the drawing itself is not readable by assistive tech. */
+  label: string;
+}
+
+export interface IsoGroupProps {
+  /** World position of the group's origin. Children are positioned relative to it. */
+  at?: Vec3;
+  /** Footprint used to depth-sort the group as one object among its siblings. */
+  size?: [number, number] | Vec3;
+  /** Explicit sort key; overrides the one derived from `at` and `size`. */
+  depth?: number;
+  children?: React.ReactNode;
+}
+```
+
+### src/components/iso/iso-station.tsx
+
+- `IsoStation` — A place where work is done. State is encoded three ways at once — colour wash, beacon and motion — and only a running station moves.
+
+```ts
+export interface IsoStationProps {
+  at?: Vec3;
+  /** [width, depth, height]. Default [2, 2, 1.3]. */
+  size?: Vec3;
+  /**
+   * machine = general processing (build, test, review).
+   * press = a forming step with a moving head (compile, package, deploy).
+   * dock = a low pad where work enters or leaves (intake, release).
+   */
+  variant?: "machine" | "press" | "dock";
+  status?: Status;
+  /** 0–1 utilisation, drawn as a gauge on the right face. */
+  load?: number;
+  /** Short reference painted on the left face, e.g. "B-02". */
+  code?: string;
+  depth?: number;
+}
+```
+
