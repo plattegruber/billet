@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A UI component library for software development factories: 2D controls, textured charts and composable isometric scenes.",
+  "description": "A UI library for software development factories: a framework-free core with React and Svelte shells. 2D controls, textured charts and composable isometric scenes.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "registry": "node scripts/build-registry.mjs",
     "preview": "vite preview"
   },
@@ -23,12 +23,15 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.8.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4"
   }

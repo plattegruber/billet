@@ -1,7 +1,6 @@
-import { useEffect, useReducer } from "react";
-import type { FloorStation, LogLine, Run, Status, WorkOrder } from "@/index";
+import type { FloorStation, LogLine, Run, Status, WorkOrder } from "@/core";
 
-/** A small deterministic simulation of a software factory, used only to drive the docs. */
+/** A small deterministic simulation of a software factory, used only to drive the docs. Framework-free: both docs apps share it. */
 
 function mulberry32(seed: number) {
   let a = seed;
@@ -51,7 +50,6 @@ const TASKS = [
   "Backfill audit log for role changes",
   "Upgrade ORM and fix N+1 in order list",
 ];
-const STAGES = ["Plan", "Build", "Test", "Review"];
 
 const clock = (tick: number) => {
   const s = 14 * 3600 + 2 * 60 + tick * 7;
@@ -109,7 +107,7 @@ export function initialState(): SimState {
   };
 }
 
-function step(s: SimState): SimState {
+export function step(s: SimState): SimState {
   const rnd = mulberry32(s.seed * 7919 + s.tick);
   const tick = s.tick + 1;
   const log = [...s.log];
@@ -178,15 +176,3 @@ function step(s: SimState): SimState {
 
   return { ...s, tick, stations, agents, orders, runs: runs.slice(-140), log: log.slice(-60), throughput, rework, shipped, entered, cycle, incident };
 }
-
-export function useFactorySim(live: boolean) {
-  const [state, dispatch] = useReducer((s: SimState, a: "step" | "reset") => (a === "step" ? step(s) : initialState()), undefined, initialState);
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => dispatch("step"), 1400);
-    return () => clearInterval(t);
-  }, [live]);
-  return state;
-}
-
-export { STAGES };

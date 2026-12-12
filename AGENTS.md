@@ -1,36 +1,41 @@
 # Working in Billet
 
-Billet is a component library for software factory UIs. This file is the contract. If you are a coding agent,
+Billet is a UI library for software factory UIs. This file is the contract. If you are a coding agent,
 follow it exactly; if a request conflicts with it, say so instead of improvising.
 
-`llms.txt` lists every component with its full props. Read it before writing code that uses Billet.
+`llms.txt` lists every core function and prop type. Read it before writing code that uses Billet.
 
-## Stack
-
-React 19 · TypeScript (strict) · Tailwind CSS v4 · React Aria Components for interactive behaviour.
-No other runtime dependencies. Charts and isometric scenes are hand-written SVG: do not add a chart or 3D library.
-
-## Layout
+## Architecture: one core, thin shells
 
 ```
-src/styles/billet.css      tokens, textures, keyframes: the only file with raw colour values
-src/lib/                   cn, status vocabulary, formatters, iso projection maths
-src/components/ui/         2D components       one component per file, kebab-case filename
-src/components/charts/     charts
-src/components/iso/        isometric parts
-src/index.ts               re-exports everything
-src/docs/                  the showcase app (not part of the library)
+src/styles/billet.css   tokens, textures, keyframes: the only file with raw colour values
+src/core/               framework-free TypeScript: ALL drawing, geometry, logic, class recipes and prop types
+  vnode.ts              h() and VNode: a plain description of markup; toHtml() serialises it
+  ui.ts                 2D components: view functions (data in, VNode out) and class recipes
+  charts/               one pure function per chart: (props, env) => { svg, tip, table }
+  iso/                  projection maths, scene, parts (isoBox, isoStation …), factoryFloor
+src/react/              React 19 shell: renders core output, wires events and children
+src/svelte/             Svelte 5 shell: the same component names and props
+src/docs/               React showcase (index.html) and the shared simulation
+src/docs-svelte/        Svelte showcase (svelte.html)
 ```
+
+**The core never imports a framework. Shells never contain drawing, geometry or status logic.**
+If you are about to compute a coordinate, pick a colour or branch on a status inside `src/react` or
+`src/svelte`, stop: it belongs in `src/core`.
+
+Stack: TypeScript (strict) · Tailwind CSS v4 · React 19 with React Aria Components (tabs and tooltip only) ·
+Svelte 5 (runes). Charts and scenes are hand-written SVG: do not add a chart or 3D library.
 
 ## Rules
 
 1. **Tokens only.** Use the semantic utilities: `bg-paper bg-surface bg-sunk`, `text-ink text-ink-2 text-ink-3`,
    `border-line border-ink`, `signal info ok warn fail`, `series-1…4`. In SVG use `var(--color-*)`.
-   Never write a hex value, `gray-500`, or an arbitrary colour in a component.
+   Never write a hex value, `gray-500`, or an arbitrary colour outside `billet.css`.
 2. **One status vocabulary.** State is always a `Status`: `idle | queued | running | blocked | failed | done`
-   (`src/lib/status.ts`). Do not invent `"success"`, `"error"`, `"pending"` or boolean flags like `isFailed`.
+   (`src/core/status.ts`). Do not invent `"success"`, `"error"`, `"pending"` or boolean flags like `isFailed`.
    Map your domain's states onto these six at the edge of your app.
-3. **Colour is never the only signal.** Each status has a shape (`StatusGlyph`) and each tone can carry a texture.
+3. **Colour is never the only signal.** Each status has a shape (`statusGlyph`) and each tone can carry a texture.
    Pair colour with one of them.
 4. **Textures mean things.** `tx-hatch` = in progress / provisional. `tx-cross` = scrap / rejected.
    `tx-dots` = waiting / capacity. `tx-belt` = work happening right now (animated). Do not use them as decoration.
@@ -46,31 +51,45 @@ src/docs/                  the showcase app (not part of the library)
    Prose uses the default sans. Do not set font families directly.
 9. **Class names are literal.** Write full Tailwind class strings and combine with `cn()`. No string-built class
    names (`bg-${tone}`); use the lookup tables in `status.ts` (`TONE_TEXT`, `TONE_VAR`).
-10. **Accessibility.** Interactive components wrap React Aria Components. Charts and scenes take a required
-    `label` and render a visually hidden data table where there is data to tabulate.
+10. **Accessibility.** Use the native element where one exists (`<button>`, `<input type="checkbox" role="switch">`).
+    Charts and scenes take a required `label`; charts return a `table` the shell renders visually hidden.
 
-## Component conventions
+## Core conventions
 
-- Named function exports, no default exports. Props interface is exported as `<Name>Props`.
-- Every prop that is not self-evident has a one-line JSDoc comment: those comments are the documentation
-  and they are extracted into `llms.txt`.
-- Accept `className` and spread remaining DOM props onto the root element.
+- A component that is data in, markup out is a **view function** returning a `VNode` (`meter`, `pipeline`,
+  `agentCard`). A component that takes children or events exports **class recipes** (`buttonClass`, `PANEL`)
+  and its few lines of markup live in each shell.
+- Props interfaces are exported as `<Name>Props` (view functions) or `<Name>Options` (recipes) and use `class`,
+  not `className`. Every non-obvious prop has a one-line JSDoc comment; these are extracted into `llms.txt`.
+- VNode attributes are real DOM names: `class`, `stroke-width`, `aria-label`. `style` is an object with
+  kebab-case keys. Give a `key` to anything that appears conditionally or carries an animation, so shells keep
+  the element alive across updates.
 - Values arrive already formatted (`value="1,284"`, `age="4m 12s"`); ratios are `0–1`; durations are seconds.
 - One prop shape per idea, everywhere: `status`, `tone`, `label`, `size`, `at`.
 
+## Shell conventions
+
+- Same component names and props in every shell. The only differences are the framework's own idioms:
+  React `className` / `children` / `onClick`; Svelte `class` / snippets / `onclick`. Callback props that Billet
+  defines keep one spelling in both (`onSelect`, `onChange`).
+- A shell component for a view function is one line: render `fn(props)`. If it is growing, logic is leaking.
+- Charts go through the shell's generic `Chart` host, which measures width, tracks the pointer and renders
+  `{ svg, tip, table }`.
+
 ## Isometric kit
 
-- World space: `+x` runs down-right, `+y` runs down-left, `+z` is up. Positions are `at={[x, y, z]}` in grid units.
-- `IsoScene` depth-sorts its **direct children** by `at` and `size`. Do not wrap parts in fragments or `<g>`;
-  use `IsoGroup` to move a set of parts together. Pass `depth` to override the order.
-- Build new machines from `IsoBox` (per-face fills + `decals`) and `IsoPlane`. Call `useIso()` for the unit size.
-  If the part has a footprint, declare `MyPart.isoFootprint = (props) => [w, d]` so sorting works.
-- Labels (`IsoLabel`) are always flat and face the reader. Never put essential text on a skewed face.
+- World space: `+x` runs down-right, `+y` runs down-left, `+z` is up. Positions are `at: [x, y, z]` in grid units.
+- A scene is data: `<IsoScene extent label parts={[isoFloor({…}), isoStation({…}), …]} />`. The scene depth-sorts
+  `parts`; order in the array does not matter. Falsy entries are skipped, so `cond && isoStack({…})` works.
+- Build new machines as functions returning an `IsoPart`: combine built-ins with `isoGroup`, or implement
+  `render(ctx)` using `drawBox` / `drawPlane`. Set `footprint` so sorting works.
+- Labels (`isoLabel`) are always flat and face the reader. Never put essential text on a skewed face.
 - For a standard line, use `FactoryFloor` with data rather than placing parts by hand.
 
 ## Adding or changing a component
 
-1. Write it in the right folder following the conventions above; export it from `src/index.ts`.
-2. Add it to the docs page (`src/docs/app.tsx`).
-3. Run `npm run typecheck && npm run registry` (regenerates `registry.json` and `llms.txt`).
-4. Look at it in both themes (`npm run dev`, toggle "Night shift").
+1. Write the drawing, logic, classes and props in `src/core`; export from `src/core/index.ts`.
+2. Add the thin wrapper to **both** shells and export it from each `index.ts`.
+3. Add it to both docs pages.
+4. Run `npm run typecheck && npm run registry` (regenerates `registry.json` and `llms.txt`).
+5. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`).

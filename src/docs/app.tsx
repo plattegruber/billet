@@ -1,4 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
+import {
+  STATUSES,
+  cn,
+  formatDuration,
+  formatNumber,
+  isoAgent,
+  isoBeacon,
+  isoBox,
+  isoConveyor,
+  isoFloor,
+  isoLabel,
+  isoPipe,
+  isoStack,
+  isoStation,
+  type Status,
+  type TextureKind,
+  type Verdict,
+  type WorkOrder,
+} from "@/core";
 import {
   AgentCard,
   Badge,
@@ -6,16 +25,7 @@ import {
   CycleStrip,
   FactoryFloor,
   FlowRibbon,
-  IsoAgent,
-  IsoBeacon,
-  IsoBox,
-  IsoConveyor,
-  IsoFloor,
-  IsoLabel,
-  IsoPipe,
   IsoScene,
-  IsoStack,
-  IsoStation,
   Kbd,
   LoadMatrix,
   LogStream,
@@ -27,7 +37,6 @@ import {
   Stamp,
   Stat,
   StatusLamp,
-  STATUSES,
   Switch,
   Tab,
   TabList,
@@ -38,14 +47,19 @@ import {
   TrendChart,
   WorkOrderList,
   YieldGauge,
-  cn,
-  formatDuration,
-  formatNumber,
-  type Status,
-  type TextureKind,
-  type Verdict,
-} from "@/index";
-import { useFactorySim } from "./sim";
+} from "@/react";
+import { initialState, step } from "./sim";
+
+function useFactorySim(live: boolean) {
+  const [state, tick] = useReducer(step, undefined, initialState);
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(tick, 1400);
+    return () => clearInterval(t);
+  }, [live]);
+  return state;
+}
+
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
 
@@ -62,6 +76,7 @@ export function App() {
   const sorted = [...sim.cycle].sort((a, b) => a - b);
   const p50 = sorted[Math.floor(sorted.length / 2)];
   const wip = sim.stations.reduce((n, s) => n + (s.queue ?? 0), 0);
+  const run: Status = live ? "running" : "idle";
 
   return (
     <div className="tx-grain min-h-screen bg-paper text-ink">
@@ -72,13 +87,14 @@ export function App() {
             <span className="font-label text-lg font-bold tracking-[0.18em] uppercase">Billet</span>
           </a>
           <nav className="label ml-4 hidden gap-4 text-ink-3 md:flex">
+            <a href="./svelte.html" className="text-signal outline-none focus-visible:focus-ring">Svelte →</a>
             {[["#foundations", "Foundations"], ["#components", "Components"], ["#charts", "Charts"], ["#iso", "Isometric"], ["#agents", "For agents"]].map(([href, label]) => (
               <a key={href} href={href} className="outline-none transition-colors hover:text-ink focus-visible:focus-ring">{label}</a>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-4">
-            <Switch isSelected={live} onChange={setLive}><span className="label"><span className="max-sm:hidden">Line </span>running</span></Switch>
-            <Switch isSelected={dark} onChange={setDark}><span className="label">Night<span className="max-sm:hidden"> shift</span></span></Switch>
+            <Switch checked={live} onChange={setLive}><span className="label"><span className="max-sm:hidden">Line </span>running</span></Switch>
+            <Switch checked={dark} onChange={setDark}><span className="label">Night<span className="max-sm:hidden"> shift</span></span></Switch>
           </div>
         </div>
       </header>
@@ -93,7 +109,7 @@ export function App() {
             </h1>
             <p className="max-w-2xl text-base leading-7 text-ink-2">
               Billet is a component library for agent fleets, pipelines and work queues: controls, textured charts and an
-              isometric kit that draws the state of your line. Plain React, TypeScript and Tailwind v4. You copy the source and own it.
+              isometric kit that draws the state of your line. A framework-free TypeScript core with thin React and Svelte shells, styled with Tailwind v4. You copy the source and own it.
             </p>
           </div>
 
@@ -121,13 +137,13 @@ export function App() {
                 <Sparkline data={sim.throughput} label="Throughput, last 24 hours" format={(v) => `${v}/h`} />
               </Stat>
               <Stat className="border-line p-3.5 md:border-r" label="First-pass yield" value={(yieldRatio * 100).toFixed(1)} unit="%" delta={-0.011}>
-                <Meter size="sm" value={yieldRatio} target={0.95} tone={yieldRatio < 0.93 ? "warn" : "ok"} aria-label="Yield vs target" />
+                <Meter size="sm" value={yieldRatio} target={0.95} tone={yieldRatio < 0.93 ? "warn" : "ok"} ariaLabel="Yield vs target" />
               </Stat>
               <Stat className="border-line p-3.5 md:border-r" label="Cycle time p50" value={formatDuration(p50)} delta={-0.082} lowerIsBetter>
                 <Sparkline data={sim.cycle.slice(-30)} tone="info" label="Recent cycle times" format={(v) => formatDuration(v)} />
               </Stat>
               <Stat className="p-3.5" label="Work in progress" value={String(wip)} unit="orders" delta={0}>
-                <Meter size="sm" value={wip / 50} tone="info" active={live} valueLabel={`${wip} / 50`} aria-label="WIP limit" />
+                <Meter size="sm" value={wip / 50} tone="info" active={live} valueLabel={`${wip} / 50`} ariaLabel="WIP limit" />
               </Stat>
             </div>
           </Panel>
@@ -141,7 +157,7 @@ export function App() {
             ["One loud colour", "The page is ink on paper. Signal orange is reserved for what is moving right now, and status colours for status. If everything is orange, the line is on fire."],
             ["Drawn, not floated", "Hairlines, registration ticks and hard offsets instead of blur shadows and glass. Elevation is two pixels of travel that a button physically spends when you press it."],
             ["One vocabulary", "Six states: idle, queued, running, blocked, failed, done. Every component takes the same `status` prop and renders it the same way, in 2D and in isometric."],
-            ["Readable by agents", "Flat files, literal class names, semantic tokens, one prop shape per idea, and an AGENTS.md that states the rules. A model can compose it without guessing."],
+            ["Readable by agents", "Plain functions, literal class names, semantic tokens, one prop shape per idea, and an AGENTS.md that states the rules. A model can compose it without guessing."],
           ].map(([title, body], i) => (
             <div key={title} className="flex flex-col gap-1.5 border-t border-ink pt-3">
               <span className="num text-[11px] text-ink-3">P-{String(i + 1).padStart(2, "0")}</span>
@@ -213,7 +229,7 @@ export function App() {
         </Section>
 
         {/* ── Components ── */}
-        <Section id="components" code="02" title="Components" lede="The controls and readouts of a control room. Built on React Aria, so keyboard and screen-reader behaviour comes with them.">
+        <Section id="components" code="02" title="Components" lede="The controls and readouts of a control room. Native elements where one exists, so keyboard and screen-reader behaviour comes with them.">
           <div className="grid gap-4 md:grid-cols-2">
             <Panel code="C-01" title="Button">
               <Controls />
@@ -233,7 +249,7 @@ export function App() {
                   <Tooltip content="Stops intake. Work already on the line finishes.">
                     <Button size="sm" variant="ghost">Hover for a hint</Button>
                   </Tooltip>
-                  <Switch defaultSelected>Auto-merge</Switch>
+                  <Switch defaultChecked>Auto-merge</Switch>
                   <Switch>Require approval</Switch>
                 </div>
               </div>
@@ -309,9 +325,7 @@ export function App() {
               />
             </Panel>
             <Panel code="G-02" title="Yield gauge" className="md:col-span-2">
-              <div className="flex justify-center pt-2">
-                <YieldGauge value={yieldRatio} target={0.95} label="First pass" caption={`${sim.shipped} of ${sim.entered} merged`} />
-              </div>
+              <YieldGauge className="pt-2 [&>svg]:mx-auto" value={yieldRatio} target={0.95} label="First pass" caption={`${sim.shipped} of ${sim.entered} merged`} />
             </Panel>
             <Panel code="G-03" title="Flow ribbon · where work falls out" className="md:col-span-3">
               <FlowRibbon
@@ -348,90 +362,113 @@ export function App() {
         </Section>
 
         {/* ── Iso ── */}
-        <Section id="iso" code="04" title="Isometric kit" lede="Composable SVG parts on a shared grid. Position with `at={[x, y, z]}`; the scene depth-sorts for you. Each part reads the same `status` as the 2D components.">
+        <Section id="iso" code="04" title="Isometric kit" lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components.">
           <div className="grid gap-4 md:grid-cols-4">
-            <Part name="IsoBox" note="The solid everything is made of. Per-face fills."><IsoScene extent={[3, 3, 1.4]} unit={30} label="Three boxes with different fills">
-              <IsoBox at={[0, 1.6, 0]} size={[1.2, 1.2, 1.2]} />
-              <IsoBox at={[1.5, 1.6, 0]} size={[1.2, 1.2, 0.7]} tone="signal" top="solid" left="tint" right="dense" />
-              <IsoBox at={[1.5, 0, 0]} size={[1.2, 1.2, 1]} tone="info" top="dots" left="hatch" right="cross" />
-            </IsoScene></Part>
-            <Part name="IsoStation" note="machine · press · dock"><IsoScene extent={[5.6, 2.4, 1.7]} unit={22} label="Station variants">
-              <IsoStation at={[0, 0, 0]} size={[1.6, 2, 1.3]} status={live ? "running" : "idle"} load={0.7} code="01" />
-              <IsoStation at={[2, 0, 0]} size={[1.6, 2, 1.3]} variant="press" status={live ? "running" : "idle"} />
-              <IsoStation at={[4, 0, 0]} size={[1.6, 2, 1.3]} variant="dock" status="done" />
-            </IsoScene></Part>
-            <Part name="IsoConveyor" note="Flow between stations. `period` sets speed."><IsoScene extent={[4, 2.6, 1]} unit={30} label="Two conveyors">
-              <IsoConveyor at={[0, 0.2, 0]} length={4} running={live} items={4} />
-              <IsoConveyor at={[0, 1.7, 0]} length={4} running={false} tone="fail" crateFill="cross" items={2} />
-            </IsoScene></Part>
-            <Part name="IsoStack · IsoCrate" note="Queue depth as a pile of work."><IsoScene extent={[3.4, 2, 1.6]} unit={30} label="Stacks of 3, 9 and 14">
-              <IsoStack at={[0, 0.6, 0]} count={3} />
-              <IsoStack at={[1.2, 0.6, 0]} count={9} tone="signal" />
-              <IsoStack at={[2.4, 0.6, 0]} count={14} tone="warn" />
-            </IsoScene></Part>
-            <Part name="IsoAgent" note="Workers. Hover while working."><IsoScene extent={[2.6, 1.6, 1.3]} unit={34} label="Three agents">
-              <IsoAgent at={[0.2, 0.6, 0]} status={live ? "running" : "idle"} />
-              <IsoAgent at={[1.1, 0.6, 0]} status="blocked" />
-              <IsoAgent at={[2, 0.6, 0]} status="idle" />
-            </IsoScene></Part>
-            <Part name="IsoBeacon" note="One lamp per state."><IsoScene extent={[3.2, 0.6, 1]} unit={34} label="Beacons for each status">
-              {STATUSES.map((s, i) => <IsoBeacon key={s} at={[0.2 + i * 0.55, 0.3, 0]} status={s} height={0.7} />)}
-            </IsoScene></Part>
-            <Part name="IsoLabel" note="Callouts always face the reader."><IsoScene extent={[2.4, 1.6, 2.2]} unit={30} label="A labelled box">
-              <IsoBox at={[0.4, 0.2, 0]} size={[1.2, 1.2, 0.8]} left="tint" tone="ok" />
-              <IsoLabel at={[1, 0.8, 0.8]} title="Review" detail="9 queued" status="queued" />
-            </IsoScene></Part>
-            <Part name="IsoPipe · IsoFloor" note="Routes on the ground: rework, data."><IsoScene extent={[3, 3, 0.6]} unit={28} label="A floor with a flowing route">
-              <IsoFloor size={[3, 3]} grid="dots" />
-              <IsoPipe points={[[0.5, 0.5, 0], [2.5, 0.5, 0], [2.5, 2.5, 0], [0.8, 2.5, 0]]} tone="warn" flow={live} />
-            </IsoScene></Part>
+            <Part name="isoBox" note="The solid everything is made of. Per-face fills.">
+              <IsoScene extent={[3, 3, 1.4]} unit={30} label="Three boxes with different fills" parts={[
+                isoBox({ at: [0, 1.6, 0], size: [1.2, 1.2, 1.2] }),
+                isoBox({ at: [1.5, 1.6, 0], size: [1.2, 1.2, 0.7], tone: "signal", top: "solid", left: "tint", right: "dense" }),
+                isoBox({ at: [1.5, 0, 0], size: [1.2, 1.2, 1], tone: "info", top: "dots", left: "hatch", right: "cross" }),
+              ]} />
+            </Part>
+            <Part name="isoStation" note="machine · press · dock">
+              <IsoScene extent={[5.6, 2.4, 1.7]} unit={22} label="Station variants" parts={[
+                isoStation({ at: [0, 0, 0], size: [1.6, 2, 1.3], status: run, load: 0.7, code: "01" }),
+                isoStation({ at: [2, 0, 0], size: [1.6, 2, 1.3], variant: "press", status: run }),
+                isoStation({ at: [4, 0, 0], size: [1.6, 2, 1.3], variant: "dock", status: "done" }),
+              ]} />
+            </Part>
+            <Part name="isoConveyor" note="Flow between stations. `period` sets speed.">
+              <IsoScene extent={[4, 2.6, 1]} unit={30} label="Two conveyors" parts={[
+                isoConveyor({ at: [0, 0.2, 0], length: 4, running: live, items: 4 }),
+                isoConveyor({ at: [0, 1.7, 0], length: 4, running: false, tone: "fail", crateFill: "cross", items: 2 }),
+              ]} />
+            </Part>
+            <Part name="isoStack · isoCrate" note="Queue depth as a pile of work.">
+              <IsoScene extent={[3.4, 2, 1.6]} unit={30} label="Stacks of 3, 9 and 14" parts={[
+                isoStack({ at: [0, 0.6, 0], count: 3 }),
+                isoStack({ at: [1.2, 0.6, 0], count: 9, tone: "signal" }),
+                isoStack({ at: [2.4, 0.6, 0], count: 14, tone: "warn" }),
+              ]} />
+            </Part>
+            <Part name="isoAgent" note="Workers. Hover while working.">
+              <IsoScene extent={[2.6, 1.6, 1.3]} unit={34} label="Three agents" parts={[
+                isoAgent({ at: [0.2, 0.6, 0], status: run }),
+                isoAgent({ at: [1.1, 0.6, 0], status: "blocked" }),
+                isoAgent({ at: [2, 0.6, 0], status: "idle" }),
+              ]} />
+            </Part>
+            <Part name="isoBeacon" note="One lamp per state.">
+              <IsoScene extent={[3.2, 0.6, 1]} unit={34} label="Beacons for each status" parts={STATUSES.map((s, i) => isoBeacon({ at: [0.2 + i * 0.55, 0.3, 0], status: s, height: 0.7 }))} />
+            </Part>
+            <Part name="isoLabel" note="Callouts always face the reader.">
+              <IsoScene extent={[2.4, 1.6, 2.2]} unit={30} label="A labelled box" parts={[
+                isoBox({ at: [0.4, 0.2, 0], size: [1.2, 1.2, 0.8], left: "tint", tone: "ok" }),
+                isoLabel({ at: [1, 0.8, 0.8], title: "Review", detail: "9 queued", status: "queued" }),
+              ]} />
+            </Part>
+            <Part name="isoPipe · isoFloor" note="Routes on the ground: rework, data.">
+              <IsoScene extent={[3, 3, 0.6]} unit={28} label="A floor with a flowing route" parts={[
+                isoFloor({ size: [3, 3], grid: "dots" }),
+                isoPipe({ points: [[0.5, 0.5, 0], [2.5, 0.5, 0], [2.5, 2.5, 0], [0.8, 2.5, 0]], tone: "warn", flow: live }),
+              ]} />
+            </Part>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-5">
             <Panel code="I-09" title="Compose your own cell" flush className="lg:col-span-3">
               <div className="tx-grid flex h-full items-center justify-center overflow-x-auto p-3 text-ink">
-                <IsoScene extent={[11, 7.4, 2.6]} unit={30} label="A two-line build cell that merges into one test station" className="shrink-0">
-                  <IsoFloor size={[11, 7.4]} title="CELL B — MERGE" />
-                  <IsoStation at={[1, 0.8, 0]} variant="press" status={live ? "running" : "idle"} code="B1" />
-                  <IsoStation at={[1, 4.4, 0]} variant="press" status={sim.incident ? "blocked" : live ? "running" : "idle"} code="B2" />
-                  <IsoConveyor at={[3, 1.45, 0]} length={4.65} running={live} items={3} period={5} />
-                  <IsoConveyor at={[3, 5.05, 0]} length={3.6} running={live && !sim.incident} items={2} tone={sim.incident ? "warn" : "signal"} />
-                  <IsoConveyor at={[6.6, 2.15, 0]} axis="y" length={2.9} reverse running={live && !sim.incident} items={2} tone={sim.incident ? "warn" : "signal"} />
-                  <IsoStation at={[7.65, 0.8, 0]} size={[2, 2, 1.3]} status={live ? "running" : "idle"} load={sim.stations[3].load} code="T1" />
-                  <IsoStack at={[7.7, 3.3, 0]} count={sim.stations[3].queue ?? 4} />
-                  <IsoAgent at={[3.4, 3, 0]} status={live ? "running" : "idle"} />
-                  <IsoAgent at={[4.3, 3.4, 0]} status={sim.incident ? "blocked" : "idle"} />
-                  <IsoPipe points={[[9.65, 1.8, 0], [10.4, 1.8, 0], [10.4, 6.6, 0], [2, 6.6, 0], [2, 6.45, 0]]} tone="warn" dashed flow={!!sim.incident} />
-                  <IsoLabel at={[1.2, 1, 1.46]} title="Build A" status={live ? "running" : "idle"} />
-                  <IsoLabel at={[1.2, 4.6, 1.46]} side="left" title="Build B" status={sim.incident ? "blocked" : live ? "running" : "idle"} />
-                  <IsoLabel at={[7.9, 1, 1.3]} title="Test" detail={`${sim.stations[3].queue ?? 0} queued`} status={live ? "running" : "idle"} />
-                </IsoScene>
+                <IsoScene
+                  extent={[11, 7.4, 2.6]}
+                  unit={30}
+                  label="A two-line build cell that merges into one test station"
+                  className="shrink-0"
+                  parts={[
+                    isoFloor({ size: [11, 7.4], title: "CELL B — MERGE" }),
+                    isoStation({ at: [1, 0.8, 0], variant: "press", status: run, code: "B1" }),
+                    isoStation({ at: [1, 4.4, 0], variant: "press", status: sim.incident ? "blocked" : run, code: "B2" }),
+                    isoConveyor({ at: [3, 1.45, 0], length: 4.65, running: live, items: 3, period: 5 }),
+                    isoConveyor({ at: [3, 5.05, 0], length: 3.6, running: live && !sim.incident, items: 2, tone: sim.incident ? "warn" : "signal" }),
+                    isoConveyor({ at: [6.6, 2.15, 0], axis: "y", length: 2.9, reverse: true, running: live && !sim.incident, items: 2, tone: sim.incident ? "warn" : "signal" }),
+                    isoStation({ at: [7.65, 0.8, 0], status: run, load: sim.stations[3].load, code: "T1" }),
+                    isoStack({ at: [7.7, 3.3, 0], count: sim.stations[3].queue ?? 4 }),
+                    isoAgent({ at: [3.4, 3, 0], status: run }),
+                    isoAgent({ at: [4.3, 3.4, 0], status: sim.incident ? "blocked" : "idle" }),
+                    isoPipe({ points: [[9.65, 1.8, 0], [10.4, 1.8, 0], [10.4, 6.6, 0], [2, 6.6, 0], [2, 6.45, 0]], tone: "warn", dashed: true, flow: !!sim.incident }),
+                    isoLabel({ at: [1.2, 1, 1.46], title: "Build A", status: run }),
+                    isoLabel({ at: [1.2, 4.6, 1.46], side: "left", title: "Build B", status: sim.incident ? "blocked" : run }),
+                    isoLabel({ at: [7.9, 1, 1.3], title: "Test", detail: `${sim.stations[3].queue ?? 0} queued`, status: run }),
+                  ]}
+                />
               </div>
             </Panel>
             <Panel code="I-10" title="Source" flush className="lg:col-span-2">
-              <Code>{`<IsoScene extent={[11, 7.4, 2.6]} label="Build cell">
-  <IsoFloor size={[11, 7.4]} title="CELL B" />
+              <Code>{`<IsoScene
+  extent={[11, 7.4, 2.6]}
+  label="Build cell"
+  parts={[
+    isoFloor({ size: [11, 7.4], title: "CELL B" }),
 
-  <IsoStation at={[1, 0.8, 0]} variant="press"
-    status="running" code="B1" />
-  <IsoConveyor at={[3, 1.45, 0]} length={4.65}
-    items={3} period={5} />
+    isoStation({ at: [1, 0.8, 0], variant: "press",
+      status: "running", code: "B1" }),
+    isoConveyor({ at: [3, 1.45, 0], length: 4.65,
+      items: 3, period: 5 }),
+    isoConveyor({ at: [6.6, 2.15, 0], axis: "y",
+      length: 2.9, reverse: true }),
 
-  <IsoConveyor at={[6.6, 2.15, 0]} axis="y"
-    length={2.9} reverse />
+    isoStation({ at: [7.65, 0.8, 0],
+      status: "running", load: 0.71, code: "T1" }),
+    isoStack({ at: [7.7, 3.3, 0], count: queue }),
+    isoAgent({ at: [3.4, 3, 0], status: "running" }),
 
-  <IsoStation at={[7.65, 0.8, 0]}
-    status="running" load={0.71} code="T1" />
-  <IsoStack at={[7.7, 3.3, 0]} count={queue} />
-  <IsoAgent at={[3.4, 3, 0]} status="running" />
+    isoPipe({ tone: "warn", dashed: true,
+      flow: reworking, points: route }),
+    isoLabel({ at: [7.9, 1, 1.3], title: "Test",
+      detail: "3 queued", status: "running" }),
+  ]}
+/>
 
-  <IsoPipe tone="warn" dashed flow={reworking}
-    points={[[9.65, 1.8, 0], [10.4, 1.8, 0],
-             [10.4, 6.6, 0], [2, 6.6, 0]]} />
-  <IsoLabel at={[7.9, 1, 1.3]} title="Test"
-    detail="3 queued" status="running" />
-</IsoScene>
-
+// The same call works in React and Svelte.
 // Or let data draw the whole line:
 <FactoryFloor stations={stations}
   rework={{ from: "test", to: "build" }} />`}</Code>
@@ -444,8 +481,8 @@ export function App() {
           <div className="grid gap-4 md:grid-cols-3">
             {[
               ["AGENTS.md", "The rules, stated once: which tokens exist, what each texture and status means, when motion is allowed, and how to add a component."],
-              ["llms.txt", "A flat index of every component with its one-line purpose and props, so a model can pick the right part without reading the source."],
-              ["registry.json", "A shadcn-compatible registry generated from the source. Components are copied into your repo, so the model edits real files, not a black-box package."],
+              ["llms.txt", "A flat index of every core function with its purpose and full props, so a model can pick the right part without reading the source."],
+              ["registry.json", "The theme, the core and each shell as copyable items, generated from the source. The code lands in your repo, so the model edits real files, not a black-box package."],
             ].map(([name, body]) => (
               <Panel key={name} title={name}>
                 <p className="text-sm leading-6 text-ink-2">{body}</p>
@@ -525,8 +562,8 @@ function Controls() {
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
-          isPending={pending}
-          onPress={() => {
+          pending={pending}
+          onClick={() => {
             setPending(true);
             setTimeout(() => setPending(false), 1800);
           }}
@@ -540,7 +577,7 @@ function Controls() {
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="primary">Retry</Button>
         <Button size="sm">Requeue</Button>
-        <Button size="sm" isDisabled>Disabled</Button>
+        <Button size="sm" disabled>Disabled</Button>
       </div>
       <p className="text-sm leading-6 text-ink-2">Press one. The shadow is the button's travel; a pending action shows a moving hatch.</p>
     </div>
@@ -584,15 +621,15 @@ function StampDemo() {
       <div className="flex h-16 items-center gap-6 overflow-hidden pl-2">
         <Stamp key={n} verdict={verdicts[n % 4]} by="QA-2 · 14:02" />
         <div className="flex gap-4 opacity-80">
-          {verdicts.filter((v) => v !== verdicts[n % 4]).map((v) => <Stamp key={v} verdict={v} className="scale-75 animate-none" style={{ rotate: "-4deg" }} />)}
+          {verdicts.filter((v) => v !== verdicts[n % 4]).map((v) => <Stamp key={v} verdict={v} settled className="scale-75" />)}
         </div>
       </div>
-      <div><Button size="sm" onPress={() => setN(n + 1)}>Stamp next verdict</Button></div>
+      <div><Button size="sm" onClick={() => setN(n + 1)}>Stamp next verdict</Button></div>
     </div>
   );
 }
 
-function QueueDemo({ orders }: { orders: Parameters<typeof WorkOrderList>[0]["items"] }) {
+function QueueDemo({ orders }: { orders: WorkOrder[] }) {
   const [selected, setSelected] = useState("WO-1093");
   return <WorkOrderList items={orders} selectedId={selected} onSelect={setSelected} />;
 }
