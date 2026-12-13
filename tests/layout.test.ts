@@ -453,6 +453,95 @@ describe("attachFollow: a disclosure the reader opens inside it", () => {
     expect(s.atEnd()).toBe(true);
     expect(onPinnedChange).not.toHaveBeenCalled();
   });
+  it("a press that toggled nothing is forgotten: the same details opened by the app later is followed", async () => {
+    // a link or a button inside the summary takes the click and the details stays as it is
+    const { s, summary, details, press } = withDetails(200);
+    const inner = summary.appendChild(document.createElement("button"));
+    inner.addEventListener("click", (e) => e.preventDefault());
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press(inner);
+    expect(details.open).toBe(false);
+    await settle();
+    // much later the view opens it (a tool that now needs the reader) and its output arrives
+    details.open = true;
+    s.grow(200);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("a press the app answers itself in the same turn (a controlled disclosure) still counts as the reader's", async () => {
+    const { s, summary, details } = withDetails(200);
+    summary.addEventListener("click", (e) => {
+      e.preventDefault();
+      queueMicrotask(() => {
+        details.open = true;
+        s.grow(200);
+      });
+    });
+    const { onPinnedChange } = follow(s);
+    await settle();
+    summary.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await settle();
+    details.dispatchEvent(new Event("toggle"));
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("a change seen between the click and the toggle does not lose the press", async () => {
+    // in a browser a click handler that changes the transcript is observed before the browser toggles the details
+    const { s, summary, details } = withDetails(200);
+    summary.addEventListener("click", (e) => e.preventDefault());
+    const { onPinnedChange } = follow(s);
+    await settle();
+    summary.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    s.el.append(document.createElement("p"));
+    await Promise.resolve(); // the observer has reported; the details has not toggled yet
+    details.open = true;
+    s.grow(200);
+    details.dispatchEvent(new Event("toggle"));
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("a toggle the browser reports a turn after the press is still the reader's", async () => {
+    // the element is open straight after the click; `toggle` and the size observer can come after a timer has run
+    const { s, details, press } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    // jsdom reports its own toggle before any timer runs: hold that one back, and report it late ourselves
+    const hold = (e: Event) => e.stopImmediatePropagation();
+    document.addEventListener("toggle", hold, true);
+    press();
+    await settle();
+    await settle();
+    document.removeEventListener("toggle", hold, true);
+    details.dispatchEvent(new Event("toggle"));
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("puts the reader back where they pressed when the browser itself jumps into what they opened", async () => {
+    // seen in Chromium: closing a long disclosure from inside it and opening it again restores the old position
+    // (scroll anchoring), which is the end of what was opened; the scroll event for it comes later
+    const { s, details, press } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    s.el.scrollTop = 500;
+    details.dispatchEvent(new Event("toggle"));
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    s.el.dispatchEvent(new Event("scroll"));
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    // closing is never put back: the content got shorter and the browser moved them to what is left
+    s.readerScrollsTo(500);
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    press();
+    details.dispatchEvent(new Event("toggle"));
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+  });
   it("a details the app opens (no press) is followed like any other content", async () => {
     const { s, details } = withDetails(200);
     const { onPinnedChange } = follow(s);
@@ -559,6 +648,15 @@ describe("scrollIntoViewWithin", () => {
     s.el.append(document.createElement("p"));
     await settle();
     expect(s.el.scrollTop).toBe(200);
+  });
+  it("a reader who had left is not taken to be back at the end because the container is hidden", () => {
+    const { s, at } = laidOut();
+    const { onPinnedChange } = follow(s);
+    s.readerScrollsTo(100);
+    const target = at(100, 20);
+    s.hide(); // display: none measures 0 everywhere
+    scrollIntoViewWithin(s.el, target);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
   });
   it("a followed container keeps following when the target is at the end, and follows again when this reaches it", async () => {
     const { s, at } = laidOut();

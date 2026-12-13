@@ -1,6 +1,7 @@
 // The ACP edge: what an agent sends becomes the neutral model, and what the reader answers becomes the exact JSON
 // the protocol expects. Payload shapes are the SDK's (the fixtures are typed with its types); the JSON of the answers
 // is compared literally.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type {
   CreateElicitationRequest,
@@ -602,6 +603,16 @@ describe("acpPart: content blocks", () => {
       { type: "image", mimeType: "image/png", data: '"><script>' },
       { type: "other", label: "Image" },
     ],
+    [
+      "an image in the URL-safe alphabet, rewritten to the one a data address is read in",
+      { type: "image", mimeType: "image/png", data: "iVBO-w_K" },
+      { type: "image", src: "data:image/png;base64,iVBO+w/K" },
+    ],
+    [
+      "an image that mixes padding into its data",
+      { type: "image", mimeType: "image/png", data: "iVBO=w==" },
+      { type: "other", label: "Image" },
+    ],
     ["an image with no data", { type: "image", mimeType: "image/png", data: "" }, { type: "other", label: "Image" }],
     ["audio", { type: "audio", mimeType: "audio/wav", data: "UklGRg==" }, { type: "other", label: "Audio" }],
     [
@@ -649,6 +660,11 @@ describe("acpPart: content blocks", () => {
       { type: "file", name: "/work/src/a b.ts", text: "export {}", mime: "text/typescript" },
     ],
     [
+      "an embedded resource on a Windows drive, named the way that system writes it",
+      { type: "resource", resource: { uri: "file:///C:/Users/a/b%20c.ts", text: "export {}" } },
+      { type: "file", name: "C:/Users/a/b c.ts", text: "export {}" },
+    ],
+    [
       "an embedded binary resource",
       { type: "resource", resource: { uri: "https://example.com/logo.bin", blob: "AAAA" } },
       { type: "file", name: "https://example.com/logo.bin" },
@@ -680,6 +696,28 @@ describe("acpPart: content blocks", () => {
 /* ── tool calls ── */
 
 describe("acpUpdate: tool calls are patches", () => {
+  it("takes input that holds itself, or is nested without end, without throwing", () => {
+    const loop = (): unknown => {
+      const input: Record<string, unknown> = { command: "ls" };
+      input.self = input;
+      return input;
+    };
+    const deep = (): unknown => {
+      let input: unknown = "end";
+      for (let i = 0; i < 20_000; i++) input = { next: input };
+      return input;
+    };
+    for (const make of [loop, deep]) {
+      const call = (rawInput: unknown) => ({ sessionId: SESSION, update: toolCall("call_1", { rawInput }) }) as never;
+      const first = acpUpdate(createChatState(), call(make()));
+      // the same report again, as another object, cannot be told from a new one by looking that deep: it is taken
+      const again = make();
+      let second = first;
+      expect(() => (second = acpUpdate(first, call(again)))).not.toThrow();
+      expect(tools(second)).toHaveLength(1);
+      expect(tool(second, "call_1").input).toBe(again);
+    }
+  });
   it("defaults a new tool: no status is queued, no kind is other, and the title is never empty", () => {
     const state = fresh({ sessionUpdate: "tool_call", toolCallId: "toolu_01" });
     expect(tools(state)).toEqual([
@@ -985,6 +1023,29 @@ describe("acpUpdate: plan and session facts", () => {
     expect(cleared.title).toBeUndefined();
     expect("title" in cleared).toBe(false);
     expect(apply(cleared, { sessionUpdate: "session_info_update", title: null })).toBe(cleared);
+  });
+
+  it("takes only a string for a title: anything else that is not null leaves the title alone", () => {
+    const titled = fresh({ sessionUpdate: "session_info_update", title: "First" });
+    for (const title of [42, {}, [], true, undefined])
+      expect(apply(titled, { sessionUpdate: "session_info_update", title } as never), String(title)).toBe(titled);
+    // a blank title is one the agent sent: it clears, like null
+    expect("title" in apply(titled, { sessionUpdate: "session_info_update", title: "  " })).toBe(false);
+  });
+
+  it("lists a command once, however often the agent names it", () => {
+    const state = fresh({
+      sessionUpdate: "available_commands_update",
+      availableCommands: [
+        { name: "review", description: "Review the changes" },
+        { name: "test", description: "Run the tests" },
+        { name: "review", description: "Again" },
+      ],
+    });
+    expect(state.commands).toEqual([
+      { name: "review", detail: "Review the changes" },
+      { name: "test", detail: "Run the tests" },
+    ]);
   });
 
   it("keeps the last known cost when an update has none, and accepts a context size of 0", () => {
@@ -1534,6 +1595,30 @@ describe("foldOther", () => {
     expect(foldOther(schemaFields(limited)).length).toBe(2);
   });
 
+  it("sees every rule of a companion in the fields alone, when the fields carry it", () => {
+    const rules: Record<string, unknown>[] = [
+      { format: "email" },
+      { pattern: "^[a-z]+$" },
+      { minLength: 2 },
+      { maxLength: 3 },
+      { default: "teal" },
+    ];
+    for (const rule of rules) {
+      const ruled = {
+        properties: { color: { type: "string", enum: ["red"] }, color_custom: { type: "string", ...rule } },
+      };
+      const drawn = schemaFields(ruled);
+      expect(drawn[1], JSON.stringify(rule)).toMatchObject(rule);
+      expect(foldOther(drawn), JSON.stringify(rule)).toBe(drawn);
+      expect(foldOther(drawn, ruled), JSON.stringify(rule)).toBe(drawn);
+    }
+    const required = {
+      properties: { color: { type: "string", enum: ["red"] }, color_custom: { type: "string" } },
+      required: ["color_custom"],
+    };
+    expect(foldOther(schemaFields(required)).length).toBe(2);
+  });
+
   it("does not fold twice, or fold a companion onto a field that has one", () => {
     const once = foldOther(fields, schema);
     expect(foldOther(once, schema)).toBe(once);
@@ -1673,6 +1758,43 @@ describe("acpElicitation", () => {
       requestedSchema: {},
     });
     expect(question).toEqual({ title: "Delete the branch?", ask: { type: "form", fields: [] } });
+  });
+
+  it("cannot show a form whose schema is not an object schema: it is never a confirm that answers {}", () => {
+    const schemas: unknown[] = [
+      { type: "array", items: { type: "string" } },
+      { type: "string" },
+      { type: "object", properties: [1, 2] },
+      { properties: "name" },
+      { type: ["object", "null"], properties: {} },
+    ];
+    for (const requestedSchema of schemas) {
+      const question = acpElicitation(createChatState(), { mode: "form", message: "Pick", requestedSchema });
+      expect(question, JSON.stringify(requestedSchema)).toEqual({
+        title: "Pick",
+        ask: { type: "unsupported", reason: "This form cannot be shown here." },
+      });
+      // and what cannot be shown can only be cancelled
+      expect(acpAnswer(ELICITATION, question.ask, { type: "form", values: {} })).toBeNull();
+      expect(acpAnswer(ELICITATION, question.ask, { type: "cancel" })).toEqual({ action: "cancel" });
+    }
+    // an object schema that only leaves its type or its fields out is still one
+    for (const requestedSchema of [{ type: "object" }, { properties: {} }, { type: null, properties: null }])
+      expect(
+        acpElicitation(createChatState(), { mode: "form", message: "Sure?", requestedSchema }).ask,
+        JSON.stringify(requestedSchema),
+      ).toEqual({ type: "form", fields: [] });
+  });
+
+  it("does not draw a form for a mode it does not know, even when that mode brings a schema", () => {
+    const question = acpElicitation(createChatState(), {
+      mode: "_wizard",
+      message: "Set up",
+      requestedSchema: { type: "object", properties: { name: { type: "string" } } },
+      url: "https://example.com/setup",
+      elicitationId: "e1",
+    });
+    expect(question.ask).toEqual({ type: "unsupported", reason: "This kind of question cannot be shown here." });
   });
 
   it("keeps a field it cannot draw as an unsupported field of the form", () => {
@@ -2084,6 +2206,67 @@ describe("acpPrompt and acpClientCapabilities", () => {
       { type: "resource_link", uri: "file:///notes.md", name: "notes.md" },
       { type: "resource_link", uri: "zed://file/x", name: "zed://file/x" },
       { type: "text", text: "and this" },
+    ]);
+  });
+
+  it("writes a file's path as an address that names that file and nothing else", () => {
+    const uri = (name: string) => (acpPrompt("", [{ type: "file", name }])[0] as { uri: string }).uri;
+    const paths: [string, string][] = [
+      ["C:\\Users\\a\\b c.ts", "file:///C:/Users/a/b%20c.ts"],
+      ["c:/Users/a/b.ts", "file:///c:/Users/a/b.ts"],
+      ["/work/a#b?.ts", "file:///work/a%23b%3F.ts"],
+      ["/work/100%.md", "file:///work/100%25.md"],
+      ["/work/é.md", "file:///work/%C3%A9.md"],
+      ["/work/\uD83D\uDE00.md", "file:///work/%F0%9F%98%80.md"],
+      ["/work/half\uD83D.md", "file:///work/half%EF%BF%BD.md"],
+      ["src/a.ts", "file:///src/a.ts"],
+      ["https://example.com/a b", "https://example.com/a b"],
+    ];
+    for (const [name, expected] of paths) {
+      expect(uri(name), name).toBe(expected);
+      // every one of them is an address the standard parser reads back
+      expect(() => new URL(uri(name)), name).not.toThrow();
+    }
+    expect(new URL(uri("/work/a#b?.ts")).hash + new URL(uri("/work/a#b?.ts")).search).toBe("");
+    // and the name the reader sees stays the one they attached
+    expect(acpPrompt("", [{ type: "file", name: "C:\\Users\\a\\b.ts" }])[0]).toMatchObject({
+      name: "C:\\Users\\a\\b.ts",
+    });
+  });
+
+  it("leaves out a part that lacks what its kind needs, without throwing, and never sends a nameless link", () => {
+    const broken = [
+      { type: "file" },
+      { type: "file", name: "" },
+      { type: "file", name: 4 },
+      { type: "link" },
+      { type: "link", label: "No address" },
+      { type: "link", href: "  ", label: "Blank" },
+      { type: "image" },
+      { type: "image", src: 7 },
+      { type: "text" },
+      { type: "text", text: 9 },
+      { type: "hologram" },
+      {},
+      "file",
+      4,
+      undefined,
+    ];
+    for (const part of broken)
+      expect(acpPrompt("", [part as never], { image: true, embeddedContext: true }), JSON.stringify(part)).toEqual([]);
+    expect(acpPrompt("go", broken as never)).toEqual([{ type: "text", text: "go" }]);
+    expect(
+      acpPrompt("", [
+        { type: "link", href: "https://example.com/spec", label: "" },
+        { type: "link", href: "https://example.com/b", label: 3 as never, detail: 4 as never },
+        { type: "image", src: "https://example.com/a.png", alt: " " },
+        { type: "file", name: "a.md", text: 5 as never, mime: 6 as never },
+      ]),
+    ).toEqual([
+      { type: "resource_link", uri: "https://example.com/spec", name: "https://example.com/spec" },
+      { type: "resource_link", uri: "https://example.com/b", name: "https://example.com/b" },
+      { type: "resource_link", uri: "https://example.com/a.png", name: "Image" },
+      { type: "resource_link", uri: "file:///a.md", name: "a.md" },
     ]);
   });
 
@@ -3073,6 +3256,67 @@ describe("createAcpChat: prompt", () => {
     expect(userMessages(rich)).toEqual(["See[image][file]"]);
   });
 
+  it("never rejects for an attachment that is not one: it is not shown, not sent, and the reader is told", async () => {
+    const broken = [
+      { type: "file" },
+      { type: "link" },
+      { type: "link", href: "https://example.com" },
+      { type: "image" },
+      { type: "other" },
+      { type: "hologram" },
+      { type: "text" },
+      4,
+    ];
+    const chat = started();
+    const turn = openTurn(chat, "See", [...broken, { type: "file", name: "a.md" }] as never);
+    await expect(turn.end()).resolves.toBeUndefined();
+    expect(turn.blocks).toEqual([
+      { type: "text", text: "See" },
+      { type: "resource_link", uri: "file:///a.md", name: "a.md" },
+    ]);
+    expect((chat.get().items[0] as ChatMessage).parts).toEqual([text("See"), { type: "file", name: "a.md" }]);
+    expect(lastNotice(chat)).toMatchObject({
+      status: "blocked",
+      title: "Some attachments were not sent: this agent does not accept them",
+    });
+    expect(chat.get()).toMatchObject({ turn: "idle", turns: [] });
+
+    // content with no protocol form is a part all the same: the reader sees what they attached, and that it stayed
+    const audio = started();
+    const heard = openTurn(audio, "Listen", [{ type: "other", label: "Audio" }]);
+    await heard.end();
+    expect(heard.blocks).toEqual([{ type: "text", text: "Listen" }]);
+    expect((audio.get().items[0] as ChatMessage).parts).toEqual([text("Listen"), { type: "other", label: "Audio" }]);
+    expect(lastNotice(audio)?.status).toBe("blocked");
+
+    // nothing sound at all: no turn, no call, only the reason
+    for (const part of broken) {
+      const alone = started();
+      let calls = 0;
+      await expect(
+        alone.prompt("", () => (calls++, Promise.resolve({ stopReason: "end_turn" })), [part as never]),
+      ).resolves.toBeUndefined();
+      expect(calls, JSON.stringify(part)).toBe(0);
+      expect(alone.get().items.map((item) => item.kind)).toEqual(["notice"]);
+      expect(alone.get()).toMatchObject({ turn: "idle", turns: [] });
+    }
+  });
+
+  it("forgets on reset what the last agent said it takes", async () => {
+    const image = { type: "image" as const, src: "data:image/png;base64,iVBORw0KGgo=" };
+    const chat = createAcpChat();
+    chat.start({ sessionId: SESSION }, { agentCapabilities: { promptCapabilities: { image: true } } });
+    const first = openTurn(chat, "See", [image]);
+    await first.end();
+    expect(first.blocks).toHaveLength(2);
+    chat.reset();
+    chat.start({ sessionId: "sess_2" });
+    const second = openTurn(chat, "See", [image]);
+    await second.end();
+    expect(second.blocks).toEqual([{ type: "text", text: "See" }]);
+    expect(lastNotice(chat)?.status).toBe("blocked");
+  });
+
   it("gives each turn its own number, and ends only its own turn", async () => {
     const chat = started();
     const first = openTurn(chat, "one");
@@ -3191,6 +3435,23 @@ describe("createAcpChat: options", () => {
       },
     });
     expect(other.setOption("mode", "plan")?.method).toBe("session/set_mode");
+  });
+
+  it("does not keep the older mode option when a config option takes its id", () => {
+    const chat = createAcpChat();
+    chat.start({ sessionId: SESSION, modes: MODES, configOptions: [MODEL] });
+    // not a mode option (another category), but under the id the older modes were shown with
+    chat.sessionUpdate(
+      note({
+        sessionUpdate: "config_option_update",
+        configOptions: [select("mode", "thought_level", "low", ["low", "high"]), MODEL],
+      }),
+    );
+    expect(chat.get().options.map((option) => [option.id, option.value])).toEqual([
+      ["mode", "low"],
+      ["model", "opus"],
+    ]);
+    expect(chat.setOption("mode", "high")?.method).toBe("session/set_config_option");
   });
 
   it("forgets on reset how the last session's modes were set", () => {
@@ -3408,6 +3669,79 @@ describe("connectAcpChat", () => {
     expect(chat.get().turn, "a refused option is not a failed turn").toBe("idle");
   });
 
+  it("setOption goes back to the value the agent last agreed to when several changes are refused", async () => {
+    const { chat, port, link } = setup();
+    const mode = () => chat.get().options[0].value;
+    const answers: Deferred<unknown>[] = [];
+    port.answers["session/set_mode"] = () => {
+      const answer = deferred<unknown>();
+      answers.push(answer);
+      return answer.promise;
+    };
+
+    // default → plan → auto, both refused in the order they were asked
+    let first = link.setOption("mode", "plan");
+    let second = link.setOption("mode", "auto");
+    expect(mode()).toBe("auto");
+    answers[0].reject(new Error("no"));
+    await first;
+    expect(mode(), "the newer change is still in flight").toBe("auto");
+    answers[1].reject(new Error("no"));
+    await second;
+    expect(mode(), "the agent never left default").toBe("default");
+    expect(notices(chat)).toHaveLength(2);
+
+    // the first agreed to, the second refused: back to the first, not to where it all started
+    first = link.setOption("mode", "plan");
+    second = link.setOption("mode", "auto");
+    answers[2].resolve({});
+    await first;
+    answers[3].reject(new Error("no"));
+    await second;
+    expect(mode()).toBe("plan");
+
+    // refused newest first: the older change is still on its way, so that is what shows
+    first = link.setOption("mode", "auto");
+    second = link.setOption("mode", "default");
+    answers[5].reject(new Error("no"));
+    await second;
+    expect(mode()).toBe("auto");
+    answers[4].reject(new Error("no"));
+    await first;
+    expect(mode()).toBe("plan");
+
+    // nothing is remembered once every change has settled
+    port.answers["session/set_mode"] = () => {
+      throw new Error("no");
+    };
+    chat.sessionUpdate(note({ sessionUpdate: "current_mode_update", currentModeId: "default" }));
+    await link.setOption("mode", "auto");
+    expect(mode()).toBe("default");
+
+    // and a change still in flight for a session that is gone is not this session's history
+    const stale = deferred<unknown>();
+    const answer = deferred<unknown>();
+    port.answers["session/set_mode"] = (params: { sessionId: string }) =>
+      (params.sessionId === SESSION ? stale : answer).promise;
+    void link.setOption("mode", "plan");
+    chat.reset();
+    chat.start({
+      sessionId: "sess_2",
+      modes: {
+        currentModeId: "auto",
+        availableModes: [
+          { id: "default", name: "Manual" },
+          { id: "plan", name: "Plan" },
+          { id: "auto", name: "Auto" },
+        ],
+      },
+    });
+    const here = link.setOption("mode", "default");
+    answer.reject(new Error("no"));
+    await here;
+    expect(mode()).toBe("auto");
+  });
+
   it("setOption does not take back a value the agent has set since", async () => {
     const { chat, port, link } = setup();
     const answer = deferred<unknown>();
@@ -3428,5 +3762,66 @@ describe("connectAcpChat", () => {
     late.resolve({ configOptions: [{ ...MODEL, currentValue: "haiku" }] });
     await second;
     expect(chat.get().options.map((option) => option.value)).toEqual(["opus"]);
+
+    // nor is a refusal: it is about a session this chat no longer shows, even one with the same option and value
+    const refused = deferred<unknown>();
+    port.answers["session/set_config_option"] = () => refused.promise;
+    const third = link.setOption("model", "haiku");
+    chat.reset();
+    chat.start({ sessionId: "sess_3", configOptions: [{ ...MODEL, currentValue: "haiku" }] });
+    refused.reject({ code: -32602, message: "Invalid params" });
+    await expect(third).resolves.toBeUndefined();
+    expect(chat.get().options.map((option) => option.value)).toEqual(["haiku"]);
+    expect(notices(chat)).toEqual([]);
+  });
+});
+
+/* ── what the files may import ── */
+
+describe("the ACP edge is framework-free", () => {
+  const imports = (file: string): string[] =>
+    [...readFileSync(file, "utf8").matchAll(/\bfrom\s+"([^"]+)"|\bimport\s*\(?\s*"([^"]+)"/g)].map(
+      (found) => found[1] ?? found[2],
+    );
+
+  it("imports only core files by relative path: no SDK, no zod, no barrel", () => {
+    for (const file of ["src/core/chat/acp.ts", "src/core/chat/acp-chat.ts"]) {
+      const found = imports(file);
+      expect(found.length, file).toBeGreaterThan(0);
+      for (const path of found) {
+        expect(path, file).toMatch(/^\.\.?\//);
+        expect(path, file).not.toMatch(/\/index$|\/$|^\.\.?$/);
+      }
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/@agentclientprotocol|["']zod/);
+    }
+  });
+});
+
+/* ── defaults of a form, as far as this package can see them ── */
+
+describe("a form's defaults on the way to the agent", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      dryRun: { type: "boolean", title: "Dry run", default: true },
+      channel: { type: "string", enum: ["stable", "beta"], default: "beta" },
+    },
+  };
+
+  it("hands the renderer the defaults, and sends what the controls held", () => {
+    const question = acpElicitation(createChatState(), { mode: "form", message: "Release?", requestedSchema: schema });
+    const ask = question.ask as ChatFormAsk;
+    expect(ask.fields).toMatchObject([
+      { key: "dryRun", type: "boolean", default: true },
+      { key: "channel", type: "select", default: "beta" },
+    ]);
+    // a form drawn with its defaults and sent untouched reads every control: that is what goes out
+    const drawn = readSchemaValues(ask.fields, { dryRun: { value: true }, channel: { value: "beta" } });
+    expect(acpAnswer(ELICITATION, ask, { type: "form", values: drawn.values })).toEqual({
+      action: "accept",
+      content: { dryRun: true, channel: "beta" },
+    });
+    // a control that was never read is an empty one, not its default: the renderer must read them all
+    expect(readSchemaValues(ask.fields, {}).values).toEqual({ dryRun: false });
   });
 });

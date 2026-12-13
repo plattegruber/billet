@@ -101,17 +101,31 @@ export function attachFollow(el: HTMLElement, options: FollowOptions = {}) {
   // A disclosure the reader toggles changes the height, and following that would carry them past what they opened.
   // The press is noted here; the browser toggles the element right after the click, before anything below can run.
   let pressed: { details: HTMLDetailsElement; open: boolean } | null = null;
+  let forget: ReturnType<typeof setTimeout> | undefined;
   const press = (event: Event) => {
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
     const details = summary?.parentElement;
-    pressed =
+    const noted =
       summary && el.contains(summary) && details instanceof HTMLDetailsElement ? { details, open: details.open } : null;
+    pressed = noted;
+    clearTimeout(forget);
+    // The browser toggles straight after the click, and an app that answers the press itself does so in the same
+    // turn. A press that has toggled nothing by the next turn never will (it landed on a link inside the summary):
+    // it is forgotten, so the same disclosure opened by the app later is not taken for the reader's doing.
+    if (noted)
+      forget = setTimeout(() => {
+        if (pressed === noted && noted.details.open === noted.open) pressed = null;
+      });
   };
   /** True if the change being looked at is the reader's own toggle, which is then settled here. */
   const toggled = () => {
     const was = pressed;
-    pressed = null;
+    // not toggled yet: the press stays noted, since a change can be seen between the click and the toggle
     if (!was || was.details.open === was.open) return false;
+    pressed = null;
+    // Opening leaves the reader where they pressed. A browser can jump into what was opened by itself (scroll
+    // anchoring puts back the position they had inside it before they closed it), before any scroll event says so.
+    if (was.details.open && el.scrollTop > lastTop) el.scrollTop = lastTop;
     moved();
     return true;
   };
@@ -152,6 +166,7 @@ export function attachFollow(el: HTMLElement, options: FollowOptions = {}) {
     el.removeEventListener("scroll", scroll);
     el.removeEventListener("click", press, true);
     el.removeEventListener("toggle", toggle, true);
+    clearTimeout(forget);
     changes.disconnect();
     sizes?.disconnect();
     if (followers.get(el) === follower) followers.delete(el);

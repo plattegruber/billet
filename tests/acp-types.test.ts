@@ -238,6 +238,32 @@ describe("ACP types: the store plugs into the SDK", () => {
     // @ts-expect-error a handler of another method does not fit
     fits<Fits<AcpChat["elicit"], ClientRequestHandlersByMethod["session/request_permission"]>>();
 
+    // The SDK's typed `request` and what the edge hands it. TypeScript picks an overload by first asking whether the
+    // argument is a subtype of the parameter, and there an optional member of the SDK's type must be present unless
+    // the argument is written as a literal. The edge's types have only the members the edge sets, so a value built
+    // by `acpClientCapabilities()` or `acpPrompt()` that is not annotated lands on the untyped overload.
+    const requests = async (agent: ClientContext) => {
+      const clientCapabilities: ClientCapabilities = acpClientCapabilities();
+      const annotated = await agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities });
+      expectTypeOf(annotated).toEqualTypeOf<InitializeResponse>();
+      const named = await agent.request<InitializeResponse>("initialize", {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: acpClientCapabilities(),
+      });
+      expectTypeOf(named).toEqualTypeOf<InitializeResponse>();
+      const bare = await agent.request("initialize", {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: acpClientCapabilities(),
+      });
+      // if this stops being unknown, the SDK has changed and the advice to annotate or name the response can go
+      expectTypeOf(bare).toBeUnknown();
+      const blocks: PromptRequest["prompt"] = acpPrompt("hi");
+      expectTypeOf(
+        await agent.request("session/prompt", { sessionId: "s", prompt: blocks }),
+      ).toEqualTypeOf<PromptResponse>();
+    };
+    expect(typeof requests).toBe("function");
+
     const chat = createAcpChat({ requestError: (code, message) => new RequestError(code, message) });
     const app = client({ name: "types" })
       .onNotification("session/update", chat.sessionUpdate)

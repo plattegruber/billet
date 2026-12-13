@@ -75,3 +75,74 @@ export function toHtml(node: VChild): string {
   if (VOID.has(node.tag)) return `<${node.tag}${attrs}>`;
   return `<${node.tag}${attrs}>${node.children.map(toHtml).join("")}</${node.tag}>`;
 }
+
+/** Input types whose `value` is what the control submits, never something the reader edits: it stays the view's. */
+const FIXED_VALUE = new Set(["button", "checkbox", "hidden", "image", "radio", "reset", "submit"]);
+
+/** Whether `value` on this `<input>` VNode is text the reader edits (a default), not a fixed value the view owns. Types are read as written, in lower case. */
+export const isEditableInput = (node: VNode) => node.tag === "input" && !FIXED_VALUE.has(String(node.attrs.type));
+
+/** What the browser reads as the default of a `<textarea>`: the text directly inside it. */
+export const textareaDefault = (node: VNode) => node.children.filter((child) => typeof child === "string").join("");
+
+/** Whether each `<option>` of a `<select>` VNode is written `selected`, in document order, through any `<optgroup>`. */
+function optionDefaults(node: VNode, out: boolean[] = []): boolean[] {
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    if (child.tag === "optgroup") optionDefaults(child, out);
+    else if (child.tag === "option") out.push("selected" in child.attrs);
+  }
+  return out;
+}
+
+/**
+ * Give a live form control the defaults its VNode writes; both renderers call this, so they cannot disagree. What a
+ * view writes on a control (`value` on a text input, the text inside a textarea, `checked`, `selected` on an option)
+ * is where the control starts and what `form.reset()` goes back to, never a state the view holds. `first`: the
+ * element has just been made, or found in a page that came from a server.
+ *
+ * - A text input gets the `value` attribute and a textarea its text. The browser shows a new default only while the
+ *   reader has typed nothing.
+ * - A box, a radio and the options of a select start as written and from then on keep what they show: a default
+ *   that changes later is only what reset goes back to. (The browser alone would let a default that moves to
+ *   another radio or option take the reader's choice away.) To change one from the view, give it a new `key`.
+ */
+export function applyControlDefaults(el: Element, node: VNode, first: boolean): void {
+  const { attrs } = node;
+  if (el.localName === "input") {
+    const input = el as HTMLInputElement;
+    if (isEditableInput(node)) {
+      const value = attrs.value === undefined ? null : String(attrs.value);
+      if (value === null) input.removeAttribute("value");
+      else if (input.getAttribute("value") !== value) input.setAttribute("value", value);
+    }
+    if (input.type === "checkbox" || input.type === "radio") {
+      const want = "checked" in attrs;
+      // Assigning `checked`, even its own value, tells the browser the state is no longer the attribute's to change:
+      // a box that already exists keeps what it shows; one that was just made takes the default.
+      if (!first) input.checked = input.checked;
+      if (input.defaultChecked !== want) input.defaultChecked = want;
+    }
+  } else if (el.localName === "textarea") {
+    const area = el as HTMLTextAreaElement;
+    const text = textareaDefault(node);
+    if (area.defaultValue !== text) area.defaultValue = text;
+  } else if (el.localName === "select") {
+    const options = Array.from((el as HTMLSelectElement).options);
+    const wants = optionDefaults(node);
+    // An option cannot be told to keep its state (assigning `selected` its own value does not count as a choice),
+    // so a default that moves would move the choice with it: what is selected now is put back afterwards.
+    const shown = first ? null : options.map((option) => option.selected);
+    let moved = false;
+    options.forEach((option, i) => {
+      const want = wants[i] === true;
+      if (option.defaultSelected === want) return;
+      option.defaultSelected = want;
+      moved = true;
+    });
+    if (shown && moved)
+      options.forEach((option, i) => {
+        if (option.selected !== shown[i]) option.selected = shown[i];
+      });
+  }
+}

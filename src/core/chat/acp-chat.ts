@@ -75,10 +75,7 @@ export interface AcpChatOptions {
   /** A persisted state to start from (see `createChat`). */
   initial?: ChatState;
   conventions?: AcpConventions;
-  /**
-   * Builds what a refused request rejects with. Default: an `Error` carrying `code`, which the SDK reports to the
-   * agent as -32603. Pass `(code, message) => new RequestError(code, message)` from the SDK to send the code itself.
-   */
+  /** Builds what a refused request rejects with. Default: an `Error` with `code`, which the SDK sends as -32603; pass `(code, message) => new RequestError(code, message)` from the SDK to send the code itself. */
   requestError?: (code: number, message: string) => unknown;
 }
 
@@ -157,6 +154,22 @@ function unwrap<Params>(arg: unknown, ...markers: string[]): AcpContext<Params> 
     ...(live && typeof live.addEventListener === "function" && { signal: live }),
   };
 }
+
+/** What a part must hold to be shown and sent, by its kind. A part of no known kind is not one. */
+const SOUND_PART: Record<string, (part: Json) => boolean> = {
+  text: (part) => typeof part.text === "string" && part.text !== "",
+  image: (part) => typeof part.src === "string",
+  link: (part) => words(part.href) !== undefined && typeof part.label === "string",
+  file: (part) => words(part.name) !== undefined,
+  other: (part) => typeof part.label === "string",
+};
+
+const soundPart = (part: unknown): part is ChatPart =>
+  isRecord(part) &&
+  typeof part.type === "string" &&
+  Object.hasOwn(SOUND_PART, part.type) &&
+  SOUND_PART[part.type](part);
+const blankText = (part: unknown): boolean => isRecord(part) && part.type === "text" && part.text === "";
 
 /** The reader's own message of a turn, while the agent may still send it back. */
 interface Echo {
@@ -359,17 +372,17 @@ export function createAcpChat(options: AcpChatOptions = {}): AcpChat {
 
   const prompt = async (text: string, send: AcpSend, attachments: ChatPart[] = []): Promise<void> => {
     const said = typeof text === "string" ? text : "";
-    const extra = (Array.isArray(attachments) ? attachments : []).filter(
-      (part) => isRecord(part) && !(part.type === "text" && part.text === ""),
-    );
+    const given: unknown[] = (Array.isArray(attachments) ? attachments : []).filter((part) => !blankText(part));
+    // a part without what its kind needs is neither shown nor sent, and the reader is told like for any other
+    const extra = given.filter(soundPart);
     const parts: ChatPart[] = said === "" ? extra : [{ type: "text", text: said }, ...extra];
-    if (parts.length === 0) return;
+    if (parts.length === 0 && given.length === 0) return;
     const blocks = acpPrompt(said, extra, capabilities);
     const unsent = (): void => store.update((state) => addNotice(state, { status: "blocked", title: NOT_SENT }));
     // nothing the agent would take: no turn, only the reason
     if (blocks.length === 0) return unsent();
     const turn = startTurn(parts);
-    if (blocks.length < parts.length) unsent();
+    if (blocks.length < parts.length || extra.length < given.length) unsent();
     let result: AcpPromptResponse | { error: unknown } | null | undefined | void;
     try {
       result = await send(blocks);
@@ -430,9 +443,12 @@ export function createAcpChat(options: AcpChatOptions = {}): AcpChat {
  * `send` runs a turn over `session/prompt`. `stop` cancels the open questions (so every pending permission request
  * is answered `cancelled`) and sends the `session/cancel` notification; the turn ends when the agent answers the
  * prompt. `setOption` sets the option at once, sends `session/set_config_option` or `session/set_mode`, and takes the
- * options the agent answers with; when the agent refuses, the old value comes back with a failed notice.
+ * options the agent answers with; when the agent refuses, the value it last agreed to comes back with a failed
+ * notice.
  */
 export function connectAcpChat(chat: AcpChat, port: AcpPort): AcpChatLink {
+  /** Session and option → the value the agent last agreed to and the values asked for since, oldest first. In-flight changes only. */
+  const changes = new Map<string, { agreed: string | boolean; asked: (string | boolean)[] }>();
   return {
     send: (text, attachments) =>
       chat.prompt(
@@ -459,8 +475,21 @@ export function connectAcpChat(chat: AcpChat, port: AcpPort): AcpChatLink {
       const option = chat.get().options.find((candidate) => candidate.id === id);
       const request = chat.setOption(id, value);
       if (!option || !request) return;
+      const key = JSON.stringify([request.params.sessionId, id]);
+      const change = changes.get(key) ?? { agreed: option.value, asked: [] };
+      changes.set(key, change);
+      change.asked.push(value);
+      let inFlight = true;
+      const settled = (): void => {
+        if (!inFlight) return;
+        inFlight = false;
+        change.asked.splice(change.asked.indexOf(value), 1);
+        if (change.asked.length === 0) changes.delete(key);
+      };
       try {
         const response = await port.request(request.method, request.params);
+        change.agreed = value;
+        settled();
         const configOptions = isRecord(response) ? response.configOptions : undefined;
         if (Array.isArray(configOptions))
           chat.sessionUpdate({
@@ -468,12 +497,17 @@ export function connectAcpChat(chat: AcpChat, port: AcpPort): AcpChatLink {
             update: { sessionUpdate: "config_option_update", configOptions },
           });
       } catch (error) {
+        settled();
+        // a refusal for a session the chat no longer shows says nothing about the one it shows now
+        if (chat.sessionId() !== request.params.sessionId) return;
         const end = acpEnd({ error });
         const detail = end.kind === "error" ? words(end.message) : undefined;
+        // what the agent has now: the newest change it has not refused yet, else the last value it agreed to
+        const back = change.asked.length > 0 ? change.asked[change.asked.length - 1] : change.agreed;
         chat.update((state) => {
           // only our own value is taken back: the agent may have set another one since
           const options = state.options.map((o) =>
-            o.id === id && o.value === value ? ({ ...o, value: option.value } as ChatOption) : o,
+            o.id === id && o.value === value ? ({ ...o, value: back } as ChatOption) : o,
           );
           return addNotice(
             { ...state, options },

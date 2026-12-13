@@ -1418,6 +1418,34 @@ describe("markdownParser: reading only the end of a text that grew", () => {
       expect(parse(text.slice(0, n)), `${n}`).toEqual(parseMarkdown(text.slice(0, n)));
   });
 
+  it("the lines just before the one that is arriving are read again: every pair of cuts of awkward texts", () => {
+    // a row of dashes two lines back turns the line above it into a table head; a lazy line continues a quote
+    const texts = [
+      "> quote\n#hashtag\n- a\n\n  b\n\n\n|---|---|\ntext\n|\r| :-: | -:",
+      "one\n\ntwo\na | b\n-- | --\n1 | 2\n\nthree",
+      "- a\n\n  b\n\n  c\n- d\n\ne",
+      "> a\nlazy\n> b\n\n```\ncode\n\n\n```\nend",
+      "text\n\n    code\n\n    more\n\ntext\n---\n\n***",
+    ];
+    for (const text of texts)
+      for (let first = 1; first < text.length; first++) {
+        const parse = markdownParser();
+        parse(text.slice(0, first));
+        for (let at = first + 1; at <= text.length; at++) {
+          // from the same first cut, one step to every later one, then on from there
+          const fresh = markdownParser();
+          fresh(text.slice(0, first));
+          expect(fresh(text.slice(0, at)), `${JSON.stringify(text)} cut at ${first}, then ${at}`).toEqual(
+            parseMarkdown(text.slice(0, at)),
+          );
+        }
+        for (let at = first + 1; at <= text.length; at++)
+          expect(parse(text.slice(0, at)), `${JSON.stringify(text)} from ${first}, one by one to ${at}`).toEqual(
+            parseMarkdown(text.slice(0, at)),
+          );
+      }
+  });
+
   it("hands back the very same blocks once they can no longer change", () => {
     const parse = markdownParser();
     const head = "# Plan\n\nFirst paragraph.\n\n- one\n- two\n\n";
@@ -1431,6 +1459,14 @@ describe("markdownParser: reading only the end of a text that grew", () => {
     const other = parse("# Plan\n\nSomething else");
     expect(other[0]).not.toBe(before[0]);
     expect(other).toEqual(parseMarkdown("# Plan\n\nSomething else"));
+    // nor is a longer text that only begins the same way (the message was replaced, not continued)
+    const replaced = "# Plan\n\nSomething else entirely.\n\nIt has more to say than\n\nwhat was here\n\nbefore it.";
+    expect(
+      parse("# Plan\n\nSomething else, at first\n\nwith a second paragraph\n\nand a third\n\nand a fourth"),
+    ).toEqual(
+      parseMarkdown("# Plan\n\nSomething else, at first\n\nwith a second paragraph\n\nand a third\n\nand a fourth"),
+    );
+    expect(parse(replaced)).toEqual(parseMarkdown(replaced));
     expect(parse("")).toEqual([]);
   });
 
@@ -1441,6 +1477,22 @@ describe("markdownParser: reading only the end of a text that grew", () => {
     const parse = markdownParser();
     for (let at = 0; at < text.length; at += 997) parse(text.slice(0, at));
     expect(parse(text)).toEqual(parseMarkdown(text));
+  });
+});
+
+describe("markdownParser: limits that are counted across the whole text", () => {
+  it("the padding budget is the same after reading on many times, wherever the limit falls", () => {
+    // twenty small tables of short rows under a wide head: the 10,000 padded cells run out in the middle of one
+    const table = "|" + " h |".repeat(60) + "\n|" + "---|".repeat(60) + "\n" + "| x |\n".repeat(20);
+    const text = Array.from({ length: 20 }, (_, k) => `${table}\nbetween ${k}\n\n`).join("");
+    const parse = markdownParser();
+    const lines = text.split("\n");
+    let sofar = "";
+    for (const line of lines) {
+      sofar += line + "\n";
+      parse(sofar);
+    }
+    expect(parse(sofar)).toEqual(parseMarkdown(sofar));
   });
 });
 
@@ -1470,6 +1522,39 @@ describe("markdown(): a message that is arriving", () => {
     // 200 calls: reading the whole text each time takes about 100 ms per call
     expect(performance.now() - started).toBeLessThan(2000);
     expect(toHtml(markdown({ text }))).toBe(toHtml(md(text)));
+  });
+
+  it("messages that begin alike, or where one begins with the whole of another, each keep what was drawn for them", () => {
+    const opening = "Here is what I found.\n\n";
+    const tail = "one\n\ntwo\n\nthree\n\nfour";
+    // the first is short and complete, and the others start with all of it
+    const short = opening.trim();
+    const texts = [opening + "First answer.\n\n", opening + "Second answer.\n\n", opening];
+    const grown = (k: number, round: number) => texts[k] + tail + " more".repeat(round);
+    markdown({ text: short });
+    const firsts = texts.map((_, k) => markdown({ text: grown(k, 0) }).children.slice(0, 2));
+    for (let round = 1; round <= 4; round++) {
+      expect(toHtml(markdown({ text: short }))).toBe(toHtml(md(short)));
+      texts.forEach((_, k) => {
+        const again = markdown({ text: grown(k, round) });
+        expect(
+          again.children.slice(0, 2).map((child, i) => child === firsts[k][i]),
+          `message ${k}, round ${round}`,
+        ).toEqual([true, true]);
+        expect(toHtml(again)).toBe(toHtml(md(grown(k, round))));
+      });
+    }
+  });
+
+  it("remembers the sixteen messages drawn most recently, and reads an older one from the start again", () => {
+    const text = (k: number) => `# Old message ${k}\n\nBody.\n\na\n\nb\n\nc\n\nd`;
+    const first = markdown({ text: text(0) }).children[0];
+    for (let k = 1; k <= 15; k++) markdown({ text: text(k) });
+    expect(markdown({ text: text(0) + " and more" }).children[0]).toBe(first);
+    for (let k = 1; k <= 16; k++) markdown({ text: text(k + 100) });
+    const later = markdown({ text: text(0) + " and more still" });
+    expect(later.children[0]).not.toBe(first);
+    expect(toHtml(later)).toBe(toHtml(md(text(0) + " and more still")));
   });
 
   it("several messages can grow in turn without one disturbing another", () => {

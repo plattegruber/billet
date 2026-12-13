@@ -877,6 +877,31 @@ describe("close", () => {
       expect(item).not.toHaveProperty("local");
     }
   });
+  it("after a turn that has just failed with an error, closing ends what still waits without a second notice", async () => {
+    const chat = createChat();
+    const awaited = track(chat.ask({ title: "Docs", ask: PAGE }));
+    chat.answer(awaited.id, { type: "accept" });
+    const outside = track(chat.ask({ title: "Sign in", ask: PAGE }));
+    const turn = chat.startTurn(text("go"));
+    chat.endTurn(turn, { kind: "error", message: "ACP connection closed" });
+    expect(notices(chat)).toHaveLength(1);
+    chat.close();
+    await flush();
+    expect(outside.result).toEqual({ type: "withdrawn" });
+    expect(question(chat, awaited.id).outcome).toBe("cancelled");
+    expect(notices(chat)).toEqual([expect.objectContaining({ status: "failed", title: "ACP connection closed" })]);
+    expect(chat.get()).toMatchObject({ turn: "failed", turns: [] });
+  });
+  it("something said after the failed turn means closing is news again: it gets its notice", async () => {
+    const chat = createChat();
+    const turn = chat.startTurn(text("go"));
+    chat.endTurn(turn, { kind: "error", message: "Rate limited" });
+    const later = track(chat.ask({ title: "Sign in", ask: PAGE }));
+    chat.close();
+    await flush();
+    expect(later.result).toEqual({ type: "withdrawn" });
+    expect(notices(chat).map((notice) => notice.title)).toEqual(["Rate limited", "Connection lost"]);
+  });
   it("says why when told, and is idempotent", () => {
     const chat = createChat();
     chat.startTurn(text("go"));

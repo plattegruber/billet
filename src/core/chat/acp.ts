@@ -436,13 +436,20 @@ const words = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
+/** How deep `same` looks. Anything nested deeper (or looping back on itself) counts as different, which is always safe. */
+const SAME_DEPTH = 64;
+
 /** True when two JSON values say the same thing. */
-function same(a: unknown, b: unknown): boolean {
+function same(a: unknown, b: unknown, depth = 0): boolean {
   if (a === b) return true;
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i]));
+  if (depth >= SAME_DEPTH) return false;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i], depth + 1));
   if (!isRecord(a) || !isRecord(b)) return false;
   const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]));
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key], depth + 1))
+  );
 }
 
 function scheme(uri: string): string | undefined {
@@ -462,11 +469,11 @@ function claudeMeta(value: Json): Json {
 
 /* ── content ── */
 
-/** What a file is called in the transcript: the path of a `file:` address, else the address itself. */
+/** What a file is called in the transcript: the path of a `file:` address (`C:/…` for a Windows one), else the address itself. */
 function fileName(uri: string): string {
   if (scheme(uri) !== "file:") return uri;
   try {
-    return decodeURIComponent(new URL(uri).pathname) || uri;
+    return decodeURIComponent(new URL(uri).pathname).replace(/^\/(?=[A-Za-z]:\/)/, "") || uri;
   } catch {
     return uri;
   }
@@ -484,8 +491,10 @@ export function acpPart(block: unknown): ChatPart | null {
   if (type === "text") return typeof block.text === "string" ? { type: "text", text: block.text } : null;
   if (type === "image") {
     const mime = typeof block.mimeType === "string" ? own(IMAGE_MIME, block.mimeType.trim().toLowerCase()) : undefined;
-    const data = typeof block.data === "string" ? block.data.replace(/\s+/g, "") : "";
-    if (typeof mime !== "string" || data === "" || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(data))
+    // a `data:` address takes the standard alphabet only: the URL-safe one is rewritten, anything else is refused
+    const data =
+      typeof block.data === "string" ? block.data.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/") : "";
+    if (typeof mime !== "string" || data === "" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
       return { type: "other", label: OTHER_LABEL.image };
     return { type: "image", src: `data:${mime};base64,${data}` };
   }
@@ -639,6 +648,7 @@ function commandsUpdate(state: ChatState, update: Json): ChatState {
   const commands: ChatCommand[] = [];
   for (const command of update.availableCommands) {
     if (!isRecord(command) || words(command.name) === undefined) continue;
+    if (commands.some((known) => known.name === command.name)) continue; // a name is listed once
     const detail = words(command.description);
     const hint = isRecord(command.input) ? words(command.input.hint) : undefined;
     commands.push({
@@ -673,7 +683,8 @@ function configUpdate(state: ChatState, update: Json): ChatState {
 }
 
 function infoUpdate(state: ChatState, update: Json): ChatState {
-  if (!Object.hasOwn(update, "title") || update.title === undefined) return state;
+  // only `null` clears and only a string sets: anything else is not a title, and is treated as absent
+  if (update.title !== null && typeof update.title !== "string") return state;
   const title = words(update.title);
   if (title === state.title) return state;
   if (title !== undefined) return { ...state, title };
@@ -925,10 +936,11 @@ export function foldOther(fields: SchemaField[], schema?: unknown): SchemaField[
 
 /**
  * An elicitation as a question. `form` → a form ask from `schemaFields(requestedSchema)`, with `foldOther` unless
- * `otherField` is false; a schema with no fields is a plain confirm. `url` → a url ask for an http(s) address, else
- * unsupported. Any other mode → unsupported. The title is the schema's title, else the message; the message (when a
- * title took its place) and the schema's description are the detail. A form with one untitled field labels that
- * field with the message. `toolCallId` becomes `toolId` when the transcript has that tool.
+ * `otherField` is false; a schema with no fields is a plain confirm, and one that is not an object schema is
+ * unsupported. `url` → a url ask for an http(s) address, else unsupported. Any other mode → unsupported. The title
+ * is the schema's title, else the message; the message (when a title took its place) and the schema's description
+ * are the detail. A form with one untitled field labels that field with the message. `toolCallId` becomes `toolId`
+ * when the transcript has that tool.
  */
 export function acpElicitation(
   state: ChatState,
@@ -942,8 +954,14 @@ export function acpElicitation(
   let title = message;
   const detail: string[] = [];
   let ask: ChatAsk;
-  if (request.mode === "form" && isRecord(request.requestedSchema)) {
-    const schema = request.requestedSchema;
+  const asked = request.requestedSchema;
+  // a form answers with an object: a schema of anything else, or whose fields are not a map, cannot be filled in
+  const drawable =
+    isRecord(asked) &&
+    (asked.type == null || asked.type === "object") &&
+    (asked.properties == null || isRecord(asked.properties));
+  if (request.mode === "form" && isRecord(asked) && drawable) {
+    const schema = asked;
     let fields = schemaFields(schema);
     if (options.otherField !== false) fields = foldOther(fields, schema);
     const only = fields.length === 1 ? fields[0] : undefined;
@@ -964,7 +982,10 @@ export function acpElicitation(
     const description = words(schema.description);
     if (description !== undefined) detail.push(description);
   } else if (request.mode === "form") {
-    ask = { type: "unsupported", reason: "This question came without a form." };
+    ask = {
+      type: "unsupported",
+      reason: isRecord(asked) ? "This form cannot be shown here." : "This question came without a form.",
+    };
   } else if (request.mode === "url") {
     const url = words(request.url)?.trim();
     let page: URL | undefined;
@@ -1103,16 +1124,26 @@ export function acpEnd(result: AcpPromptResponse | { error: unknown } | null | u
 /** A `data:` address taken apart, when it holds base64. */
 const DATA_URL = /^data:([^;,]+);base64,([A-Za-z0-9+/_=-]+)$/;
 
+/** Half of a character pair on its own, which no address can hold; a whole pair is matched first so it is kept. */
+const LONE_SURROGATE = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
+
+/**
+ * A file's name as an address: a name that already is one is kept, a path becomes a `file:` address. One letter
+ * before a colon is a Windows drive, not a scheme; `#` and `?` are part of a file's name, not of the address.
+ */
 function linkUri(name: string): string {
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(name)) return name;
-  return `file://${name.startsWith("/") ? "" : "/"}${encodeURI(name)}`;
+  if (/^[A-Za-z][A-Za-z0-9+.-]+:/.test(name)) return name;
+  const path = (/^[A-Za-z]:[\\/]/.test(name) ? name.replace(/\\/g, "/") : name).replace(LONE_SURROGATE, (found) =>
+    found.length === 2 ? found : "\uFFFD",
+  );
+  return `file://${path.startsWith("/") ? "" : "/"}${encodeURI(path).replace(/[#?]/g, encodeURIComponent)}`;
 }
 
 /**
  * The content blocks of a prompt. Text and links are what every agent takes; an image is sent only when the agent
  * said it takes images, a file's text only when it takes embedded context, and otherwise the file goes as a link by
- * its name. What cannot be sent at all (an image the agent does not take, content with no protocol form) is left
- * out: compare the length with what you passed to tell the reader.
+ * its name. What cannot be sent at all (an image the agent does not take, content with no protocol form, a part
+ * without what its kind needs) is left out: compare the length with what you passed to tell the reader.
  */
 export function acpPrompt(
   text: string,
@@ -1124,24 +1155,29 @@ export function acpPrompt(
   for (const part of list(attachments) as ChatPart[]) {
     if (!isRecord(part)) continue;
     if (part.type === "text") {
-      if (part.text !== "") blocks.push({ type: "text", text: part.text });
+      if (typeof part.text === "string" && part.text !== "") blocks.push({ type: "text", text: part.text });
     } else if (part.type === "link") {
+      const uri = words(part.href);
+      if (uri === undefined) continue;
       blocks.push({
         type: "resource_link",
-        uri: part.href,
-        name: part.label,
-        ...(part.detail !== undefined && { description: part.detail }),
+        uri,
+        name: words(part.label) ?? uri,
+        ...(typeof part.detail === "string" && { description: part.detail }),
       });
     } else if (part.type === "image") {
+      if (typeof part.src !== "string") continue;
       const data = DATA_URL.exec(part.src);
       if (data && capabilities?.image === true) blocks.push({ type: "image", mimeType: data[1], data: data[2] });
       else if (!data && scheme(part.src) !== undefined)
-        blocks.push({ type: "resource_link", uri: part.src, name: part.alt ?? "Image" });
+        blocks.push({ type: "resource_link", uri: part.src, name: words(part.alt) ?? "Image" });
     } else if (part.type === "file") {
-      const mime = part.mime !== undefined ? { mimeType: part.mime } : {};
-      if (part.text !== undefined && capabilities?.embeddedContext === true)
-        blocks.push({ type: "resource", resource: { uri: linkUri(part.name), text: part.text, ...mime } });
-      else blocks.push({ type: "resource_link", uri: linkUri(part.name), name: part.name, ...mime });
+      const name = words(part.name);
+      if (name === undefined) continue;
+      const mime = typeof part.mime === "string" ? { mimeType: part.mime } : {};
+      if (typeof part.text === "string" && capabilities?.embeddedContext === true)
+        blocks.push({ type: "resource", resource: { uri: linkUri(name), text: part.text, ...mime } });
+      else blocks.push({ type: "resource_link", uri: linkUri(name), name, ...mime });
     }
   }
   return blocks;

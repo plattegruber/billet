@@ -1,5 +1,12 @@
-import { createElement, memo, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import type { StyleMap, VChild, VNode } from "../core/vnode";
+import { createElement, memo, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import {
+  applyControlDefaults,
+  isEditableInput,
+  textareaDefault,
+  type StyleMap,
+  type VChild,
+  type VNode,
+} from "../core/vnode";
 
 const RENAME: Record<string, string> = {
   class: "className",
@@ -26,8 +33,8 @@ const BOOLEAN = new Set([
   "inert",
   "novalidate",
 ]);
-/** Input types whose `value` is what the control submits, never something the reader edits: it stays the view's. */
-const FIXED_VALUE = new Set(["button", "checkbox", "hidden", "image", "radio", "reset", "submit"]);
+/** On a server there is no element to hand anything to afterwards: defaults and `open` are written as React's own props. */
+const onServer = () => typeof document === "undefined";
 const camel = (s: string) => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 
 function toStyle(style: StyleMap): CSSProperties {
@@ -85,7 +92,7 @@ function attrProps(node: VNode, skip?: (name: string) => boolean): Record<string
   return props;
 }
 
-/** Written as attributes by hand: React drops a size, rows or cols below 1, and an untrusted schema can say anything. */
+/** Written again as attributes by hand: React drops a size, rows or cols below 1, and an untrusted schema can say anything. */
 const RAW = ["size", "rows", "cols"];
 /** Which of the hand-written attributes each control carries, so one that is no longer asked for is taken off. */
 const written = new WeakMap<Element, string[]>();
@@ -97,14 +104,10 @@ function setAttr(el: Element, name: string, value: string | number | undefined) 
 }
 
 /** Give a control the defaults its VNode writes, as the attributes the browser reads them from. */
-function applyDefaults(el: Element, node: VNode, editable: boolean) {
+function applyDefaults(el: Element, node: VNode) {
   const { attrs } = node;
-  // the `value` attribute is where a text control starts and what reset returns to; the reader's text is never written
-  if (editable) setAttr(el, "value", attrs.value);
-  if (el instanceof HTMLTextAreaElement) {
-    const text = textOf(node);
-    if (el.defaultValue !== text) el.defaultValue = text;
-  }
+  // the same code as the Svelte renderer runs (see `applyControlDefaults`): the reader's text and choice are never written
+  applyControlDefaults(el, node, !written.has(el));
   const before = written.get(el) ?? [];
   const now = RAW.filter((name) => name in attrs);
   for (const name of before) if (!now.includes(name)) el.removeAttribute(name);
@@ -119,24 +122,35 @@ function applyDefaults(el: Element, node: VNode, editable: boolean) {
 const Control = memo(
   function Control({ node }: { node: VNode }) {
     const { tag, attrs } = node;
-    const editable = tag === "input" && !FIXED_VALUE.has(String(attrs.type));
-    const props = attrProps(
-      node,
-      (k) => RAW.includes(k) || (tag === "input" && (k === "checked" || (editable && k === "value"))),
-    );
-    props.ref = (el: Element | null) => {
-      if (el) applyDefaults(el, node, editable);
-    };
+    const editable = isEditableInput(node);
+    const server = onServer();
+    /** The element exists: from here on its defaults are written by `applyDefaults` alone, after the state is made the reader's. */
+    const made = useRef(false);
+    const props = attrProps(node, (k) => tag === "input" && (k === "checked" || (editable && k === "value")));
+    if (server) {
+      // no element to come back to: the page arrives with the defaults in its markup, as `toHtml` would write them
+      if (editable && attrs.value !== undefined) props.defaultValue = attrs.value;
+      if (tag === "textarea") props.defaultValue = textareaDefault(node);
+    } else {
+      props.ref = (el: Element | null) => {
+        if (!el) return;
+        applyDefaults(el, node);
+        made.current = true;
+      };
+    }
     if (tag === "input") {
-      // React ticks the box once, when it appears; afterwards this is only what reset goes back to
-      if ("checked" in attrs) props.defaultChecked = true;
+      // React ticks the box once, when it is made (and leaves a box it finds in the page as the reader left it)
+      if ("checked" in attrs && !made.current) props.defaultChecked = true;
       return createElement(tag, props);
     }
     if (tag === "textarea") return createElement(tag, props);
-    // React keeps a select's choice on the select: its options never say `selected`, which would undo it on every render
-    const chosen = selectedValues(node);
-    if ("multiple" in attrs) props.defaultValue = chosen;
-    else if (chosen.length > 0) props.defaultValue = chosen[chosen.length - 1];
+    // The options never say `selected` to React, which would undo the reader's choice on every render: in the page
+    // `applyDefaults` marks them; on a server the select names its choice, so the markup arrives with it.
+    if (server) {
+      const chosen = selectedValues(node);
+      if ("multiple" in attrs) props.defaultValue = chosen;
+      else if (chosen.length > 0) props.defaultValue = chosen[chosen.length - 1];
+    }
     return createElement(tag, props, ...node.children.map((c, i) => render(c, i)));
   },
   (a, b) => sameNode(a.node, b.node),
@@ -155,7 +169,9 @@ const elements = new WeakMap<VNode, ReactElement>();
  *
  * Form controls are the reader's. What a view writes on them (`value` on an input, `checked`, `selected` on an
  * option, the text inside a textarea) is where the control starts and what `form.reset()` goes back to; rendering
- * again never overwrites what was typed or chosen. `open` on `<details>` opens it and is never taken back.
+ * again never overwrites what was typed or chosen. A default that changes later shows in a text control the reader
+ * has not typed in; a box, a radio and a select keep what they show (give one a new `key` to start it over).
+ * `open` on `<details>` opens it and is never taken back.
  */
 export function render(node: VChild | VChild[], index?: number): ReactNode {
   if (Array.isArray(node)) return node.map((n, i) => render(n, i));
@@ -172,7 +188,12 @@ export function render(node: VChild | VChild[], index?: number): ReactNode {
   else {
     const props = attrProps(node, (k) => (tag === "option" && k === "selected") || (tag === "details" && k === "open"));
     if (key !== null) props.key = key;
-    if (tag === "details" && "open" in node.attrs) props.ref = openDetails;
+    if (tag === "details" && "open" in node.attrs) {
+      // the page arrives with it open; in the page the attribute is the reader's, so React is told not to compare it
+      if (onServer()) props.open = true;
+      else props.ref = openDetails;
+      props.suppressHydrationWarning = true;
+    }
     element = createElement(tag, props, ...node.children.map((c, i) => render(c, i)));
   }
   elements.set(node, element);

@@ -9,13 +9,14 @@
     status,
     title,
     detail,
+    live = true,
     class: className,
     children,
     ...rest
   }: CalloutProps & Omit<HTMLAttributes<HTMLDivElement>, "class" | "title"> & { children?: Snippet } = $props();
 </script>
 
-<div role={calloutRole(status)} {...rest} class={CALLOUT.root(status, className)}>
+<div role={live ? calloutRole(status) : undefined} {...rest} class={CALLOUT.root(status, className)}>
   <View node={calloutHead({ status, title, detail })} />
   {#if children}<div data-part="actions" class={CALLOUT.actions}>{@render children()}</div>{/if}
 </div>

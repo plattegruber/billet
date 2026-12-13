@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTape } from "../src/core/charts/run-tape";
 import { h } from "../src/core/vnode";
 import { Button } from "../src/react/button";
+import { Callout } from "../src/react/callout";
 import { Checkbox } from "../src/react/checkbox";
 import { Switch } from "../src/react/switch";
 import { render } from "../src/react/view";
+import SvelteCallout from "../src/svelte/Callout.svelte";
 import View from "../src/svelte/View.svelte";
 import ButtonForm from "./fixtures/ButtonForm.svelte";
 import { reactive } from "./fixtures/props.svelte";
@@ -92,6 +94,29 @@ describe.each(["react", "svelte"] as const)("%s Button while pending", (shell) =
     click(button);
     expect(button.disabled).toBe(true);
     expect(onsubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(["react", "svelte"] as const)("%s Callout", (shell) => {
+  const draw = (props: { live?: boolean }) =>
+    (shell === "react"
+      ? react(<Callout status="failed" title="Build failed" {...props} />)
+      : svelte(SvelteCallout, { status: "failed", title: "Build failed", ...props })
+    ).el.firstElementChild as HTMLElement;
+
+  it("announces itself unless told the surroundings already do: live={false} writes no role and no stray attribute", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(draw({}).getAttribute("role")).toBe("alert");
+    expect(draw({ live: true }).getAttribute("role")).toBe("alert");
+    const quiet = draw({ live: false });
+    expect(quiet.hasAttribute("role")).toBe(false);
+    expect(quiet.hasAttribute("live")).toBe(false);
+    expect(quiet.textContent).toContain("Build failed");
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    error.mockRestore();
+    warn.mockRestore();
   });
 });
 

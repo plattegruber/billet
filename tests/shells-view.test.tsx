@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The two renderers every component goes through, mounted: what React and Svelte do with a VNode over time.
 import { act, isValidElement, type ReactElement, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { disclosure } from "../src/core/ui/disclosure";
@@ -255,6 +256,100 @@ describe.each(SHELLS)("%s renderer: native form controls", (shell) => {
     expect(c.box.checked).toBe(false);
     c.formEl.reset();
     expect(c.text.value).toBe("new default");
+    expect(c.box.checked).toBe(true);
+    expect(c.select.value).toBe("a");
+  });
+
+  it("a box, a radio and a select keep what they show when the default changes, touched or not; reset goes to the new default", () => {
+    // the browser alone lets a default that moves to another radio or option take the reader's choice away
+    const choices = (radio?: string, selected?: string, multi: string[] = [], checked = false) =>
+      h(
+        "form",
+        null,
+        h("input", { key: "c", type: "checkbox", name: "c", checked }),
+        ["x", "y", "z"].map((v) => h("input", { key: v, type: "radio", name: "r", value: v, checked: radio === v })),
+        h(
+          "select",
+          { key: "s", name: "s" },
+          ["a", "b", "c"].map((v) => h("option", { value: v, selected: selected === v }, v)),
+        ),
+        h(
+          "select",
+          { key: "m", name: "m", multiple: true },
+          ["a", "b", "c"].map((v) => h("option", { value: v, selected: multi.includes(v) }, v)),
+        ),
+      );
+    const read = (q: ReturnType<typeof show>["q"]) => ({
+      box: q("[name=c]").checked,
+      radio: ["x", "y", "z"].filter((v) => q(`[value=${v}]`).checked).join(),
+      select: q<HTMLSelectElement>("[name=s]").value,
+      multi: chosen(q<HTMLSelectElement>("[name=m]")).join(),
+    });
+
+    // not touched: what is shown stays; the view changes a box, a radio or a select by giving it a new key
+    const untouched = show(shell, choices("x", "b", ["a", "c"], true));
+    untouched.draw(choices("y", "a", ["b"], false));
+    expect(read(untouched.q)).toEqual({ box: true, radio: "x", select: "b", multi: "a,c" });
+    untouched.q<HTMLFormElement>("form").reset();
+    expect(read(untouched.q)).toEqual({ box: false, radio: "y", select: "a", multi: "b" });
+    // after a reset too
+    untouched.draw(choices("x", "b", ["a", "c"], true));
+    expect(read(untouched.q)).toEqual({ box: false, radio: "y", select: "a", multi: "b" });
+
+    // touched: the reader's choice is neither the old default nor the new one
+    const { q, draw } = show(shell, choices("x", "b", ["a"]));
+    q("[value=z]").click();
+    choose(q<HTMLSelectElement>("[name=s]"), "c");
+    choose(q<HTMLSelectElement>("[name=m]"), "c");
+    draw(choices("y", "a", ["b"], true));
+    expect(read(q)).toEqual({ box: false, radio: "z", select: "c", multi: "c" });
+    // defaults that are taken away, or arrive where there were none
+    draw(choices());
+    expect(read(q)).toEqual({ box: false, radio: "z", select: "c", multi: "c" });
+    draw(choices("x", "b", ["a", "b"], true));
+    expect(read(q)).toEqual({ box: false, radio: "z", select: "c", multi: "c" });
+    q<HTMLFormElement>("form").reset();
+    expect(read(q)).toEqual({ box: true, radio: "x", select: "b", multi: "a,b" });
+    draw(choices());
+    q<HTMLFormElement>("form").reset();
+    expect(read(q)).toEqual({ box: false, radio: "", select: "a", multi: "" });
+  });
+
+  it("an option that arrives later marked `selected` does not take the choice; it is what reset goes to", () => {
+    const pick = (late: boolean) =>
+      h(
+        "select",
+        { name: "s" },
+        h("option", { value: "a" }, "A"),
+        h("option", { value: "b", selected: !late }, "B"),
+        late && h("option", { key: "late", value: "c", selected: true }, "C"),
+      );
+    const { q, draw } = show(shell, h("form", null, pick(false)));
+    const select = q<HTMLSelectElement>("select");
+    choose(select, "a");
+    draw(h("form", null, pick(true)));
+    expect([...select.options].map((o) => o.value)).toEqual(["a", "b", "c"]);
+    expect(select.value).toBe("a");
+    q<HTMLFormElement>("form").reset();
+    expect(select.value).toBe("c");
+  });
+
+  it("an untouched textarea follows its text, a typed one keeps the reader's, and elements inside one are not its text", () => {
+    const area = (text: string, rows = 2) => h("form", null, h("textarea", { name: "ta", rows }, text));
+    const { q, draw } = show(shell, area("first"));
+    const el = q<HTMLTextAreaElement>("textarea");
+    draw(area("second", 4));
+    expect([el.value, el.defaultValue, el.rows]).toEqual(["second", "second", 4]);
+    type(el, "typed");
+    draw(area("third", 5));
+    expect([el.value, el.defaultValue, el.rows]).toEqual(["typed", "third", 5]);
+    draw(area("", 5));
+    expect([el.value, el.defaultValue]).toEqual(["typed", ""]);
+    q<HTMLFormElement>("form").reset();
+    expect(el.value).toBe("");
+    // only the text directly inside is the default, as the browser reads it
+    const odd = show(shell, h("textarea", null, "a", h("b", null, "x"), "b"));
+    expect(odd.q<HTMLTextAreaElement>("textarea").value).toBe("ab");
   });
 
   it("a control the reader has not touched follows a default that changes", () => {
@@ -424,6 +519,76 @@ describe.each(SHELLS)("%s renderer: `open` on details is a request, never a stat
     expect(summary.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     expect(summary.querySelector('[data-part="summary"]')?.textContent).toBe("Run tests");
     expect(details.querySelector('[data-part="body"]')?.textContent).toBe("output");
+  });
+});
+
+/* ── a page that came from a server (React) ────────────────────────────────── */
+
+describe("react renderer: taking over markup a server sent", () => {
+  const page = () =>
+    h(
+      "form",
+      null,
+      h("input", { type: "text", name: "t", value: "draft", size: 0 }),
+      h("input", { type: "checkbox", name: "c", checked: true }),
+      h("input", { type: "radio", name: "r", value: "x", checked: true }),
+      h("input", { type: "radio", name: "r", value: "y" }),
+      h(
+        "select",
+        { name: "s", size: 1 },
+        h("option", { value: "a" }, "A"),
+        h("option", { value: "b", selected: true }, "B"),
+      ),
+      h("textarea", { name: "ta", rows: 3 }, "one\ntwo"),
+      disclosure({ summary: "Run tests", open: true }, "output"),
+    );
+  /** What `render` makes where there is no document, as the same module does on a server. */
+  function serverMarkup() {
+    const doc = globalThis.document;
+    vi.stubGlobal("document", undefined);
+    try {
+      return renderToString(render(page()));
+    } finally {
+      vi.stubGlobal("document", doc);
+    }
+  }
+
+  it("hydrates without a mismatch, keeps what the reader did before the script arrived, and resets to the defaults", () => {
+    const el = document.body.appendChild(document.createElement("div"));
+    el.innerHTML = serverMarkup();
+    const q = <T extends Element = HTMLInputElement>(selector: string) => el.querySelector<T>(selector)!;
+    const nodes = [q("[name=t]"), q("[name=c]"), q("select"), q("textarea"), q("details")];
+    expect(q("[name=t]").value).toBe("draft");
+    expect(q<HTMLTextAreaElement>("textarea").value).toBe("one\ntwo");
+    expect(q<HTMLDetailsElement>("details").open).toBe(true);
+    // the reader was faster than the script
+    q("[name=t]").value = "early";
+    q("[name=c]").click();
+    q("[value=y]").click();
+    q<HTMLSelectElement>("select").value = "a";
+    q<HTMLTextAreaElement>("textarea").value = "early text";
+
+    const recoverable: unknown[] = [];
+    let root!: Root;
+    act(() => {
+      root = hydrateRoot(el, render(page()), { onRecoverableError: (error) => recoverable.push(error) });
+    });
+    cleanups.push(() => act(() => root.unmount()));
+    expect(recoverable).toEqual([]);
+    expect([q("[name=t]"), q("[name=c]"), q("select"), q("textarea"), q("details")]).toEqual(nodes);
+    expect(q("[name=t]").value).toBe("early");
+    expect(q("[name=c]").checked).toBe(false);
+    expect(q("[value=y]").checked).toBe(true);
+    expect(q<HTMLSelectElement>("select").value).toBe("a");
+    expect(q<HTMLTextAreaElement>("textarea").value).toBe("early text");
+    expect(q("[name=t]").getAttribute("size")).toBe("0");
+    q<HTMLFormElement>("form").reset();
+    expect(q("[name=t]").value).toBe("draft");
+    expect(q("[name=c]").checked).toBe(true);
+    expect(q("[value=x]").checked).toBe(true);
+    expect(q<HTMLSelectElement>("select").value).toBe("b");
+    expect(q<HTMLTextAreaElement>("textarea").value).toBe("one\ntwo");
+    // console.error and console.warn are checked after every test: React reported no attribute that differs
   });
 });
 

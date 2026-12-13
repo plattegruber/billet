@@ -20,19 +20,24 @@ import {
   type SessionUpdate,
   type Stream,
 } from "@agentclientprotocol/sdk";
-import { acpClientCapabilities } from "../src/core/chat/acp";
+import { acpAnswer, acpClientCapabilities, acpElicitation, acpPrompt, acpSetOption } from "../src/core/chat/acp";
 import { connectAcpChat, createAcpChat, type AcpChat, type AcpChatLink } from "../src/core/chat/acp-chat";
 import {
+  createChatState,
   findTool,
+  type ChatAsk,
   type ChatFormAsk,
   type ChatItem,
   type ChatMessage,
   type ChatNotice,
+  type ChatOption,
   type ChatQuestion,
 } from "../src/core/chat/chat-model";
 import { readSchemaValues } from "../src/core/ui/schema-fields";
 
 const SESSION = "sess_1";
+const PERMISSION = "session/request_permission";
+const ELICITATION = "elicitation/create";
 
 /** A message as it crossed the wire, and who sent it. */
 interface Frame {
@@ -407,6 +412,11 @@ describe("ACP over the real SDK: answering the agent's questions", () => {
       result: { action: "accept", content: { question_0: "dayjs", dryRun: true } },
     });
     expect(t.reply(second)).toEqual({ jsonrpc: "2.0", id: 1, result: { action: "accept", content: {} } });
+    // and that is what the agent's own code was handed, through the SDK's validation of the response
+    expect(t.marks).toEqual([
+      { action: "accept", content: { question_0: "dayjs", dryRun: true } },
+      { action: "accept", content: {} },
+    ]);
   });
 
   it("decline: the agent is told the reader declined, with no content", async () => {
@@ -464,6 +474,47 @@ describe("ACP over the real SDK: answering the agent's questions", () => {
     expect(t.chat.get()).toMatchObject({ turn: "idle", turns: [] });
     expect(notices(t.chat).at(-1)).toMatchObject({ reason: "cancelled" });
     expect(findTool(t.chat.get(), "call_1")).toMatchObject({ status: "idle", note: "Stopped" });
+    // the protocol's order: the pending permission is answered before the prompt's own answer comes back
+    const order = t.frames.map((frame) => `${frame.from} ${frame.method ?? `reply ${String(frame.id)}`}`);
+    expect(order.slice(order.indexOf("agent session/request_permission"))).toEqual([
+      "agent session/request_permission",
+      "client session/cancel",
+      "client reply 0",
+      "agent reply 2",
+    ]);
+  });
+
+  it("Stop with a permission open, and an agent that ends the turn at once: the permission is answered all the same", async () => {
+    const t = await connect({
+      prompt: async (ctx) => {
+        const asked = ctx.client.request("session/request_permission", permission("call_1", "npm test"));
+        void asked.then(
+          (answer) => t.mark(answer),
+          (error: RequestError) => t.mark(["rejected", error.code]),
+        );
+        // this agent does not wait for the answer: the cancellation alone ends its turn
+        await t.until(() => t.marks.some((mark) => Array.isArray(mark) && mark[0] === "session/cancel"));
+        return { stopReason: "cancelled" };
+      },
+    });
+    const done = t.link.send("Run the tests");
+    await t.until(() => open(t.chat).length === 1);
+    t.link.stop();
+    expect(open(t.chat), "the answer is given in the same step, before anything comes back").toEqual([]);
+    await done;
+    expect(t.chat.get()).toMatchObject({ turn: "idle", turns: [] });
+    // The agent answered the prompt without waiting, so on the wire its answer may pass the client's (the SDK writes
+    // one message at a time, and the notification went first). The MUST is that the request is answered `cancelled`:
+    // it is, exactly once, and the agent's own code receives it, not a rejection, though its turn is over.
+    await t.until(() => t.marks.length === 2);
+    const [request] = t.sent("agent", "session/request_permission");
+    expect(t.reply(request)).toEqual({ jsonrpc: "2.0", id: 0, result: { outcome: { outcome: "cancelled" } } });
+    expect(t.marks).toEqual([["session/cancel", { sessionId: SESSION }], { outcome: { outcome: "cancelled" } }]);
+    expect(t.sent("client", "session/cancel")).toHaveLength(1);
+    expect(t.frames.filter((frame) => frame.from === "client" && frame.method === undefined)).toHaveLength(1);
+    expect(t.reply(t.sent("client", "session/prompt")[0])).toMatchObject({ result: { stopReason: "cancelled" } });
+    expect(questions(t.chat)[0]).toMatchObject({ outcome: "cancelled", status: "idle" });
+    expect(notices(t.chat).filter((notice) => notice.status === "failed")).toEqual([]);
   });
 
   it("the agent withdraws a permission with a cancellation signal: the question closes, the answer is cancelled", async () => {
@@ -685,6 +736,10 @@ describe("ACP over the real SDK: answering the agent's questions", () => {
     });
     expect(questions(t.chat)).toHaveLength(1);
     expect(questions(t.chat)[0].outcome).toBe("cancelled");
+    expect(t.marks).toEqual([["session/cancel", { sessionId: SESSION }], { outcome: { outcome: "cancelled" } }]);
+    // the reader never saw a card to answer: it was closed in the same step it was opened
+    expect(t.sent("client", "session/cancel")).toHaveLength(1);
+    expect(t.chat.get()).toMatchObject({ turn: "idle", turns: [] });
   });
 
   for (const how of ["the transport ends", "the client closes the connection"] as const)
@@ -716,7 +771,7 @@ describe("ACP over the real SDK: answering the agent's questions", () => {
       expect(t.chat.get()).toMatchObject({ turn: "failed", turns: [] });
       const failed = notices(t.chat).filter((notice) => notice.status === "failed");
       expect(failed).toHaveLength(1);
-      expect(failed[0].title).toMatch(/^(Connection lost|ACP connection closed)$/);
+      expect(failed[0].title).toBe("Connection lost");
       expect(findTool(t.chat.get(), "call_1")).toMatchObject({ status: "idle", note: "Stopped" });
       // nobody is left to answer: nothing more is written
       expect(t.frames.slice(framesBefore).filter((frame) => frame.from === "client")).toEqual([]);
@@ -1099,5 +1154,130 @@ describe("ACP over the real SDK: connectAcpChat", () => {
     expect(notices(t.chat)).toMatchObject([{ status: "failed", title: "Model could not be changed" }]);
     expect(notices(t.chat)[0].detail).toContain("That model is not available");
     expect(t.chat.get().turn).toBe("idle");
+  });
+});
+
+/* ── the SDK's own validators ── */
+
+describe("ACP over the real SDK: what the edge produces passes the SDK's validators", () => {
+  // The validators are not part of the SDK's public entry points: they are read from where the package keeps them.
+  const ZOD = "../node_modules/@agentclientprotocol/sdk/dist/v1/schema/zod.gen.js";
+  interface Validator {
+    safeParse: (value: unknown) => { success: boolean; data?: unknown; error?: unknown };
+  }
+  const load = async () => (await import(/* @vite-ignore */ ZOD)) as Record<string, Validator>;
+  const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+  it("every answer to a question is one the protocol has, with nothing the validator would strip", async () => {
+    const z = await load();
+    const options: ChatAsk = { type: "options", options: [{ id: "allow", label: "Allow", intent: "allow" }] };
+    const form = acpElicitation(createChatState(), FORM).ask as ChatFormAsk;
+    const page = acpElicitation(createChatState(), PAGE).ask;
+    const filled = readSchemaValues(form.fields, {
+      question_0: { value: "", other: "Temporal", otherChosen: true },
+      question_1: { value: ["Chrome"], other: "Ladybird", otherChosen: true },
+      retries: { value: "3" },
+      ratio: { value: "0.25" },
+      dryRun: { value: false },
+      notes: { value: "none" },
+    });
+    expect(filled.errors).toEqual({});
+    const answers: [string, string, unknown][] = [
+      ["zRequestPermissionResponse", "selected", acpAnswer(PERMISSION, options, { type: "option", optionId: "allow" })],
+      ["zRequestPermissionResponse", "cancelled", acpAnswer(PERMISSION, options, { type: "cancel" })],
+      ["zRequestPermissionResponse", "withdrawn", acpAnswer(PERMISSION, options, { type: "withdrawn" })],
+      ["zCreateElicitationResponse", "form", acpAnswer(ELICITATION, form, { type: "form", values: filled.values })],
+      ["zCreateElicitationResponse", "empty form", acpAnswer(ELICITATION, form, { type: "form", values: {} })],
+      ["zCreateElicitationResponse", "page", acpAnswer(ELICITATION, page, { type: "accept" })],
+      ["zCreateElicitationResponse", "decline", acpAnswer(ELICITATION, form, { type: "decline" })],
+      ["zCreateElicitationResponse", "cancel", acpAnswer(ELICITATION, form, { type: "cancel" })],
+      ["zCreateElicitationResponse", "withdrawn", acpAnswer(ELICITATION, page, { type: "withdrawn" })],
+    ];
+    for (const [schema, name, answer] of answers) {
+      expect(answer, name).not.toBeNull();
+      const parsed = z[schema].safeParse(wire(answer));
+      expect(parsed.success, `${name}: ${String(parsed.error)}`).toBe(true);
+      expect(parsed.data, name).toEqual(wire(answer));
+    }
+    expect(wire(answers[3][2])).toEqual({
+      action: "accept",
+      content: {
+        question_0_custom: "Temporal",
+        question_1: ["Chrome"],
+        question_1_custom: "Ladybird",
+        retries: 3,
+        ratio: 0.25,
+        dryRun: false,
+        notes: "none",
+      },
+    });
+    // the validators do refuse what the protocol does not have
+    expect(z.zRequestPermissionResponse.safeParse({ outcome: { outcome: "approved" } }).success).toBe(false);
+    expect(z.zRequestPermissionResponse.safeParse({ outcome: { outcome: "selected" } }).success).toBe(false);
+    expect(z.zCreateElicitationResponse.safeParse({ decision: "accept" }).success).toBe(false);
+    expect(z.zCreateElicitationResponse.safeParse({ action: "accept", content: { a: { b: 1 } } }).success).toBe(false);
+  });
+
+  it("every request and notification the edge builds is one the protocol has", async () => {
+    const z = await load();
+    const select: ChatOption = {
+      id: "model",
+      label: "Model",
+      kind: "select",
+      value: "opus",
+      choices: [
+        { value: "opus", label: "Opus" },
+        { value: "haiku", label: "Haiku" },
+      ],
+    };
+    const toggle: ChatOption = { id: "fast", label: "Fast mode", kind: "toggle", value: false };
+    const prompt = acpPrompt(
+      "See",
+      [
+        { type: "file", name: "C:\\work\\a b.ts", text: "export {}", mime: "text/typescript" },
+        { type: "file", name: "/work/b#1.ts" },
+        { type: "image", src: "data:image/png;base64,iVBORw0KGgo=" },
+        { type: "image", src: "https://example.com/a.png" },
+        { type: "link", href: "https://example.com/spec", label: "The spec", detail: "v2" },
+        { type: "text", text: "and this" },
+      ],
+      { image: true, embeddedContext: true },
+    );
+    expect(prompt.map((block) => block.type)).toEqual([
+      "text",
+      "resource",
+      "resource_link",
+      "image",
+      "resource_link",
+      "resource_link",
+      "text",
+    ]);
+    const built: [string, unknown][] = [
+      ["zPromptRequest", { sessionId: SESSION, prompt }],
+      ["zPromptRequest", { sessionId: SESSION, prompt: acpPrompt("See", [{ type: "file", name: "a.md", text: "x" }]) }],
+      ...prompt.map((block): [string, unknown] => ["zContentBlock", block]),
+      ["zSetSessionConfigOptionRequest", acpSetOption(select, "haiku", SESSION)?.params],
+      ["zSetSessionConfigOptionRequest", acpSetOption(toggle, true, SESSION)?.params],
+      ["zSetSessionModeRequest", acpSetOption(select, "haiku", SESSION, true)?.params],
+      ["zCancelNotification", { sessionId: SESSION }],
+      ["zInitializeRequest", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: acpClientCapabilities() }],
+    ];
+    for (const [schema, value] of built) {
+      expect(value, schema).toBeDefined();
+      const parsed = z[schema].safeParse(wire(value));
+      expect(parsed.success, `${schema} ${JSON.stringify(value)}: ${String(parsed.error)}`).toBe(true);
+      expect(parsed.data, schema).toMatchObject(wire(value) as object);
+    }
+    // the capabilities claim forms, pages and notices, and nothing the chat does not do (files, terminals)
+    for (const capabilities of [acpClientCapabilities(), acpClientCapabilities({ url: false })]) {
+      const parsed = z.zClientCapabilities.safeParse(wire(capabilities));
+      expect(parsed.success).toBe(true);
+      expect(parsed.data).toMatchObject({
+        ...(wire(capabilities) as object),
+        fs: { readTextFile: false, writeTextFile: false },
+        terminal: false,
+      });
+    }
+    expect(z.zContentBlock.safeParse({ type: "resource_link" }).success).toBe(false);
   });
 });

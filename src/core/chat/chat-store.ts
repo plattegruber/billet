@@ -363,8 +363,13 @@ export function createChat(options: ChatStoreOptions = {}): ChatStore {
     if (turns.length === 0) {
       // no turn to end, but a question, a page or a tool may have been waiting on the agent all the same
       next = stopWork(next);
+      // a turn that has just failed with an error already told the reader; closing after it adds no second notice
+      const last = next.items[next.items.length - 1];
+      const told = last?.kind === "notice" && last.status === "failed" && last.reason === "error";
       if (next !== state)
-        next = { ...addNotice(next, { status: "failed", title: message, reason: "error" }), turn: "failed" };
+        next = told
+          ? { ...next, turn: "failed" }
+          : { ...addNotice(next, { status: "failed", title: message, reason: "error" }), turn: "failed" };
     }
     commit(next);
   };
