@@ -15,7 +15,7 @@
     dock?: Snippet;
     /** The content region scrolls. Default true; false when the child brings its own scroller (a `ScrollFollow`) and should fill the region. */
     scroll?: boolean;
-    /** Draw the aside and the main column as page landmarks. Default true; false for a frame shown inside another page. */
+    /** Draw the bar, the aside and the main column as page landmarks. Default true; false for a frame shown inside another page. */
     landmarks?: boolean;
     class?: string;
     children?: Snippet;
@@ -34,7 +34,11 @@
 </script>
 
 <div {...rest} class={FRAME.root(className)}>
-  {#if bar}<header data-part="bar" class={FRAME.bar}>{@render bar()}</header>{/if}
+  {#if bar}
+    <svelte:element this={landmarks ? "header" : "div"} data-part="bar" class={FRAME.bar}>
+      {@render bar()}
+    </svelte:element>
+  {/if}
   <div class={FRAME.body}>
     {#if aside}
       <svelte:element this={landmarks ? "aside" : "div"} data-part="aside" class={FRAME.aside(side)}>

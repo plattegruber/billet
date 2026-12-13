@@ -9,6 +9,9 @@ export type InputGroupProps = ReactProps<InputGroupOptions> &
     /** Shown after the control: a unit, a `Kbd`, a button. */
     end?: ReactNode;
   };
+// `end={busy && <Spinner />}` hands over `false`: that is no addon, not an empty one taking up its padding.
+const shown = (node: ReactNode) => node != null && typeof node !== "boolean" && node !== "";
+
 /**
  * One frame around a bare control and what is attached to it. The child is your own `<input>` or `<textarea>`
  * carrying `inputGroupControlClass()` from the core, so every native attribute and the `ref` stay yours:
@@ -23,13 +26,13 @@ export type InputGroupProps = ReactProps<InputGroupOptions> &
 export function InputGroup({ start, end, invalid, size, className, children, ...props }: InputGroupProps) {
   return (
     <div {...props} className={INPUT_GROUP.root({ invalid, size, class: className })}>
-      {start != null && (
+      {shown(start) && (
         <span data-part="addon" className={INPUT_GROUP.addon}>
           {start}
         </span>
       )}
       {children}
-      {end != null && (
+      {shown(end) && (
         <span data-part="addon" className={INPUT_GROUP.addon}>
           {end}
         </span>

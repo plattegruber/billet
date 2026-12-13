@@ -46,7 +46,11 @@ export function Panel({
               {title}
             </Heading>
           )}
-          {actions && <div className={PANEL.actions}>{actions}</div>}
+          {actions && (
+            <div data-part="actions" className={PANEL.actions}>
+              {actions}
+            </div>
+          )}
         </header>
       )}
       <div

@@ -40,7 +40,7 @@
       {#if title}
         <svelte:element this={`h${level}`} data-part="title" class={PANEL.title}>{title}</svelte:element>
       {/if}
-      {#if actions}<div class={PANEL.actions}>{@render actions()}</div>{/if}
+      {#if actions}<div data-part="actions" class={PANEL.actions}>{@render actions()}</div>{/if}
     </header>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

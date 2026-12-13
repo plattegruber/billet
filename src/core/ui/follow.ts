@@ -4,7 +4,7 @@ import { isPinnedToBottom } from "./log-stream";
 export interface FollowOptions {
   /** Called when the reader leaves the end (false) or comes back to it (true). Not called for the initial state. */
   onPinnedChange?: (pinned: boolean) => void;
-  /** How many pixels from the end still count as "at the end". Default 24. */
+  /** How many pixels from the end still count as "at the end". Default 24, at least 1. Read at every check, so it may be a getter. */
   threshold?: number;
 }
 
@@ -31,29 +31,27 @@ export function scrollToEnd(el: HTMLElement, { smooth }: { smooth?: boolean } = 
 /**
  * Keep a scroll container at its end while the reader is at the end: a transcript or a log that follows new output.
  * It starts pinned and scrolled to the end, and follows new children, text that grows inside an existing child and
- * late layout changes (an image loading). A reader who scrolls up is left alone until they return to the end or
- * `scrollToEnd` is called. Returns a cleanup function.
+ * late layout changes (an image loading). A reader who scrolls up is left alone until they return to the end, the
+ * content shrinks back to where they are, or `scrollToEnd` is called. Returns a cleanup function.
  */
-export function attachFollow(el: HTMLElement, { onPinnedChange, threshold = PIN_SLACK }: FollowOptions = {}) {
+export function attachFollow(el: HTMLElement, options: FollowOptions = {}) {
   let pinned = true;
   let lastTop = 0;
   const setPinned = (next: boolean) => {
     if (next === pinned) return;
     pinned = next;
-    onPinnedChange?.(next);
+    options.onPinnedChange?.(next);
   };
+  // Below 1 px nothing would count as the end: scroll positions are fractional on a zoomed or dense display.
   const atEnd = () =>
     isPinnedToBottom({
       scrollHeight: el.scrollHeight,
-      scrollTop: el.scrollTop + threshold - PIN_SLACK,
+      scrollTop: el.scrollTop + Math.max(1, options.threshold ?? PIN_SLACK) - PIN_SLACK,
       clientHeight: el.clientHeight,
     });
   const toEnd = () => {
     el.scrollTop = el.scrollHeight;
     lastTop = el.scrollTop;
-  };
-  const follow = () => {
-    if (pinned) toEnd();
   };
   // Only a move away from the end unpins: content that grew, or a glide towards the end, leaves the reader
   // short of the end for a moment without them having asked to stop.
@@ -66,6 +64,12 @@ export function attachFollow(el: HTMLElement, { onPinnedChange, threshold = PIN_
   const pin = () => {
     lastTop = el.scrollTop;
     setPinned(true);
+  };
+  // A change can also bring the end back to a reader who had left it (the transcript was cleared, a message
+  // collapsed) without moving them, so no scroll event says so. A hidden container has no end to be at.
+  const follow = () => {
+    if (pinned) toEnd();
+    else if (el.clientHeight > 0 && atEnd()) pin();
   };
 
   // Size changes that are not DOM changes (an image arriving, a disclosure opening, the container itself resizing).

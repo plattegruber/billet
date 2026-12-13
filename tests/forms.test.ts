@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Form recipes and the field wiring. The recipes are class strings, so what is asserted is the hooks a consumer
 // (and the shells) rely on: which state each part answers to, and that a consumer's class still wins.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHOICE } from "../src/core/ui/choice";
 import {
   CHECKBOX,
@@ -16,7 +16,7 @@ import {
   textareaClass,
   wireField,
 } from "../src/core/ui/field";
-import { FIELDSET } from "../src/core/ui/fieldset";
+import { FIELDSET, onFormReset } from "../src/core/ui/fieldset";
 import { INPUT_GROUP, inputGroupControlClass } from "../src/core/ui/input-group";
 import { RADIO } from "../src/core/ui/radio";
 import { SEGMENTED } from "../src/core/ui/segmented";
@@ -35,6 +35,30 @@ describe("inputClass and textareaClass", () => {
     expect(tokens(inputClass({ invalid: true }))).toContain("border-fail");
     expect(tokens(inputClass({ invalid: true }))).not.toContain("border-line");
     expect(tokens(inputClass())).toContain("border-line");
+  });
+  it("an invalid control keeps the fail tone under the pointer", () => {
+    // `hover:border-ink-3` comes later in the stylesheet than `border-fail`, so left in it repaints the hairline
+    const failing = [
+      inputClass({ invalid: true }),
+      textareaClass({ invalid: true }),
+      SELECT.select({ invalid: true }),
+      INPUT_GROUP.root({ invalid: true }),
+    ];
+    for (const cls of failing) {
+      expect(tokens(cls)).toContain("hover:border-fail");
+      expect(tokens(cls)).not.toContain("hover:border-ink-3");
+    }
+    for (const cls of [inputClass(), textareaClass(), SELECT.select(), INPUT_GROUP.root()]) {
+      expect(tokens(cls)).toContain("hover:border-ink-3");
+      expect(tokens(cls)).not.toContain("hover:border-fail");
+    }
+  });
+  it("a focused readonly control keeps its ink hairline when the pointer is over it", () => {
+    // the readonly hover rule is more specific than plain `focus-visible:border-ink`, so focus is restated for it
+    for (const cls of [inputClass(), textareaClass()])
+      expect(tokens(cls)).toEqual(
+        expect.arrayContaining(["focus-visible:border-ink", "[&[readonly]]:focus-visible:border-ink"]),
+      );
   });
   it("a textarea is a fixed box by default and sizes itself with autosize", () => {
     const fixed = tokens(textareaClass());
@@ -61,7 +85,9 @@ describe("RADIO", () => {
     expect(tokens(RADIO.root("gap-3"))).toContain("gap-3");
   });
   it("is told from a checkbox by its mark: a square that appears when chosen, in a frame that does not fill", () => {
-    expect(tokens(RADIO.dot)).toEqual(expect.arrayContaining(["size-2", "bg-ink", "scale-0"]));
+    // an 8px square made of borders: a background would be repainted away in a forced-colours mode
+    expect(tokens(RADIO.dot)).toEqual(expect.arrayContaining(["size-0", "border-4", "border-ink", "scale-0"]));
+    expect(tokens(RADIO.dot).some((t) => t.startsWith("bg-"))).toBe(false);
     expect(tokens(RADIO.box)).toContain("peer-checked:*:scale-100");
     expect(tokens(RADIO.box)).not.toContain("peer-checked:bg-ink");
     expect(tokens(CHECKBOX.box)).toContain("peer-checked:bg-ink");
@@ -96,6 +122,11 @@ describe("CHOICE", () => {
     );
     expect(tokens(CHOICE.root("w-full"))).toContain("w-full");
   });
+  it("only a card that can be chosen, and is not, answers the pointer", () => {
+    expect(tokens(CHOICE.root())).toContain("has-enabled:not-has-checked:hover:border-ink-3");
+    // a bare hover rule would repaint a disabled card, and (being later in the sheet) a chosen one
+    expect(tokens(CHOICE.root())).not.toContain("hover:border-ink-3");
+  });
   it("draws the radio's or the checkbox's own frame, and leaves the focus ring to the card", () => {
     expect(tokens(CHOICE.mark())).toContain("peer-checked:*:scale-100");
     expect(tokens(CHOICE.mark("radio"))).toContain("peer-checked:*:scale-100");
@@ -121,6 +152,10 @@ describe("INPUT_GROUP", () => {
       ]),
     );
     expect(root).not.toContain("has-disabled:opacity-45");
+  });
+  it("the frame becomes a well around a readonly control, as a readonly Input does", () => {
+    expect(tokens(INPUT_GROUP.root())).toContain("has-[[readonly]]:bg-sunk");
+    expect(tokens(inputClass())).toContain("[&[readonly]]:bg-sunk");
   });
   it("invalid and size", () => {
     expect(tokens(INPUT_GROUP.root({ invalid: true }))).toContain("border-fail");
@@ -167,6 +202,65 @@ describe("SEGMENTED", () => {
     );
     expect(SEGMENTED.input).toBe("sr-only");
     expect(SEGMENTED.legend).toBe("sr-only");
+  });
+  it("a cell never shrinks under its text, and only one that can be chosen answers the pointer", () => {
+    const cell = tokens(SEGMENTED.item());
+    expect(cell).toEqual(expect.arrayContaining(["shrink-0", "whitespace-nowrap"]));
+    // with `min-w-0` five cells in a narrow container collapse to their padding and the labels overprint
+    expect(cell).not.toContain("min-w-0");
+    expect(tokens(SEGMENTED.root())).not.toContain("min-w-0");
+    expect(cell).toContain("has-enabled:not-has-checked:hover:text-ink");
+    expect(cell).not.toContain("not-has-checked:hover:text-ink");
+  });
+});
+
+describe("onFormReset", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  const setup = () => {
+    document.body.innerHTML =
+      '<form id="a"><fieldset><input type="radio" name="x" value="1"></fieldset></form><form id="b"></form>';
+    const [a, b] = [...document.querySelectorAll("form")];
+    return { a, b, fieldset: a.querySelector("fieldset")! };
+  };
+  it("reports a reset of the form that owns the fieldset, and of no other", () => {
+    const { a, b, fieldset } = setup();
+    const onReset = vi.fn();
+    onFormReset(fieldset, onReset);
+    b.reset();
+    expect(onReset).not.toHaveBeenCalled();
+    a.reset();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+  it("follows the fieldset to the form it is associated with at the time", () => {
+    const { a, b, fieldset } = setup();
+    const onReset = vi.fn();
+    onFormReset(fieldset, onReset);
+    fieldset.setAttribute("form", "b");
+    a.reset();
+    expect(onReset).not.toHaveBeenCalled();
+    b.reset();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+  it("says nothing when the reset was cancelled, or after cleanup, or outside a form", () => {
+    const { a, fieldset } = setup();
+    const onReset = vi.fn();
+    const off = onFormReset(fieldset, onReset);
+    const cancel = (e: Event) => e.preventDefault();
+    a.addEventListener("reset", cancel);
+    a.reset();
+    expect(onReset).not.toHaveBeenCalled();
+    a.removeEventListener("reset", cancel);
+    off();
+    a.reset();
+    expect(onReset).not.toHaveBeenCalled();
+
+    const loose = document.body.appendChild(document.createElement("fieldset"));
+    const offLoose = onFormReset(loose, onReset);
+    a.reset();
+    expect(onReset).not.toHaveBeenCalled();
+    offLoose();
   });
 });
 

@@ -10,7 +10,7 @@ import { CALLOUT, callout, calloutRole } from "../src/core/ui/callout";
 import { attachCopy, CODE_INLINE_CLASS, codeBlock } from "../src/core/ui/code-block";
 import { cursor, CURSOR_CLASS } from "../src/core/ui/cursor";
 import { diff, diffLines, diffStat, type DiffHunk } from "../src/core/ui/diff";
-import { DISCLOSURE } from "../src/core/ui/disclosure";
+import { DISCLOSURE, isSummaryPress } from "../src/core/ui/disclosure";
 import { DIVIDER, dividerClass } from "../src/core/ui/divider";
 import { EMPTY_STATE, emptyState } from "../src/core/ui/empty-state";
 import { icon, ICONS, type IconName } from "../src/core/ui/icon";
@@ -333,6 +333,23 @@ describe("codeBlock", () => {
     expect(button.getAttribute("aria-label")).toBe("Copy");
     expect(button.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
   });
+  it("everything focusable inside a well that clips draws its focus ring inside itself, where it can be seen", () => {
+    const wells = [
+      codeBlock({ code: "x", title: "a.ts", copy: true }),
+      codeBlock({ code: "x", copy: true }),
+      diff({ path: "a.ts", oldText: "a", newText: "b" }),
+    ];
+    for (const well of wells) {
+      const root = mount(well).firstElementChild!;
+      expect(classes(root)).toContain("overflow-hidden");
+      const stops = [...root.querySelectorAll("button, [tabindex]")];
+      expect(stops.length).toBeGreaterThan(0);
+      for (const stop of stops)
+        expect(classes(stop), stop.tagName).toEqual(
+          expect.arrayContaining(["focus-visible:focus-ring", "focus-visible:-outline-offset-2"]),
+        );
+    }
+  });
   it("inline code is set in the number face on a sunk chip", () => {
     expect(CODE_INLINE_CLASS.split(" ")).toEqual(expect.arrayContaining(["num", "bg-sunk"]));
   });
@@ -440,6 +457,58 @@ describe("attachCopy", () => {
     await settle();
     expect(onCopy).not.toHaveBeenCalled();
     expect(buttons.some((b) => b.hasAttribute("data-copied"))).toBe(false);
+  });
+  it("a write that finishes after cleanup marks nothing, reports nothing and leaves no timer", async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    stubClipboard(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onCopy = vi.fn();
+    const { buttons, off } = setup({ onCopy });
+    buttons[0].click();
+    off();
+    finish();
+    await settle();
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(buttons[0].hasAttribute("data-copied")).toBe(false);
+    expect(buttons[0].getAttribute("aria-label")).toBe("Copy");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("serves only the copy buttons inside its root, not a hook on an element around it", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    const outer = document.createElement("div");
+    outer.setAttribute("data-copy", "");
+    outer.innerHTML = "<pre data-copy-source>outer text</pre><section><p>inside the root</p></section>";
+    document.body.append(outer);
+    const root = outer.querySelector("section")!;
+    disposers.push(attachCopy(root));
+    root.querySelector("p")!.click();
+    await settle();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(outer.hasAttribute("data-copied")).toBe(false);
+  });
+  it("a block inside two controllers (its own shell's and a page-wide one) is copied once and gets its name back", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    const inner = vi.fn();
+    const outer = vi.fn();
+    const { root, buttons } = setup({ onCopy: outer });
+    disposers.push(attachCopy(root.firstElementChild as HTMLElement, { onCopy: inner }));
+    buttons[0].click();
+    await settle();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    // the nearest controller answers; the one further out stays out of it
+    expect(inner.mock.calls).toEqual([["first"]]);
+    expect(outer).not.toHaveBeenCalled();
+    expect(buttons[0].getAttribute("aria-label")).toBe("Copied");
+    vi.advanceTimersByTime(1500);
+    expect(buttons[0].hasAttribute("data-copied")).toBe(false);
+    expect(buttons[0].getAttribute("aria-label")).toBe("Copy");
+    // a block that only the outer controller covers is still its business
+    buttons[1].click();
+    await settle();
+    expect(outer.mock.calls).toEqual([["second\nblock"]]);
   });
   it("ignores clicks that are not on a copy button", async () => {
     const writeText = vi.fn(() => Promise.resolve());
@@ -709,6 +778,36 @@ describe("diff view", () => {
     expect(gutter(added)).toEqual(["", "2"]);
     expect(view().textContent).not.toMatch(/NaN|undefined/);
   });
+  it("widens both number columns together for a long file, so five digits and more keep clear of the sign", () => {
+    // the long number is on one side only: a removal deep in the old file, or an addition deep in the new one
+    const at = (n: number, side: "old" | "new"): DiffHunk => ({
+      oldStart: 7,
+      oldLines: side === "old" ? 2 : 1,
+      newStart: 7,
+      newLines: side === "new" ? 2 : 1,
+      lines: [
+        { kind: "same", text: "a", oldNo: 7, newNo: 7 },
+        side === "old" ? { kind: "remove", text: "b", oldNo: n } : { kind: "add", text: "B", newNo: n },
+      ],
+    });
+    const widths = (n: number, side: "old" | "new" = "old") => {
+      const rows = [...mount(diff({ hunks: [at(n, side)] })).querySelectorAll("[data-kind]")];
+      const all = rows.flatMap((row) =>
+        [row.children[0], row.children[1]].map((c) => classes(c).filter((k) => /^w-/.test(k))),
+      );
+      // every row and both columns share one width, whatever number that row holds
+      expect(new Set(all.map((w) => w.join(" "))).size, `line ${n}`).toBe(1);
+      expect(all[0], `line ${n}`).toHaveLength(1);
+      return Number(all[0][0].slice(2)) * 4;
+    };
+    // 12 px mono digits are 7.2 px wide, and the column has 8 px of padding
+    for (const n of [1, 999, 9999, 10000, 99999, 123456, 1234567, 12345678, 1234567890])
+      for (const side of ["old", "new"] as const)
+        expect(widths(n, side), `${side} line ${n}`).toBeGreaterThanOrEqual(String(n).length * 7.2 + 8);
+    expect(widths(9999)).toBe(widths(1));
+    expect(widths(10000)).toBeGreaterThan(widths(9999));
+    expect(widths(10000, "new")).toBe(widths(10000, "old"));
+  });
   it("keeps the text of a line exactly, as text", () => {
     const root = mount(diff({ oldText: null, newText: "\tif (a < b && c) {\n  <img onerror=x>\n" }));
     const rows = [...root.querySelectorAll("[data-kind]")];
@@ -756,6 +855,8 @@ describe("diff view", () => {
     const root = mount(diff({ path: "a.ts", oldText: "same", newText: "same" }));
     expect(root.querySelectorAll("[data-kind]")).toHaveLength(0);
     expect(root.textContent).toContain("No changes");
+    // nothing to scroll, so it is not a tab stop
+    expect(root.querySelector('[role="group"]')?.hasAttribute("tabindex")).toBe(false);
     expect(root.querySelector(".sr-only")?.textContent).toBe("0 added, 0 removed");
   });
 });
@@ -781,6 +882,12 @@ describe("keyValues", () => {
     const [branch, tokens] = [...mount(keyValues({ items })).querySelectorAll("dd")];
     expect(classes(branch)).not.toContain("num");
     expect(classes(tokens)).toContain("num");
+  });
+  it("numeric and plain rows stand on the same line height, so a list of both stays even", () => {
+    const [branch, tokens] = [...mount(keyValues({ items })).querySelectorAll("dd")];
+    const leading = (el: Element) => classes(el).filter((c) => c.startsWith("leading-"));
+    expect(leading(branch)).toEqual(["leading-5"]);
+    expect(leading(tokens)).toEqual(["leading-5"]);
   });
   it("rows are ruled lines; inline pairs sit side by side", () => {
     const rows = mount(keyValues({ items })).firstElementChild!;
@@ -861,6 +968,26 @@ describe("recipes", () => {
     expect(DISCLOSURE.chevron).toContain("[details[open]>summary>&]:rotate-90");
     expect(DISCLOSURE.chevron).toContain("duration-150");
     expect(DISCLOSURE.root("mt-2")).toContain("mt-2");
+  });
+  it("disclosure: a press on the summary row is the row's; a press on a control inside it is the control's", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<label id="around"><details><summary>Ran <b>3</b> commands <button type="button">Copy</button> <a href="#log">log</a> <a id="bare">no link</a> <input /></summary></details></label><button id="outside">x</button>';
+    document.body.append(root);
+    const summary = root.querySelector("summary")!;
+    const press = (target: Element | null, defaultPrevented = false) =>
+      isSummaryPress({ target, currentTarget: summary, defaultPrevented });
+    expect(press(summary)).toBe(true);
+    expect(press(summary.querySelector("b"))).toBe(true);
+    // an anchor without href is not a link, and a label around the whole thing is not inside the summary
+    expect(press(summary.querySelector("#bare"))).toBe(true);
+    expect(press(summary.querySelector("button"))).toBe(false);
+    expect(press(summary.querySelector('a[href="#log"]'))).toBe(false);
+    expect(press(summary.querySelector("input"))).toBe(false);
+    // already cancelled by a handler inside, or not from inside the summary at all (a portal)
+    expect(press(summary.querySelector("b"), true)).toBe(false);
+    expect(press(root.querySelector("#outside"))).toBe(false);
+    expect(press(null)).toBe(false);
   });
   it("divider: a hairline, with or without a caption", () => {
     expect(dividerClass().split(" ")).toEqual(expect.arrayContaining(["h-px", "bg-line"]));

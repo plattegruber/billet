@@ -3,7 +3,7 @@ import { SEGMENTED, type SegmentedOptions } from "../core/ui/segmented";
 import { type ReactProps } from "./view";
 
 export type SegmentedProps = ReactProps<SegmentedOptions> &
-  Omit<ComponentProps<"fieldset">, "name" | "onChange"> & {
+  Omit<ComponentProps<"fieldset">, "name" | "onChange" | "children"> & {
     /** Called with the value of the cell the reader chose. */
     onChange?: (value: string) => void;
   };
@@ -26,7 +26,7 @@ export function Segmented({
     <fieldset {...props} className={SEGMENTED.root(className)}>
       <legend className={SEGMENTED.legend}>{label}</legend>
       {options.map((o) => (
-        <label key={o.value} className={SEGMENTED.item(size)}>
+        <label key={o.value} data-part="item" className={SEGMENTED.item(size)}>
           <input
             type="radio"
             name={name}

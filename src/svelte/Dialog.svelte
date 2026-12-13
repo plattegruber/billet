@@ -36,7 +36,7 @@
   }}
   onclick={(e) => isBackdropClick(e) && onClose()}
 >
-  <header class={DIALOG.header}>
+  <header data-part="header" class={DIALOG.header}>
     <h2 {id} data-part="title" class={DIALOG.title}>{title}</h2>
     <button
       type="button"
@@ -50,5 +50,5 @@
     </button>
   </header>
   <div data-part="body" class={DIALOG.body}>{@render children?.()}</div>
-  {#if footer}<footer class={DIALOG.footer}>{@render footer()}</footer>{/if}
+  {#if footer}<footer data-part="footer" class={DIALOG.footer}>{@render footer()}</footer>{/if}
 </dialog>

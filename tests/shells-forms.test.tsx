@@ -25,8 +25,10 @@ import FormsControls from "./fixtures/FormsControls.svelte";
 import FormsField from "./fixtures/FormsField.svelte";
 import FormsFieldset from "./fixtures/FormsFieldset.svelte";
 import FormsInputGroup from "./fixtures/FormsInputGroup.svelte";
+import FormsRadio from "./fixtures/FormsRadio.svelte";
 import FormsRadioGroup from "./fixtures/FormsRadioGroup.svelte";
 import FormsSegmented from "./fixtures/FormsSegmented.svelte";
+import FormsToggles from "./fixtures/FormsToggles.svelte";
 import { reactive } from "./fixtures/props.svelte";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,6 +72,10 @@ function svelte<P extends object>(component: any, initial: P = {} as P) {
 
 const click = (el: Element | null | undefined) => {
   act(() => (el as HTMLElement).click());
+  flushSync();
+};
+const reset = (form: HTMLFormElement) => {
+  act(() => form.reset());
   flushSync();
 };
 // MutationObserver callbacks (the field re-wiring) are delivered after the current task
@@ -174,38 +180,72 @@ describe.each(SHELLS)("%s RadioGroup", (shell) => {
     expect(described(fieldset)).toEqual(["Choose a pace"]);
     expect(form.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Choose a pace");
   });
+  it("a form reset goes back to defaultValue", () => {
+    const { form, radio, set } = setup({ defaultValue: "steady" });
+    // untouched, then reset: the default must be a real default, not only a first state
+    reset(form);
+    expect(chosen(form)).toBe("steady");
+    click(radio("fast"));
+    reset(form);
+    expect(chosen(form)).toBe("steady");
+    expect(new FormData(form).get("pace")).toBe("steady");
+    // nothing held outside the DOM is left saying "fast": a re-render does not bring it back
+    set({ hint: "Applies to new runs", options: [...PACE, { value: "max", label: "Max" }] });
+    expect(chosen(form)).toBe("steady");
+  });
+  it("a form reset with no defaultValue leaves nothing chosen", () => {
+    const { form, radio, set } = setup();
+    click(radio("slow"));
+    reset(form);
+    set({ hint: "Applies to new runs", options: [...PACE, { value: "max", label: "Max" }] });
+    expect(chosen(form)).toBeUndefined();
+    expect(new FormData(form).get("pace")).toBeNull();
+  });
   it("lays out in a column, or in a row when asked", () => {
     expect(tokens(setup().form.querySelector("[data-part=body]"))).toContain("flex-col");
     expect(tokens(setup({ orientation: "horizontal" }).form.querySelector("[data-part=body]"))).toContain("flex-wrap");
   });
 });
 
-describe("react Radio", () => {
-  it("forwards native attributes, keeps the native onChange and draws its mark", () => {
+describe.each(SHELLS)("%s Radio", (shell) => {
+  it("forwards native attributes, keeps the native change handler and draws its mark", () => {
     const onChange = vi.fn();
-    const { el } = react(() => (
-      <form>
-        <Radio name="env" value="staging" defaultChecked required aria-describedby="why" onChange={onChange}>
-          Staging
-        </Radio>
-        <Radio name="env" value="prod" className="gap-3">
-          Production
-        </Radio>
-      </form>
-    ));
+    const { el } =
+      shell === "react"
+        ? react(() => (
+            <form>
+              <Radio name="env" value="staging" defaultChecked required aria-describedby="why" onChange={onChange}>
+                Staging
+              </Radio>
+              <Radio name="env" value="prod" className="gap-3">
+                Production
+              </Radio>
+            </form>
+          ))
+        : svelte(FormsRadio, { onchange: onChange });
+    const form = el.querySelector("form")!;
     const [staging, prod] = radios(el);
     expect(staging.required).toBe(true);
     expect(staging.getAttribute("aria-describedby")).toBe("why");
-    expect(new FormData(el.querySelector("form")!).get("env")).toBe("staging");
+    expect(new FormData(form).get("env")).toBe("staging");
     click(prod);
-    expect(new FormData(el.querySelector("form")!).get("env")).toBe("prod");
+    expect(new FormData(form).get("env")).toBe("prod");
+    // the radio sits in its own label, which carries the consumer's class and the text
+    expect(prod.closest("label")!.textContent?.trim()).toBe("Production");
     expect(tokens(prod.closest("label"))).toContain("gap-3");
+    expect(tokens(prod.closest("label"))).toContain("has-disabled:opacity-45");
     // the frame follows the input, and holds the square that is the mark
     expect(tokens(prod.nextElementSibling)).toContain("peer-checked:*:scale-100");
     expect(prod.nextElementSibling!.children).toHaveLength(1);
+    expect(tokens(prod.nextElementSibling!.firstElementChild)).toContain("scale-0");
     click(staging);
+    // the handler is the native one: it gets the event, once, for the radio that became chosen
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0].target).toBe(staging);
+    // `defaultChecked` is a real default in both shells
+    click(prod);
+    reset(form);
+    expect(chosen(form)).toBe("staging");
   });
 });
 
@@ -271,6 +311,7 @@ describe.each(SHELLS)("%s Fieldset", (shell) => {
 describe.each(SHELLS)("%s Field", (shell) => {
   type Props = Omit<FieldProps, "children" | "label" | "className"> & {
     label?: string;
+    class?: string;
     control?: "input" | "select" | "switch";
     controlId?: string;
     describedby?: string;
@@ -280,8 +321,8 @@ describe.each(SHELLS)("%s Field", (shell) => {
     const mounted =
       shell === "react"
         ? react(
-            ({ control, controlId, describedby, ...field }: typeof all) => (
-              <Field {...field}>
+            ({ control, controlId, describedby, class: className, ...field }: typeof all) => (
+              <Field className={className} {...field}>
                 {control === "select" ? (
                   <Select name="branch">
                     <option>main</option>
@@ -328,6 +369,13 @@ describe.each(SHELLS)("%s Field", (shell) => {
     expect(label.htmlFor).toBe("branch");
     expect(described(control())).toEqual(["Protected", "Without the remote prefix"]);
   });
+  it("is a plain row: the consumer's class lands on it, and it is not itself a label", () => {
+    const { el, control } = setup({ class: "max-w-sm" });
+    const row = el.firstElementChild!;
+    expect(row.tagName).toBe("DIV");
+    expect(tokens(row)).toEqual(expect.arrayContaining(["max-w-sm", "flex-col"]));
+    expect(control().parentElement).toBe(row);
+  });
   it("required shows the mark and leaves the control's own attribute alone", () => {
     const { control, label } = setup({ required: true });
     expect(label.querySelector("[data-part=required] [aria-hidden=true]")?.textContent).toBe("*");
@@ -359,7 +407,7 @@ describe.each(SHELLS)("%s Choice", (shell) => {
         ? react(() => (
             <form>
               <Choice name="plan" value="solo" title="Solo" description="One agent at a time" defaultChecked />
-              <Choice name="plan" value="crew" title="Crew" description="Up to eight in parallel" />
+              <Choice name="plan" value="crew" title="Crew" description="Up to eight in parallel" className="w-64" />
               <Choice name="plan" value="fleet" title="Fleet" disabled />
               <Choice
                 type="checkbox"
@@ -410,6 +458,7 @@ describe.each(SHELLS)("%s Choice", (shell) => {
     const { input } = setup();
     const card = input("solo").closest("label")!;
     expect(tokens(card)).toContain("has-checked:border-ink");
+    expect(tokens(input("crew").closest("label"))).toEqual(expect.arrayContaining(["w-64", "has-checked:border-ink"]));
     expect(card.querySelector("[data-part=title]")?.textContent).toBe("Solo");
     expect(card.querySelector("[data-part=description]")?.textContent).toBe("One agent at a time");
     expect(input("fleet").closest("label")!.querySelector("[data-part=description]")).toBeNull();
@@ -456,6 +505,31 @@ describe.each(SHELLS)("%s Segmented", (shell) => {
     expect(tokens(fieldset.querySelector("legend"))).toContain("sr-only");
     expect(radios(form).map((r) => `${r.name}=${r.value}`)).toEqual(["range=1h", "range=24h", "range=7d"]);
     expect(radios(form).map((r) => r.closest("label")!.textContent?.trim())).toEqual(["1h", "24h", "7d"]);
+    // each cell is a part a consumer can restyle
+    expect(radios(form).every((r) => r.closest("label")!.getAttribute("data-part") === "item")).toBe(true);
+  });
+  it("disabled disables the whole group natively, and other native attributes reach the fieldset", () => {
+    const onChange = vi.fn();
+    const { form, radio, set } = setup({ defaultValue: "1h", onChange, "aria-describedby": "why" });
+    const fieldset = form.querySelector("fieldset")!;
+    expect(fieldset.getAttribute("aria-describedby")).toBe("why");
+    expect(fieldset.disabled).toBe(false);
+    set({ disabled: true });
+    expect(fieldset.disabled).toBe(true);
+    expect(radio("24h").matches(":disabled")).toBe(true);
+    // a disabled group is left out of the form, as any disabled control is
+    expect(new FormData(form).get("range")).toBeNull();
+  });
+  it("a form reset goes back to defaultValue", () => {
+    const { form, radio, set } = setup({ defaultValue: "1h" });
+    reset(form);
+    expect(chosen(form)).toBe("1h");
+    click(radio("24h"));
+    reset(form);
+    expect(chosen(form)).toBe("1h");
+    set({ size: "sm" });
+    expect(chosen(form)).toBe("1h");
+    expect(new FormData(form).get("range")).toBe("1h");
   });
   it("uncontrolled: a click changes the value in the form and reports it", () => {
     const onChange = vi.fn();
@@ -500,6 +574,40 @@ describe("svelte bind:value", () => {
     click(el.querySelector('input[name="range"][value="b"]'));
     expect(out()).toBe("b/b");
     expect(el.querySelector<HTMLInputElement>('input[name="range"][value="a"]')!.checked).toBe(false);
+  });
+  it("a form reset writes the default back too, so the variable never disagrees with the radios", () => {
+    const { el } = svelte(FormsBound);
+    const out = () => el.querySelector("output")!.textContent;
+    click(el.querySelector('input[name="pace"][value="b"]'));
+    click(el.querySelector('input[name="range"][value="b"]'));
+    expect(out()).toBe("b/b");
+    reset(el.querySelector("form")!);
+    // pace has no default, range's is "a"
+    expect(out()).toBe("none/a");
+    expect(chosen(el.querySelector("fieldset")!)).toBeUndefined();
+    expect(el.querySelector<HTMLInputElement>('input[name="range"][value="a"]')!.checked).toBe(true);
+    // and the reader's next choice is written and shown as before
+    click(el.querySelector('input[name="pace"][value="b"]'));
+    click(el.querySelector('input[name="range"][value="b"]'));
+    expect(out()).toBe("b/b");
+    expect(el.querySelector<HTMLInputElement>('input[name="range"][value="b"]')!.checked).toBe(true);
+  });
+  it("after a reset the next choice is reported, even when it is the one chosen before", () => {
+    const onChange = vi.fn();
+    const { el } = svelte(FormsRadioGroup, {
+      label: "Pace",
+      name: "pace",
+      options: PACE,
+      defaultValue: "slow",
+      onChange,
+    });
+    const form = el.querySelector("form")!;
+    const fast = radios(form).find((r) => r.value === "fast")!;
+    click(fast);
+    reset(form);
+    click(fast);
+    expect(chosen(form)).toBe("fast");
+    expect(onChange.mock.calls).toEqual([["fast"], ["fast"]]);
   });
 });
 
@@ -562,15 +670,54 @@ describe.each(SHELLS)("%s InputGroup", (shell) => {
   });
 });
 
+describe("react InputGroup", () => {
+  it("an addon that is false or empty is no addon: `end={busy && <Spinner />}` leaves no padded gap", () => {
+    const { el, set } = react(
+      ({ busy }: { busy: boolean }) => (
+        <InputGroup start="" end={busy && <span>…</span>}>
+          <input className={inputGroupControlClass()} aria-label="Query" />
+        </InputGroup>
+      ),
+      { busy: false },
+    );
+    const group = el.firstElementChild!;
+    expect([...group.children].map((c) => c.getAttribute("data-part") ?? c.tagName)).toEqual(["INPUT"]);
+    set({ busy: true });
+    expect([...group.children].map((c) => c.getAttribute("data-part") ?? c.tagName)).toEqual(["INPUT", "addon"]);
+    // zero is content, not absence
+    const zero = react(() => (
+      <InputGroup end={0}>
+        <input className={inputGroupControlClass()} aria-label="Count" />
+      </InputGroup>
+    ));
+    expect(zero.el.querySelector("[data-part=addon]")?.textContent).toBe("0");
+  });
+});
+
 describe.each(SHELLS)("%s Input, Textarea and Select", (shell) => {
-  type Props = { invalid?: boolean; ariaInvalid?: "true" | "false"; autosize?: boolean };
+  type Props = {
+    invalid?: boolean;
+    ariaInvalid?: "true" | "false";
+    autosize?: boolean;
+    rows?: number;
+    size?: "sm" | "md";
+    class?: string;
+  };
   const setup = (props: Props = {}) => {
     const mounted =
       shell === "react"
         ? react(
-            ({ invalid, ariaInvalid, autosize }: Props) => (
+            ({ invalid, ariaInvalid, autosize, rows, size, class: className }: Props) => (
               <form>
-                <Input name="title" required aria-label="Title" aria-invalid={ariaInvalid} invalid={invalid} />
+                <Input
+                  name="title"
+                  required
+                  aria-label="Title"
+                  aria-invalid={ariaInvalid}
+                  invalid={invalid}
+                  size={size}
+                  className={className}
+                />
                 <Textarea
                   name="notes"
                   required
@@ -578,8 +725,18 @@ describe.each(SHELLS)("%s Input, Textarea and Select", (shell) => {
                   aria-invalid={ariaInvalid}
                   invalid={invalid}
                   autosize={autosize}
+                  rows={rows}
+                  className={className}
                 />
-                <Select name="branch" required aria-label="Branch" aria-invalid={ariaInvalid} invalid={invalid}>
+                <Select
+                  name="branch"
+                  required
+                  aria-label="Branch"
+                  aria-invalid={ariaInvalid}
+                  invalid={invalid}
+                  size={size}
+                  className={className}
+                >
                   <option>main</option>
                 </Select>
               </form>
@@ -631,6 +788,53 @@ describe.each(SHELLS)("%s Input, Textarea and Select", (shell) => {
     expect(tokens(area)).toEqual(expect.arrayContaining(["field-sizing-content", "min-h-9", "max-h-48"]));
     expect(tokens(area)).not.toContain("min-h-20");
     expect(area.getAttribute("rows")).toBe("1");
+    // one row is only the starting point: the consumer's own `rows` wins
+    set({ rows: 3 });
+    expect(area.getAttribute("rows")).toBe("3");
+    set({ autosize: false });
+    expect(area.getAttribute("rows")).toBe("3");
+  });
+  it("size sets the height of Input and Select; class lands on the control, or on the Select's wrapper", () => {
+    const { form, controls, set } = setup({ class: "max-w-40" });
+    const [input, area, select] = controls();
+    expect(tokens(input)).toEqual(expect.arrayContaining(["h-9", "max-w-40"]));
+    expect(tokens(area)).toContain("max-w-40");
+    expect(tokens(select)).toContain("h-9");
+    // the Select's wrapper holds the chevron, so the width a consumer sets has to go on it
+    expect(tokens(select)).not.toContain("max-w-40");
+    expect(tokens(select.parentElement)).toContain("max-w-40");
+    expect(select.parentElement!.querySelector("svg[aria-hidden=true] path")).not.toBeNull();
+    set({ size: "sm" });
+    expect(tokens(form.querySelector("input"))).toContain("h-7");
+    expect(tokens(form.querySelector("input"))).not.toContain("h-9");
+    expect(tokens(form.querySelector("select"))).toContain("h-7");
+  });
+});
+
+describe.each(SHELLS)("%s Checkbox and Switch", (shell) => {
+  it("onChange is Billet's own: it is handed the new checked state, not an event", () => {
+    const onChange = vi.fn();
+    const { el } =
+      shell === "react"
+        ? react(() => (
+            <>
+              <Checkbox name="review" onChange={(checked) => onChange("review", checked)}>
+                Review
+              </Checkbox>
+              <Switch name="live" defaultChecked onChange={(checked) => onChange("live", checked)}>
+                Live
+              </Switch>
+            </>
+          ))
+        : svelte(FormsToggles, { onChange });
+    click(el.querySelector('input[name="review"]'));
+    click(el.querySelector('input[name="live"]'));
+    click(el.querySelector('input[name="review"]'));
+    expect(onChange.mock.calls).toEqual([
+      ["review", true],
+      ["live", false],
+      ["review", false],
+    ]);
   });
 });
 
@@ -670,6 +874,16 @@ describe("react refs", () => {
     expect(choice.current?.type).toBe("radio");
     expect(fieldset.current).toBeInstanceOf(HTMLFieldSetElement);
     expect(group.current?.querySelector("input")).not.toBeNull();
+  });
+  it("the types refuse children where the component would drop or choke on them", () => {
+    // A Choice is an <input>: React throws on children there. RadioGroup and Segmented draw their own.
+    // @ts-expect-error children is not a prop of Choice
+    const choice = <Choice title="Solo">text</Choice>;
+    // @ts-expect-error children is not a prop of RadioGroup
+    const group = <RadioGroup label="Pace" name="pace" options={PACE} children="text" />;
+    // @ts-expect-error children is not a prop of Segmented
+    const cells = <Segmented label="Range" name="range" options={RANGE} children="text" />;
+    expect([choice, group, cells]).toHaveLength(3);
   });
   it("Textarea is still importable from the input file", () => {
     expect(TextareaFromInput).toBe(Textarea);

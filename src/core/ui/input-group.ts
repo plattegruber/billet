@@ -1,5 +1,5 @@
 import { cn } from "../cn";
-import { CONTROL_AUTOSIZE, CONTROL_BARE, CONTROL_FRAME } from "./field";
+import { CONTROL_AUTOSIZE, CONTROL_BARE, CONTROL_FRAME, controlBorder } from "./field";
 
 export interface InputGroupOptions {
   /** Draws the frame in the fail tone. Also set `aria-invalid` on the control inside. */
@@ -31,8 +31,8 @@ export function inputGroupControlClass({ multiline, class: className }: InputGro
 
 /**
  * Classes for an input group: one frame around a bare control and the things attached to it (a leading icon, a
- * unit, a trailing button). The frame takes the focus ring when the control has focus and dims when the control
- * is disabled; a button in an addon keeps its own ring and its own disabled look.
+ * unit, a trailing button). The frame takes the focus ring when the control has focus, dims when the control is
+ * disabled and turns into a well when it is `readonly`; a button in an addon keeps its own ring and disabled look.
  */
 export const INPUT_GROUP = {
   root: ({ invalid, size = "md", class: className }: InputGroupOptions = {}) =>
@@ -40,8 +40,10 @@ export const INPUT_GROUP = {
       "flex w-full min-w-0 items-center",
       CONTROL_FRAME,
       "has-[:is(input,textarea,select):focus-visible]:border-ink has-[:is(input,textarea,select):focus-visible]:focus-ring has-[:is(input,textarea,select):disabled]:opacity-45",
+      // a read-only control sits in a well, as a read-only Input does; here the well is the whole frame
+      "has-[[readonly]]:bg-sunk",
       size === "sm" ? "min-h-7 text-xs [--group-pad:--spacing(2)]" : "min-h-9 text-sm [--group-pad:--spacing(2.5)]",
-      invalid ? "border-fail" : "border-line",
+      controlBorder(invalid),
       className,
     ),
   /** The bare control, single line. For a text area use `inputGroupControlClass({ multiline: true })`. */

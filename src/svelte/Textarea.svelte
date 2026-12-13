@@ -6,15 +6,17 @@
   let {
     invalid,
     autosize,
+    rows,
     class: className,
     value = $bindable(),
     ...rest
   }: TextareaOptions & Omit<HTMLTextareaAttributes, "class"> = $props();
 </script>
 
+<!-- One row is where an autosize text area starts; a `rows` passed on as `undefined` must not undo that. -->
 <textarea
-  rows={autosize ? 1 : undefined}
   {...rest}
+  rows={rows ?? (autosize ? 1 : undefined)}
   bind:value
   aria-invalid={invalid ? true : rest["aria-invalid"]}
   class={textareaClass({ invalid, autosize, class: className })}></textarea>

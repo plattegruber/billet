@@ -22,7 +22,7 @@ export function Radio({ className, children, ...props }: RadioProps) {
 }
 
 export type RadioGroupProps = ReactProps<RadioGroupOptions> &
-  Omit<ComponentProps<"fieldset">, "name" | "onChange"> & {
+  Omit<ComponentProps<"fieldset">, "name" | "onChange" | "children"> & {
     /** Called with the value of the radio the reader chose. */
     onChange?: (value: string) => void;
   };

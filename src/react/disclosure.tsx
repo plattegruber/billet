@@ -1,5 +1,5 @@
 import { useRef, type ComponentProps, type ReactNode } from "react";
-import { DISCLOSURE, type DisclosureOptions } from "../core/ui/disclosure";
+import { DISCLOSURE, isSummaryPress, type DisclosureOptions } from "../core/ui/disclosure";
 import { icon } from "../core/ui/icon";
 import { render, type ReactProps } from "./view";
 
@@ -33,7 +33,8 @@ export function Disclosure({ summary, open, defaultOpen, onToggle, className, ch
       <summary
         className={DISCLOSURE.summary}
         onClick={(e) => {
-          if (open === undefined) return;
+          // a link or a button inside the summary keeps its own press, as it does when the browser decides
+          if (open === undefined || !isSummaryPress(e)) return;
           // controlled: the press is a request, the app decides
           e.preventDefault();
           onToggle?.(!open);

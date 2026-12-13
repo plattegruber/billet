@@ -1,5 +1,7 @@
 <script lang="ts">
   // Compose as <Tabs><TabList label="…"><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>.
+  // `selected` behaves like a native Svelte input value: a click moves on even when it is not bound. An app that
+  // must be able to refuse a change binds a function pair: bind:selected={() => tab, (id) => { if (ok) tab = id; }}.
   import { untrack, type Snippet } from "svelte";
   import { TABS, resolveTab } from "../core/ui/tabs";
   import { setTabs } from "./tabs-context";

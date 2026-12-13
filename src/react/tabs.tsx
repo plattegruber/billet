@@ -25,14 +25,16 @@ export interface TabsProps extends ClassName<AriaTabsProps> {
 }
 export function Tabs({ selected, defaultSelected, onChange, className, ...props }: TabsProps) {
   // React Aria reports every activation, also of the tab that is already current; `onChange` is for changes only.
-  const own = useRef<Key | undefined>(defaultSelected);
+  const chosen = selected ?? props.selectedKey;
+  const initial = defaultSelected ?? props.defaultSelectedKey;
+  const own = useRef<Key | null | undefined>(initial);
   return (
     <AriaTabs
       {...props}
-      selectedKey={selected ?? props.selectedKey}
-      defaultSelectedKey={defaultSelected ?? props.defaultSelectedKey}
+      selectedKey={chosen}
+      defaultSelectedKey={initial}
       onSelectionChange={(key) => {
-        const was = selected ?? own.current;
+        const was = chosen ?? own.current;
         own.current = key;
         if (key !== was) onChange?.(String(key));
         props.onSelectionChange?.(key);

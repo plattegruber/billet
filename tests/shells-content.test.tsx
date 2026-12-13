@@ -22,6 +22,7 @@ import SvelteIdentityPlate from "../src/svelte/IdentityPlate.svelte";
 import SvelteKeyValues from "../src/svelte/KeyValues.svelte";
 import ContentDisclosure from "./fixtures/ContentDisclosure.svelte";
 import ContentDisclosureBound from "./fixtures/ContentDisclosureBound.svelte";
+import ContentDisclosureControl from "./fixtures/ContentDisclosureControl.svelte";
 import ContentSlots from "./fixtures/ContentSlots.svelte";
 import { reactive } from "./fixtures/props.svelte";
 
@@ -177,6 +178,54 @@ describe.each(["react", "svelte"] as const)("%s Disclosure", (shell) => {
     const { summary } = setup({ rich: true });
     expect(summary.querySelector("b")?.textContent).toBe("Ran");
     expect(summary.textContent?.replace(/\s+/g, " ").trim()).toBe("Ran 3 commands");
+  });
+});
+
+describe.each(["react", "svelte"] as const)("%s Disclosure with a control inside its summary", (shell) => {
+  const setup = (open: boolean | undefined) => {
+    const onToggle = vi.fn();
+    const onCopy = vi.fn();
+    const { el } =
+      shell === "react"
+        ? react(
+            <Disclosure
+              open={open}
+              onToggle={onToggle}
+              summary={
+                <>
+                  Ran 3 commands{" "}
+                  <button type="button" onClick={onCopy}>
+                    Copy
+                  </button>{" "}
+                  <a href="#log">log</a>
+                </>
+              }
+            >
+              Body
+            </Disclosure>,
+          )
+        : svelte(ContentDisclosureControl, { open, onToggle, onCopy });
+    return { details: el.querySelector("details")!, summary: el.querySelector("summary")!, onToggle, onCopy };
+  };
+  it.each([
+    ["left to the reader", undefined],
+    ["controlled", false],
+  ] as const)("%s: a press on the button is the button's, and a link keeps its navigation", async (_, open) => {
+    const { details, summary, onToggle, onCopy } = setup(open);
+    await settle(() => summary.querySelector("button")!.click());
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(details.open).toBe(false);
+    const press = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await settle(() => summary.querySelector("a")!.dispatchEvent(press));
+    expect(press.defaultPrevented, "the link is followed").toBe(false);
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(details.open).toBe(false);
+  });
+  it("a press on the rest of the row still asks to open it", async () => {
+    const { summary, onToggle } = setup(false);
+    await settle(() => summary.querySelector<HTMLElement>('[data-part="label"]')!.click());
+    expect(onToggle.mock.calls).toEqual([[true]]);
   });
 });
 
@@ -361,6 +410,8 @@ describe.each(["react", "svelte"] as const)("%s Icon, Divider and the one-line v
     const separator = captioned.querySelector('[role="separator"]')!;
     expect(separator.getAttribute("aria-label")).toBe("Today");
     expect(separator.querySelector('[data-part="label"]')?.textContent).toBe("Today");
+    // the caption is the separator's name already: read once, not twice
+    expect(separator.querySelector('[data-part="label"]')?.getAttribute("aria-hidden")).toBe("true");
   });
   it("IdentityPlate, KeyValues and Diff render the core view with the caller's class", () => {
     const items = [{ label: "Tokens", value: "1,204", numeric: true }];

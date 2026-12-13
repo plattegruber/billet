@@ -22,22 +22,25 @@ export const CONTROL_BARE = "outline-none placeholder:text-ink-3 disabled:cursor
 /** A text area that sizes itself to its content, up to a limit. Where `field-sizing` is not supported it stays at its `rows`. */
 export const CONTROL_AUTOSIZE = "field-sizing-content max-h-48 resize-none";
 
+/**
+ * The hairline's tone. A failing control keeps the fail tone under the pointer: hovering must not take the one
+ * mark of the failure away.
+ */
+export const controlBorder = (invalid?: boolean) => (invalid ? "border-fail hover:border-fail" : "border-line");
+
 // Read-only is keyed on the attribute: `:read-only` also matches a disabled control and every `<select>`.
+// Its rules are more specific than the plain ones, so focus is said again for it or hover would take the ink away.
 const CONTROL = cn(
   "w-full",
   CONTROL_FRAME,
   CONTROL_BARE,
-  "focus-visible:border-ink focus-visible:focus-ring disabled:opacity-45 [&[readonly]]:bg-sunk [&[readonly]]:hover:border-line",
+  "focus-visible:border-ink focus-visible:focus-ring disabled:opacity-45",
+  "[&[readonly]]:bg-sunk [&[readonly]]:hover:border-line [&[readonly]]:focus-visible:border-ink",
 );
 
 /** Classes for a native `<input>`. A `readonly` one sits in a well: you can copy from it, not type in it. */
 export function inputClass({ invalid, size = "md", class: className }: InputOptions = {}) {
-  return cn(
-    CONTROL,
-    size === "sm" ? "h-7 px-2 text-xs" : "h-9 px-2.5 text-sm",
-    invalid ? "border-fail" : "border-line",
-    className,
-  );
+  return cn(CONTROL, size === "sm" ? "h-7 px-2 text-xs" : "h-9 px-2.5 text-sm", controlBorder(invalid), className);
 }
 
 /** Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to. */
@@ -47,7 +50,7 @@ export function textareaClass({ invalid, autosize, class: className }: TextareaO
     "px-2.5 text-sm leading-5",
     // 7px + one 20px line + 7px + the hairlines = the 36px of an Input, so a composer lines up with its button
     autosize ? cn(CONTROL_AUTOSIZE, "min-h-9 py-1.75") : "min-h-20 py-2",
-    invalid ? "border-fail" : "border-line",
+    controlBorder(invalid),
     className,
   );
 }

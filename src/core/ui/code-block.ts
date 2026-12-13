@@ -41,7 +41,8 @@ export function codeBlock({ code, title, language, label, wrap, copy, class: cla
         class: buttonClass({
           variant: "ghost",
           size: "icon-sm",
-          class: cn("group/copy text-ink-2", header ? "ml-auto" : "m-0.5"),
+          // the well clips what leaves it, so the ring is drawn inside the button
+          class: cn("group/copy text-ink-2 focus-visible:-outline-offset-2", header ? "ml-auto" : "m-0.5"),
         }),
       },
       icon({ name: "copy", class: "group-data-copied/copy:hidden" }),
@@ -79,7 +80,8 @@ export function codeBlock({ code, title, language, label, wrap, copy, class: cla
         "aria-label": name || undefined,
         tabindex: wrap ? undefined : 0,
         class: cn(
-          "num min-w-0 flex-1 px-3 py-2.5 text-xs leading-5 text-ink-2 outline-none [tab-size:4] focus-visible:focus-ring",
+          // the ring is inset: the well clips anything drawn outside it
+          "num min-w-0 flex-1 px-3 py-2.5 text-xs leading-5 text-ink-2 outline-none [tab-size:4] focus-visible:focus-ring focus-visible:-outline-offset-2",
           wrap ? "break-words whitespace-pre-wrap" : "overflow-x-auto",
         ),
       },
@@ -90,11 +92,14 @@ export function codeBlock({ code, title, language, label, wrap, copy, class: cla
 }
 
 const COPIED_MS = 1500;
+/** Clicks a controller has already answered, so one further out (a page-wide one around a shell's own) leaves them. */
+const answered = new WeakSet<Event>();
 
 /**
  * Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]`
  * copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for
- * a moment. Where the clipboard is unavailable or refuses, nothing happens. Returns a cleanup function.
+ * a moment. Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest one
+ * answers the click and the others stay out of it. Returns a cleanup function.
  */
 export function attachCopy(root: HTMLElement, on: { onCopy?: (text: string) => void } = {}): () => void {
   const pending = new Map<Element, { timer: ReturnType<typeof setTimeout>; label: string | null }>();
@@ -118,7 +123,8 @@ export function attachCopy(root: HTMLElement, on: { onCopy?: (text: string) => v
   };
   const click = (e: MouseEvent) => {
     const button = e.target instanceof Element ? e.target.closest("[data-copy]") : null;
-    if (!button || !root.contains(button)) return;
+    if (!button || !root.contains(button) || answered.has(e)) return;
+    answered.add(e);
     const text = sourceOf(button)?.textContent;
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (text === null || text === undefined || typeof clipboard?.writeText !== "function") return;

@@ -13,6 +13,7 @@
     hint?: string;
     error?: string;
     required?: boolean;
+    class?: string;
     /** Which control sits in the field; changing it replaces the element. */
     control?: "input" | "select" | "switch";
     controlId?: string;

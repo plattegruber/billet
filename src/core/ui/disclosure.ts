@@ -23,3 +23,23 @@ export interface DisclosureOptions {
   defaultOpen?: boolean;
   class?: string;
 }
+
+/** What keeps its own press when it sits inside a summary: the browser gives the click to it, not to the row. */
+const OWN_PRESS = "a[href], button, input, select, textarea, label";
+
+/**
+ * Whether a click that reached a `<summary>` is a press on the row itself. It is not when it landed on a control
+ * placed inside the summary (a link, a button), or when a handler has already cancelled it. A shell that answers
+ * the press itself, instead of leaving it to the browser, asks this first.
+ */
+export function isSummaryPress(e: {
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
+  defaultPrevented: boolean;
+}): boolean {
+  const summary = e.currentTarget;
+  if (e.defaultPrevented || !(summary instanceof Element) || !(e.target instanceof Element)) return false;
+  if (!summary.contains(e.target)) return false;
+  const control = e.target.closest(OWN_PRESS);
+  return !control || control === summary || !summary.contains(control);
+}

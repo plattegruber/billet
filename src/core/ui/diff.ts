@@ -231,7 +231,9 @@ const DIFF_KIND = {
   remove: { sign: "−", word: "removed", tone: "text-fail" },
   same: { sign: " ", word: "", tone: "text-ink-2" },
 } as const;
-const GUTTER = "w-10 shrink-0 px-1 text-right text-ink-3 select-none";
+const GUTTER = "shrink-0 px-1 text-right text-ink-3 select-none";
+/** Width of a line-number column by the digits in the largest number shown: four fit the narrowest. */
+const GUTTER_WIDTH = ["w-10", "w-10", "w-10", "w-10", "w-10", "w-12", "w-14", "w-16", "w-20"] as const;
 
 /**
  * A unified diff. Added and removed lines differ by sign, by an edge bar and by a word for screen readers as well
@@ -242,6 +244,10 @@ export function diff({ path, hunks, oldText, newText, context, label, class: cla
   const { added, removed } = diffStat(list);
   // one hunk from the top of the file needs no range row; anything else says where each hunk sits
   const ranges = list.length > 1 || (list[0] && (list[0].oldStart > 1 || list[0].newStart > 1));
+  // both number columns are as wide as the longest number, so a long file keeps its columns apart
+  let last = 0;
+  for (const hunk of list) for (const line of hunk.lines) last = Math.max(last, line.oldNo ?? 0, line.newNo ?? 0);
+  const gutter = cn(GUTTER, GUTTER_WIDTH[Math.min(String(last).length, GUTTER_WIDTH.length - 1)]);
   return h(
     "div",
     { class: cn("min-w-0 overflow-hidden rounded-sm border border-line bg-sunk", className) },
@@ -262,8 +268,11 @@ export function diff({ path, hunks, oldText, newText, context, label, class: cla
       {
         role: "group",
         "aria-label": label ?? (path ? `Changes to ${path}` : "Changes"),
-        tabindex: 0,
-        class: "num overflow-x-auto text-xs leading-5 outline-none [tab-size:4] focus-visible:focus-ring",
+        // a tab stop so the keyboard can scroll it; with no lines there is nothing to scroll
+        tabindex: list.length ? 0 : undefined,
+        // the ring is inset: the well clips anything drawn outside it
+        class:
+          "num overflow-x-auto text-xs leading-5 outline-none [tab-size:4] focus-visible:focus-ring focus-visible:-outline-offset-2",
       },
       list.length === 0
         ? h(
@@ -294,8 +303,8 @@ export function diff({ path, hunks, oldText, newText, context, label, class: cla
                     "data-kind": line.kind,
                     class: cn("flex", kind.tone, line.kind !== "same" && "shadow-[inset_2px_0_0_currentColor]"),
                   },
-                  h("span", { "aria-hidden": "true", class: GUTTER }, line.oldNo ?? ""),
-                  h("span", { "aria-hidden": "true", class: GUTTER }, line.newNo ?? ""),
+                  h("span", { "aria-hidden": "true", class: gutter }, line.oldNo ?? ""),
+                  h("span", { "aria-hidden": "true", class: gutter }, line.newNo ?? ""),
                   h(
                     "span",
                     { "aria-hidden": "true", class: "w-5 shrink-0 text-center font-semibold select-none" },

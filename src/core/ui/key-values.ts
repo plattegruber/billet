@@ -38,8 +38,10 @@ export function keyValues({ items, layout = "rows", class: className }: KeyValue
             "data-part": "value",
             class: cn(
               "min-w-0 text-ink",
-              inline ? "truncate text-xs" : "text-right text-sm leading-5 break-words",
+              inline ? "truncate text-xs" : "text-right text-sm break-words",
               item.numeric && (inline ? "num" : "num text-[13px]"),
+              // after the sizes: a font size merged in later would drop the line height, and rows would differ
+              !inline && "leading-5",
             ),
           },
           item.value,

@@ -24,16 +24,27 @@ const settle = () => new Promise((r) => setTimeout(r));
 function scroller(content = 400) {
   const el = document.body.appendChild(document.createElement("div"));
   let height = content;
+  let client = 100;
   let top = 0;
+  const clamp = (v: number) => Math.max(0, Math.min(v, height - client));
   Object.defineProperties(el, {
-    clientHeight: { get: () => 100 },
-    scrollHeight: { get: () => height },
-    scrollTop: { get: () => top, set: (v: number) => (top = Math.max(0, Math.min(v, height - 100))) },
+    clientHeight: { get: () => client },
+    scrollHeight: { get: () => Math.max(height, client) },
+    scrollTop: { get: () => top, set: (v: number) => (top = clamp(v)) },
   });
   return {
     el,
-    /** Content gets taller, as it does when a child is added or text arrives. */
-    grow: (by: number) => (height += by),
+    /** Content gets taller, as it does when a child is added or text arrives (or shorter, with a negative number). */
+    grow: (by: number) => {
+      height += by;
+      top = clamp(top); // a browser does not leave the position past the new end, and sends no event for it at 0
+    },
+    /** The container is taken out of layout (`display: none`): everything measures 0. */
+    hide: () => {
+      client = 0;
+      height = 0;
+      top = 0;
+    },
     /** The reader moves the scroll position themselves. */
     readerScrollsTo: (to: number) => {
       el.scrollTop = to;
@@ -145,6 +156,70 @@ describe("attachFollow", () => {
     loose.readerScrollsTo(200); // 100 px short is still "at the end" here
     expect(c.onPinnedChange).not.toHaveBeenCalled();
   });
+  it("picks up again when the content shrinks back to a reader who had left: a cleared transcript", async () => {
+    const s = scroller();
+    s.el.append(document.createElement("p"), document.createElement("p"));
+    const { onPinnedChange } = follow(s);
+    s.readerScrollsTo(0);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    // everything is removed: the reader is at the end of nothing, and their position (0) did not change
+    s.grow(-400);
+    s.el.replaceChildren();
+    await settle();
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    s.grow(300);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(s.el.scrollTop).toBe(200);
+  });
+  it("a last message that collapses under a reader just short of the end brings them back into following", async () => {
+    const s = scroller();
+    const last = s.el.appendChild(document.createElement("p"));
+    const { onPinnedChange } = follow(s);
+    s.readerScrollsTo(260); // 40 px short
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    s.grow(-30); // now 10 px short, without having moved
+    last.textContent = "done";
+    await settle();
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    s.grow(80);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+  });
+  it("content that grows never brings a reader back, and neither does a container that is hidden", async () => {
+    const s = scroller();
+    const { onPinnedChange } = follow(s);
+    s.readerScrollsTo(100);
+    s.grow(40);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(100);
+    s.hide(); // display: none measures 0 everywhere, which must not read as "at the end"
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("a threshold of 0 still lets a reader who went all the way back to the end be followed again", () => {
+    const s = scroller();
+    const { onPinnedChange } = follow(s, 0);
+    s.readerScrollsTo(250);
+    s.readerScrollsTo(298);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    s.readerScrollsTo(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+  });
+  it("reads the threshold when it checks, so a getter can change it without attaching again", () => {
+    const s = scroller();
+    const options = { threshold: 24, onPinnedChange: vi.fn() };
+    disposers.push(attachFollow(s.el, options));
+    s.readerScrollsTo(100);
+    expect(options.onPinnedChange.mock.calls).toEqual([[false]]);
+    options.threshold = 150;
+    s.readerScrollsTo(160); // 140 px short: at the end by the new measure
+    expect(options.onPinnedChange.mock.calls).toEqual([[false], [true]]);
+  });
   it("after cleanup it neither follows nor reports, and scrollToEnd no longer pins", async () => {
     const s = scroller();
     const { onPinnedChange, off } = follow(s);
@@ -156,6 +231,29 @@ describe("attachFollow", () => {
     s.readerScrollsTo(0);
     scrollToEnd(s.el);
     expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("a reader who had left when it was cleaned up is not reported as back by a later scrollToEnd", () => {
+    const s = scroller();
+    const { onPinnedChange, off } = follow(s);
+    s.readerScrollsTo(0);
+    off();
+    scrollToEnd(s.el);
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("attached twice (an effect that runs twice): cleaning up the first leaves the second in charge", async () => {
+    const s = scroller();
+    const first = follow(s);
+    const second = follow(s);
+    first.off();
+    s.readerScrollsTo(0);
+    expect(first.onPinnedChange).not.toHaveBeenCalled();
+    scrollToEnd(s.el);
+    expect(second.onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    s.grow(50);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
   });
 
   describe("where the browser has ResizeObserver", () => {
@@ -428,6 +526,19 @@ describe("menu: side, ticks and rules", () => {
       expect(b.firstElementChild?.tagName.toLowerCase()).toBe("svg");
       expect(b.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
     }
+  });
+  it("choices of which none is current keep the slot too", () => {
+    const { list } = mount({
+      label: "Mode",
+      items: [
+        { id: "ask", label: "Ask first", checked: false },
+        { id: "docs", label: "Read the docs" },
+      ],
+    });
+    const [ask, docs] = list.querySelectorAll("button");
+    expect(ask.getAttribute("aria-checked")).toBe("false");
+    for (const b of [ask, docs]) expect(b.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(list.querySelector("path")).toBeNull();
   });
   it("a menu of plain actions has no tick slot at all", () => {
     const { list } = mount({ label: "Actions", items: actions });

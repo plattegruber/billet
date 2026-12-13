@@ -27,12 +27,12 @@ export interface SegmentedOptions {
  * cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal.
  */
 export const SEGMENTED = {
-  root: (className?: string) => cn("inline-flex max-w-full min-w-0", className),
-  /** One cell: a `<label>` around its radio. Neighbours share a hairline. */
+  root: (className?: string) => cn("inline-flex", className),
+  /** One cell: a `<label>` around its radio. Neighbours share a hairline; a cell never shrinks under its text. */
   item: (size: "sm" | "md" = "md") =>
     cn(
-      "label relative -ml-px inline-flex min-w-0 cursor-default items-center justify-center border border-line bg-surface whitespace-nowrap text-ink-2 transition-colors duration-150 select-none",
-      "first-of-type:ml-0 first-of-type:rounded-l-sm last-of-type:rounded-r-sm not-has-checked:hover:text-ink",
+      "label relative -ml-px inline-flex shrink-0 cursor-default items-center justify-center border border-line bg-surface whitespace-nowrap text-ink-2 transition-colors duration-150 select-none",
+      "first-of-type:ml-0 first-of-type:rounded-l-sm last-of-type:rounded-r-sm has-enabled:not-has-checked:hover:text-ink",
       "has-checked:z-10 has-checked:border-ink has-checked:bg-ink has-checked:text-surface has-focus-visible:z-20 has-focus-visible:focus-ring has-disabled:opacity-45",
       size === "sm" ? "h-7 px-2.5" : "h-9 px-3",
     ),

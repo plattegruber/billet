@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Layout shells, mounted in both frameworks: the same props must give the same DOM facts and the same callbacks.
-import { act, useState, type ReactNode } from "react";
+import { act, createRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -27,6 +27,7 @@ import LayoutFrame from "./fixtures/LayoutFrame.svelte";
 import LayoutPanel from "./fixtures/LayoutPanel.svelte";
 import LayoutTabs from "./fixtures/LayoutTabs.svelte";
 import LayoutTabsBound from "./fixtures/LayoutTabsBound.svelte";
+import LayoutTabsGuarded from "./fixtures/LayoutTabsGuarded.svelte";
 import { reactive } from "./fixtures/props.svelte";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -145,7 +146,7 @@ describe.each(SHELLS)("%s Panel", (shell) => {
   });
   it("actions only: the header holds the actions and no empty heading", () => {
     const { header, heading } = panel({ actions: true });
-    expect(header?.querySelector("button")?.textContent).toBe("Rerun");
+    expect(header?.querySelector('[data-part="actions"] button')?.textContent).toBe("Rerun");
     expect(heading).toBeNull();
     expect(header?.children).toHaveLength(1);
   });
@@ -256,6 +257,7 @@ describe.each(SHELLS)("%s Dialog", (shell) => {
     for (const side of ["center", "right", "bottom"] as const) {
       const { node, set } = dialog({ side, footer: true });
       expect([...node.children].map((c) => c.tagName)).toEqual(["HEADER", "DIV", "FOOTER"]);
+      expect([...node.children].map((c) => c.getAttribute("data-part"))).toEqual(["header", "body", "footer"]);
       const body = node.querySelector('[data-part="body"]');
       expect(classes(body)).toEqual(expect.arrayContaining(["min-h-0", "overflow-y-auto"]));
       expect(node.getAttribute("aria-labelledby")).toBe(node.querySelector("h2")!.id);
@@ -286,13 +288,19 @@ const ReactTabs = ({ disabled = [], ...props }: TabsCase) => (
   <Tabs {...props}>
     <TabList label="Fixture" data-testid="list">
       {IDS.map((id) => (
-        <Tab key={id} id={id} disabled={disabled.includes(id)}>
+        <Tab
+          key={id}
+          id={id}
+          disabled={disabled.includes(id)}
+          data-kind="tab"
+          aria-label={id === "c" ? "Third" : undefined}
+        >
           Tab {id}
         </Tab>
       ))}
     </TabList>
     {IDS.map((id) => (
-      <TabPanel key={id} id={id}>
+      <TabPanel key={id} id={id} data-kind="panel">
         Panel {id}
       </TabPanel>
     ))}
@@ -319,6 +327,26 @@ function ReactTabsBound({ onChange }: { onChange: (id: string) => void }) {
       </Tabs>
       <output>{selected}</output>
     </>
+  );
+}
+/** An app that may refuse a change: in React by not storing the id, in Svelte with a function binding. */
+function ReactTabsGuarded({ onChange, allow = true }: { onChange: (id: string) => void; allow?: boolean }) {
+  const [selected, setSelected] = useState("a");
+  return (
+    <Tabs
+      selected={selected}
+      onChange={(id) => {
+        onChange(id);
+        if (allow) setSelected(id);
+      }}
+    >
+      <TabList label="Fixture">
+        <Tab id="a">Tab a</Tab>
+        <Tab id="b">Tab b</Tab>
+      </TabList>
+      <TabPanel id="a">Panel a</TabPanel>
+      <TabPanel id="b">Panel b</TabPanel>
+    </Tabs>
   );
 }
 describe.each(SHELLS)("%s Tabs: one API", (shell) => {
@@ -394,6 +422,36 @@ describe.each(SHELLS)("%s Tabs: one API", (shell) => {
     expect(el.querySelector("output")?.textContent).toBe("a");
     expect(el.querySelector('[role="tabpanel"]')?.textContent?.trim()).toBe("Panel a");
   });
+  it("the app has the final say: a change it refuses is asked for but not shown", () => {
+    const onChange = vi.fn();
+    const { el, set } =
+      shell === "react"
+        ? react((p: { allow?: boolean }) => <ReactTabsGuarded onChange={onChange} {...p} />, { allow: false })
+        : svelte(LayoutTabsGuarded, { onChange, allow: false });
+    const [a, b] = el.querySelectorAll<HTMLElement>('[role="tab"]');
+    const panel = () => el.querySelector('[role="tabpanel"]')?.textContent?.trim();
+    click(b);
+    expect(onChange.mock.calls).toEqual([["b"]]);
+    expect(panel()).toBe("Panel a");
+    expect(a.getAttribute("aria-selected")).toBe("true");
+    expect(b.getAttribute("aria-selected")).toBe("false");
+    set({ allow: true });
+    click(b);
+    expect(panel()).toBe("Panel b");
+    expect(b.getAttribute("aria-selected")).toBe("true");
+  });
+  it("Tab and TabPanel pass other attributes on: a name for an icon-only tab, data attributes", () => {
+    const t = tabs({ defaultSelected: "c" });
+    expect(IDS.map((id) => t.tab(id).dataset.kind)).toEqual(["tab", "tab", "tab"]);
+    expect(t.tab("c").getAttribute("aria-label")).toBe("Third");
+    expect(t.tab("a").hasAttribute("aria-label")).toBe(false);
+    const panel = t.el.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    expect(panel.dataset.kind).toBe("panel");
+    // what the tabs set themselves is not up for grabs
+    expect(t.tab("c").getAttribute("role")).toBe("tab");
+    expect(t.tab("c").getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe(t.tab("c").id);
+  });
   it("disabled: the tab is exposed as disabled, cannot be chosen, and arrow keys step over it", () => {
     const onChange = vi.fn();
     const t = tabs({ defaultSelected: "a", disabled: ["b"], onChange });
@@ -406,6 +464,40 @@ describe.each(SHELLS)("%s Tabs: one API", (shell) => {
     key(t.tab("a"), "ArrowRight");
     expect(t.panel()).toBe("Panel c");
     expect(onChange.mock.calls).toEqual([["c"]]);
+  });
+});
+
+describe("react Tabs: React Aria's own props", () => {
+  it("still pass through next to the Billet names, and both callbacks hear a change", () => {
+    const onSelectionChange = vi.fn();
+    const onChange = vi.fn();
+    const { el } = react(() => (
+      <Tabs defaultSelectedKey="b" onSelectionChange={onSelectionChange} onChange={onChange} orientation="vertical">
+        <TabList aria-label="Old name">
+          <Tab id="a">Tab a</Tab>
+          <Tab id="b" isDisabled={false}>
+            Tab b
+          </Tab>
+          <Tab id="c" isDisabled>
+            Tab c
+          </Tab>
+        </TabList>
+        <TabPanel id="a">Panel a</TabPanel>
+        <TabPanel id="b">Panel b</TabPanel>
+        <TabPanel id="c">Panel c</TabPanel>
+      </Tabs>
+    ));
+    const [a, b, c] = el.querySelectorAll<HTMLElement>('[role="tab"]');
+    expect(el.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("Old name");
+    expect(el.querySelector('[role="tablist"]')?.getAttribute("aria-orientation")).toBe("vertical");
+    expect(el.querySelector('[role="tabpanel"]')?.textContent).toBe("Panel b");
+    expect(c.getAttribute("aria-disabled")).toBe("true");
+    click(b); // already current: not a change, whichever name chose it
+    expect(onChange).not.toHaveBeenCalled();
+    onSelectionChange.mockClear();
+    click(a);
+    expect(onSelectionChange.mock.calls).toEqual([["a"]]);
+    expect(onChange.mock.calls).toEqual([["a"]]);
   });
 });
 
@@ -435,6 +527,7 @@ interface FollowCase {
   messages?: string[];
   label?: string;
   onPinnedChange?: (pinned: boolean) => void;
+  threshold?: number;
   onElement?: (el: HTMLDivElement | null | undefined) => void;
 }
 describe.each(SHELLS)("%s ScrollFollow", (shell) => {
@@ -442,10 +535,11 @@ describe.each(SHELLS)("%s ScrollFollow", (shell) => {
     const { el, set } =
       shell === "react"
         ? react(
-            ({ messages = [], label, onPinnedChange, onElement }: FollowCase) => (
+            ({ messages = [], label, onPinnedChange, threshold, onElement }: FollowCase) => (
               <ScrollFollow
                 label={label}
                 onPinnedChange={onPinnedChange}
+                threshold={threshold}
                 ref={onElement}
                 className="h-40"
                 id="transcript"
@@ -514,6 +608,19 @@ describe.each(SHELLS)("%s ScrollFollow", (shell) => {
     const { node } = follow({ onElement });
     expect(onElement).toHaveBeenLastCalledWith(node);
   });
+  it("a new callback or threshold takes over without sending a reader who scrolled up back to the end", () => {
+    const before = vi.fn();
+    const after = vi.fn();
+    const f = follow({ messages: ["one"], onPinnedChange: before, threshold: 24 });
+    scrollToEnd(f.node);
+    f.readerScrollsTo(100);
+    expect(before.mock.calls).toEqual([[false]]);
+    f.set({ onPinnedChange: after, threshold: 150 });
+    expect(f.node.scrollTop).toBe(100);
+    f.readerScrollsTo(160); // 140 px short: the end by the new threshold, not by the old one
+    expect(after.mock.calls).toEqual([[true]]);
+    expect(before).toHaveBeenCalledTimes(1);
+  });
   it("stops following and reporting once unmounted", async () => {
     const onPinnedChange = vi.fn();
     const f = follow({ messages: ["one"], onPinnedChange });
@@ -529,6 +636,16 @@ describe.each(SHELLS)("%s ScrollFollow", (shell) => {
     await settle();
     expect(f.node.scrollTop).toBe(0);
     expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("react ScrollFollow ref", () => {
+  it("fills an object ref as well as calling a function ref, and empties it on unmount", () => {
+    const ref = createRef<HTMLDivElement>();
+    const { el } = react(() => <ScrollFollow ref={ref}>one</ScrollFollow>);
+    expect(ref.current).toBe(el.firstElementChild);
+    cleanup();
+    expect(ref.current).toBeNull();
   });
 });
 
@@ -647,10 +764,12 @@ describe.each(SHELLS)("%s AppFrame", (shell) => {
     expect(content.hasAttribute("tabindex")).toBe(false);
   });
   it("landmarks false: the same parts without main and aside elements, for a frame inside another page", () => {
-    const { root, part } = frame({ aside: true, landmarks: false, class: "h-96" });
-    expect(root.querySelector("main, aside")).toBeNull();
+    const { root, part } = frame({ bar: true, aside: true, landmarks: false, class: "h-96" });
+    expect(root.querySelector("main, aside, header")).toBeNull();
     expect(part("main")?.tagName).toBe("DIV");
     expect(part("aside")?.tagName).toBe("DIV");
+    expect(part("bar")?.tagName).toBe("DIV");
+    expect(part("bar")?.textContent?.trim()).toBe("Line 1");
     expect(classes(root)).toContain("h-96");
     expect(classes(root)).not.toContain("h-dvh");
   });

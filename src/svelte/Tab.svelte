@@ -1,14 +1,20 @@
 <script lang="ts">
   import { onDestroy, untrack, type Snippet } from "svelte";
+  import type { HTMLButtonAttributes } from "svelte/elements";
   import { TABS, nextTabIndex } from "../core/ui/tabs";
   import { getTabs } from "./tabs-context";
 
-  let {
-    id,
-    disabled,
-    class: className,
-    children,
-  }: { id: string; disabled?: boolean; class?: string; children?: Snippet } = $props();
+  // Other attributes (aria-label for a tab that is only an icon, title, data-*) pass through to the button.
+  type Own = "class" | "id" | "disabled" | "type" | "role" | "tabindex" | "onclick" | "onkeydown";
+  interface Props extends Omit<HTMLButtonAttributes, Own> {
+    /** Matches the `id` of the `TabPanel` it shows. */
+    id: string;
+    /** Cannot be chosen, and arrow keys skip it. */
+    disabled?: boolean;
+    class?: string;
+    children?: Snippet;
+  }
+  let { id, disabled, class: className, children, ...rest }: Props = $props();
   const tabs = getTabs();
   // The list decides which tab is current, so a disabled or missing selection falls back to an enabled tab.
   onDestroy(
@@ -30,6 +36,7 @@
 </script>
 
 <button
+  {...rest}
   type="button"
   role="tab"
   id="{tabs.baseId}-tab-{id}"

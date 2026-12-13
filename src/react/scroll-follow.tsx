@@ -11,11 +11,19 @@ export interface ScrollFollowProps extends FollowOptions, ComponentProps<"div"> 
  */
 export function ScrollFollow({ label, onPinnedChange, threshold, className, ref, ...props }: ScrollFollowProps) {
   const el = useRef<HTMLDivElement | null>(null);
-  const handler = useRef(onPinnedChange);
-  handler.current = onPinnedChange;
+  // The controller reads these when it needs them, so a new callback or threshold does not start it over:
+  // attaching again would pull a reader who had scrolled up back to the end.
+  const latest = useRef<FollowOptions>({});
+  latest.current = { onPinnedChange, threshold };
   useEffect(
-    () => attachFollow(el.current!, { threshold, onPinnedChange: (pinned) => handler.current?.(pinned) }),
-    [threshold],
+    () =>
+      attachFollow(el.current!, {
+        get threshold() {
+          return latest.current.threshold;
+        },
+        onPinnedChange: (pinned) => latest.current.onPinnedChange?.(pinned),
+      }),
+    [],
   );
   const setRef = useCallback(
     (node: HTMLDivElement | null) => {

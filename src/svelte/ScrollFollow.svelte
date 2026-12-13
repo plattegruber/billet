@@ -1,7 +1,7 @@
 <script lang="ts">
   // A scroll container that stays at its end while the reader is there: a transcript, a feed. Give it a height, or
   // put it in an AppFrame with scroll={false}. Pass the element (bind:element) to scrollToEnd to bring the reader back.
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { attachFollow, followClass, type FollowOptions } from "../core/ui/follow";
 
@@ -22,7 +22,19 @@
     children,
     ...rest
   }: Props = $props();
-  $effect(() => attachFollow(element!, { threshold, onPinnedChange: (pinned) => onPinnedChange?.(pinned) }));
+  // The controller reads the props when it needs them, so a new callback or threshold does not start it over:
+  // attaching again would pull a reader who had scrolled up back to the end.
+  $effect(() => {
+    const node = element!;
+    return untrack(() =>
+      attachFollow(node, {
+        get threshold() {
+          return threshold;
+        },
+        onPinnedChange: (pinned) => onPinnedChange?.(pinned),
+      }),
+    );
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

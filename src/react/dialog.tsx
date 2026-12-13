@@ -34,7 +34,7 @@ export function Dialog({ open, onClose, title, footer, side, className, children
       }}
       onClick={(e) => isBackdropClick(e) && onClose()}
     >
-      <header className={DIALOG.header}>
+      <header data-part="header" className={DIALOG.header}>
         <h2 id={id} data-part="title" className={DIALOG.title}>
           {title}
         </h2>
@@ -52,7 +52,11 @@ export function Dialog({ open, onClose, title, footer, side, className, children
       <div data-part="body" className={DIALOG.body}>
         {children}
       </div>
-      {footer && <footer className={DIALOG.footer}>{footer}</footer>}
+      {footer && (
+        <footer data-part="footer" className={DIALOG.footer}>
+          {footer}
+        </footer>
+      )}
     </dialog>
   );
 }

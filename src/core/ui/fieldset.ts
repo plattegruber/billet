@@ -19,6 +19,21 @@ export interface FieldsetOptions {
   class?: string;
 }
 
+/**
+ * Run `onReset` when the form that owns `fieldset` is reset and nothing cancelled it. Native controls go back to
+ * their defaults by themselves; this is for a shell that also holds the chosen value in state, which the browser
+ * does not know about. Returns a cleanup.
+ */
+export function onFormReset(fieldset: HTMLFieldSetElement, onReset: () => void): () => void {
+  const doc = fieldset.ownerDocument;
+  // `reset` bubbles, so by the time it reaches the document every listener on the form has had its say
+  const handler = (e: Event) => {
+    if (!e.defaultPrevented && e.target === fieldset.form) onReset();
+  };
+  doc.addEventListener("reset", handler);
+  return () => doc.removeEventListener("reset", handler);
+}
+
 const FIELDSET_BODY: Record<FieldsetOrientation, string> = {
   vertical: "flex min-w-0 flex-col gap-2",
   horizontal: "flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2",

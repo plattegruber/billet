@@ -15,8 +15,10 @@
 <Tabs {selected} {defaultSelected} {onChange}>
   <TabList label="Fixture" data-testid="list">
     {#each ids as id (id)}
-      <Tab {id} disabled={disabled.includes(id)}>Tab {id}</Tab>
+      <Tab {id} disabled={disabled.includes(id)} data-kind="tab" aria-label={id === "c" ? "Third" : undefined}>
+        Tab {id}
+      </Tab>
     {/each}
   </TabList>
-  {#each ids as id (id)}<TabPanel {id}>Panel {id}</TabPanel>{/each}
+  {#each ids as id (id)}<TabPanel {id} data-kind="panel">Panel {id}</TabPanel>{/each}
 </Tabs>

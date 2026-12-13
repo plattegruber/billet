@@ -19,7 +19,7 @@ export const CHOICE = {
   root: (className?: string) =>
     cn(
       "relative flex cursor-default items-start gap-2.5 rounded-sm border border-line bg-surface px-3 py-2.5 text-sm text-ink transition-colors duration-150",
-      "hover:border-ink-3 has-checked:border-ink has-checked:bg-sunk has-focus-visible:focus-ring has-disabled:opacity-45",
+      "has-enabled:not-has-checked:hover:border-ink-3 has-checked:border-ink has-checked:bg-sunk has-focus-visible:focus-ring has-disabled:opacity-45",
       className,
     ),
   input: "peer sr-only",

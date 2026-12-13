@@ -1,0 +1,1265 @@
+// @vitest-environment jsdom
+// The Markdown reader: what it understands, what it refuses, and that half-arrived text always draws.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toHtml, type VChild, type VNode } from "../src/core/vnode";
+import { markdown, parseMarkdown, safeHref, safeImageSrc, type MarkdownProps } from "../src/core/ui/markdown";
+import { Markdown } from "../src/react/markdown";
+import SvelteMarkdown from "../src/svelte/Markdown.svelte";
+import { reactive } from "./fixtures/props.svelte";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/* ── reading a VNode tree ──────────────────────────────────────────────────── */
+
+function walk(node: VChild, visit: (node: VNode) => void) {
+  if (typeof node === "string") return;
+  visit(node);
+  node.children.forEach((child) => walk(child, visit));
+}
+function all(node: VNode, tag: string): VNode[] {
+  const out: VNode[] = [];
+  walk(node, (n) => n.tag === tag && out.push(n));
+  return out;
+}
+const textOf = (node: VChild): string => (typeof node === "string" ? node : node.children.map(textOf).join(""));
+
+const VOID = new Set(["br", "hr", "img", "input"]);
+/** Compact markup without classes, for exact comparisons. Text is NOT escaped: `<` in a result came from a tag. */
+function show(node: VChild): string {
+  if (typeof node === "string") return node;
+  const attrs = Object.entries(node.attrs)
+    .filter(([name]) => name !== "class")
+    .map(([name, value]) => (value === "" ? ` ${name}` : ` ${name}="${value}"`))
+    .join("");
+  const open = `<${node.tag}${attrs}>`;
+  return VOID.has(node.tag) ? open : `${open}${node.children.map(show).join("")}</${node.tag}>`;
+}
+const md = (text: string, props: Partial<MarkdownProps> = {}) => markdown({ text, ...props });
+/** The blocks of `text`, drawn. */
+const body = (text: string, props: Partial<MarkdownProps> = {}) => md(text, props).children.map(show).join("");
+/** What is inside the single paragraph `text` makes. */
+function inline(text: string): string {
+  const root = md(text);
+  expect(root.children.length, `"${text}" is one block`).toBe(1);
+  const p = root.children[0] as VNode;
+  expect(p.tag).toBe("p");
+  return p.children.map(show).join("");
+}
+const link = (href: string, text: string, more = "") =>
+  `<a href="${href}"${more} rel="noreferrer"${/^https?:/i.test(href) ? ' target="_blank"' : ""}>${text}</a>`;
+const kinds = (text: string) => parseMarkdown(text).map((block) => block.kind);
+const keys = (root: VNode) => root.children.map((child) => (child as VNode).key);
+const cursors = (root: VNode) => all(root, "span").filter((span) => span.attrs["data-part"] === "cursor");
+
+/* ── blocks ────────────────────────────────────────────────────────────────── */
+
+describe("parseMarkdown blocks", () => {
+  it("returns nothing for nothing", () => {
+    expect(parseMarkdown("")).toEqual([]);
+    expect(parseMarkdown("\n\n  \n")).toEqual([]);
+    expect(parseMarkdown(undefined as unknown as string)).toEqual([]);
+  });
+
+  it("splits paragraphs at blank lines and keeps a line end inside one as a soft break", () => {
+    expect(parseMarkdown("one\ntwo\n\nthree")).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "one\ntwo" }] },
+      { kind: "paragraph", children: [{ kind: "text", text: "three" }] },
+    ]);
+  });
+
+  it("reads Windows line ends like any other", () => {
+    const text = "# T\n\n- a\n- b\n\n```\ncode\n```\n\nline  \nnext";
+    expect(parseMarkdown(text.replace(/\n/g, "\r\n"))).toEqual(parseMarkdown(text));
+  });
+
+  it("reads # headings one to four deep and clamps deeper ones to four", () => {
+    const blocks = parseMarkdown("# a\n## b\n### c\n#### d\n##### e\n###### f");
+    expect(blocks.map((block) => block.kind === "heading" && block.depth)).toEqual([1, 2, 3, 4, 4, 4]);
+  });
+
+  it("needs a space after the #, takes at most six, and drops a closing run", () => {
+    expect(kinds("#tag")).toEqual(["paragraph"]);
+    expect(kinds("####### seven")).toEqual(["paragraph"]);
+    expect(parseMarkdown("## Title ##")).toEqual([
+      { kind: "heading", depth: 2, children: [{ kind: "text", text: "Title" }] },
+    ]);
+    expect(parseMarkdown("# C# and F#")).toEqual([
+      { kind: "heading", depth: 1, children: [{ kind: "text", text: "C# and F#" }] },
+    ]);
+  });
+
+  it("keeps fenced code verbatim and reads the language from the info string", () => {
+    expect(parseMarkdown('```ts title="a.ts"\nconst a = "<b>*x*</b>";\n\n  indented\n```\nafter')).toEqual([
+      { kind: "code", code: 'const a = "<b>*x*</b>";\n\n  indented', language: "ts" },
+      { kind: "paragraph", children: [{ kind: "text", text: "after" }] },
+    ]);
+  });
+
+  it("reads ~~~ fences, and a fence closes only on its own kind and length", () => {
+    expect(parseMarkdown("~~~\n```\nstill code\n~~~")).toEqual([{ kind: "code", code: "```\nstill code" }]);
+    expect(parseMarkdown("````\n```\ninner\n```\n````")).toEqual([{ kind: "code", code: "```\ninner\n```" }]);
+  });
+
+  it("takes the indent of the opening fence off every line of the block", () => {
+    expect(parseMarkdown("  ```\n  a\n    b\n  ```")).toEqual([{ kind: "code", code: "a\n  b" }]);
+  });
+
+  it("reads indented code, blank lines inside it included, but not inside a paragraph", () => {
+    expect(parseMarkdown("    a\n\n      b\n\nafter")).toEqual([
+      { kind: "code", code: "a\n\n  b" },
+      { kind: "paragraph", children: [{ kind: "text", text: "after" }] },
+    ]);
+    expect(kinds("a paragraph\n    that wraps")).toEqual(["paragraph"]);
+    expect(parseMarkdown("\tby tab")).toEqual([{ kind: "code", code: "by tab" }]);
+  });
+
+  it("reads block quotes, nested ones and lazy continuation lines", () => {
+    expect(parseMarkdown("> a\n> > b\nlazy\n\nout")).toEqual([
+      {
+        kind: "quote",
+        children: [
+          { kind: "paragraph", children: [{ kind: "text", text: "a" }] },
+          { kind: "quote", children: [{ kind: "paragraph", children: [{ kind: "text", text: "b\nlazy" }] }] },
+        ],
+      },
+      { kind: "paragraph", children: [{ kind: "text", text: "out" }] },
+    ]);
+  });
+
+  it("ends a quote where a line without the mark cannot continue a paragraph", () => {
+    expect(kinds("> ```\n> code\n> ```\nnot quoted")).toEqual(["quote", "paragraph"]);
+    expect(kinds("> a\n- list")).toEqual(["quote", "list"]);
+  });
+
+  it("ends a quote at a line that is a list marker, even one that could not interrupt a paragraph", () => {
+    expect(body("> text\n10. item")).toBe('<blockquote><p>text</p></blockquote><ol start="10"><li>item</li></ol>');
+    expect(body("> - a\n-")).toBe("<blockquote><ul><li>a</li></ul></blockquote><ul><li></li></ul>");
+  });
+
+  it("does not take an empty item for an open paragraph", () => {
+    expect(body("1. -\n  text")).toBe("<ol><li><ul><li></li></ul></li></ol><p>text</p>");
+    expect(body("> *\nmore")).toBe("<blockquote><ul><li></li></ul></blockquote><p>more</p>");
+    // only at the very end of the text is a lone star still a word being typed
+    expect(body("> *")).toBe("<blockquote><p>*</p></blockquote>");
+  });
+
+  it("measures a tab after a quote mark or a list marker from where it sits", () => {
+    expect(body(">\tquoted")).toBe("<blockquote><p>quoted</p></blockquote>");
+    expect(body("   >\tquoted")).toBe("<blockquote><p>quoted</p></blockquote>");
+    expect(body("-\titem")).toBe("<ul><li>item</li></ul>");
+    expect(body("1.\titem")).toBe("<ol><li>item</li></ol>");
+    expect(body("- \t item")).toBe("<ul><li>item</li></ul>");
+    expect(body("-\titem\n\n\tmore")).toBe("<ul><li><p>item</p><p>more</p></li></ul>");
+    // on its own a tab is still four columns: code
+    expect(kinds("\tcode")).toEqual(["code"]);
+    expect(parseMarkdown(">\t\tcode")).toEqual([{ kind: "quote", children: [{ kind: "code", code: "code" }] }]);
+  });
+
+  it("puts other blocks inside a quote", () => {
+    const [quote] = parseMarkdown("> # T\n> - a\n> - b\n>\n> ```\n> x\n> ```");
+    expect(quote.kind === "quote" && quote.children.map((block) => block.kind)).toEqual(["heading", "list", "code"]);
+  });
+
+  it("reads a tight unordered list", () => {
+    expect(parseMarkdown("- a\n- b\n* c")).toEqual([
+      {
+        kind: "list",
+        ordered: false,
+        tight: true,
+        items: [
+          { children: [{ kind: "paragraph", children: [{ kind: "text", text: "a" }] }] },
+          { children: [{ kind: "paragraph", children: [{ kind: "text", text: "b" }] }] },
+        ],
+      },
+      // another bullet character starts another list
+      { kind: "list", ordered: false, tight: true, items: [expect.anything()] },
+    ]);
+  });
+
+  it("reads ordered lists with their start number and both delimiters", () => {
+    const [dots, parens] = parseMarkdown("7. a\n8. b\n1) c");
+    expect(dots).toMatchObject({ kind: "list", ordered: true, start: 7, tight: true });
+    expect(dots.kind === "list" && dots.items.length).toBe(2);
+    expect(parens).toMatchObject({ kind: "list", ordered: true, start: 1 });
+  });
+
+  it("nests lists by indent", () => {
+    const [list] = parseMarkdown("- a\n  - b\n    1. c\n  - d\n- e");
+    if (list.kind !== "list") throw new Error("not a list");
+    expect(list.items.length).toBe(2);
+    const inner = list.items[0].children[1];
+    if (inner.kind !== "list") throw new Error("no nested list");
+    expect(inner.items.length).toBe(2);
+    expect(inner.items[0].children[1]).toMatchObject({ kind: "list", ordered: true });
+  });
+
+  it("calls a list loose when a blank line separates items or blocks inside one", () => {
+    const tight = (text: string) => parseMarkdown(text).map((block) => block.kind === "list" && block.tight);
+    expect(tight("- a\n- b")).toEqual([true]);
+    expect(tight("- a\n\n- b")).toEqual([false]);
+    expect(tight("- a\n\n  second paragraph\n- b")).toEqual([false]);
+    // a blank line inside a nested list loosens that list, not its parent
+    const [outer] = parseMarkdown("- a\n  - b\n\n  - c\n- d");
+    if (outer.kind !== "list") throw new Error("not a list");
+    expect(outer.tight).toBe(true);
+    expect(outer.items[0].children[1]).toMatchObject({ kind: "list", tight: false });
+  });
+
+  it("keeps a continuation paragraph and a code block inside their item", () => {
+    const [list, after] = parseMarkdown("1. a\n\n   more\n\n   ```\n   code\n   ```\n2. b\n\nafter");
+    if (list.kind !== "list") throw new Error("not a list");
+    expect(list.items[0].children.map((block) => block.kind)).toEqual(["paragraph", "paragraph", "code"]);
+    expect(list.items[0].children[2]).toEqual({ kind: "code", code: "code" });
+    expect(list.items.length).toBe(2);
+    expect(after.kind).toBe("paragraph");
+  });
+
+  it("lets a list interrupt a paragraph only when it is a bullet or starts at 1", () => {
+    expect(kinds("text\n- item")).toEqual(["paragraph", "list"]);
+    expect(kinds("text\n1. item")).toEqual(["paragraph", "list"]);
+    expect(kinds("It was\n1984. A year")).toEqual(["paragraph"]);
+  });
+
+  it("reads task items and leaves other brackets alone", () => {
+    const [list] = parseMarkdown("- [ ] open\n- [x] done\n- [X] also\n- [y] no\n- [ ]no");
+    if (list.kind !== "list") throw new Error("not a list");
+    expect(list.items.map((item) => item.checked)).toEqual([false, true, true, undefined, undefined]);
+    expect(list.items[0].children).toEqual([{ kind: "paragraph", children: [{ kind: "text", text: "open" }] }]);
+    expect(list.items[3].children).toEqual([{ kind: "paragraph", children: [{ kind: "text", text: "[y] no" }] }]);
+  });
+
+  it("reads thematic breaks in every spelling and nothing shorter", () => {
+    expect(kinds("---\n\n***\n\n___\n\n- - -\n\n*  *  *")).toEqual(["rule", "rule", "rule", "rule", "rule"]);
+    expect(kinds("--")).toEqual(["paragraph"]);
+    expect(kinds("text\n---")).toEqual(["paragraph", "rule"]);
+  });
+
+  it("reads a table with alignment, inline marks, short and long rows and an escaped pipe", () => {
+    const [table] = parseMarkdown(
+      "| L | C | R | N |\n|:--|:-:|--:|---|\n| a | **b** |\n| 1 | 2 | 3 | 4 | 5 |\n| x \\| y |",
+    );
+    if (table.kind !== "table") throw new Error("not a table");
+    expect(table.align).toEqual(["left", "center", "right", null]);
+    expect(table.head.map((cell) => cell[0])).toEqual(["L", "C", "R", "N"].map((text) => ({ kind: "text", text })));
+    expect(table.rows.map((row) => row.length)).toEqual([4, 4, 4]);
+    expect(table.rows[0][1]).toEqual([{ kind: "strong", children: [{ kind: "text", text: "b" }] }]);
+    expect(table.rows[0][3]).toEqual([]);
+    expect(table.rows[1][3]).toEqual([{ kind: "text", text: "4" }]);
+    expect(table.rows[2][0]).toEqual([{ kind: "text", text: "x | y" }]);
+  });
+
+  it("reads a table written without outer pipes, after a paragraph, up to the next blank line", () => {
+    expect(kinds("intro\na | b\n--- | ---\n1 | 2\n\nafter")).toEqual(["paragraph", "table", "paragraph"]);
+  });
+
+  it("does not make a table without a delimiter row that has every column", () => {
+    expect(kinds("| a | b |\n| 1 | 2 |")).toEqual(["paragraph"]);
+    expect(kinds("| a | b |\n|---|")).toEqual(["paragraph"]);
+    expect(kinds("| a | b |\n|---|---|")).toEqual(["table"]);
+  });
+
+  it("reads hard line breaks: two spaces or a backslash before the line end", () => {
+    expect(parseMarkdown("a  \nb\\\nc\nd")).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "a" },
+          { kind: "break" },
+          { kind: "text", text: "b" },
+          { kind: "break" },
+          { kind: "text", text: "c\nd" },
+        ],
+      },
+    ]);
+    // one trailing space is not a break, and is not kept either
+    expect(parseMarkdown("a \nb")).toEqual([{ kind: "paragraph", children: [{ kind: "text", text: "a\nb" }] }]);
+  });
+});
+
+/* ── inline text ───────────────────────────────────────────────────────────── */
+
+describe("inline text", () => {
+  it("reads code spans and leaves what is inside them alone", () => {
+    expect(inline("a `*b* <i> &amp; \\` c")).toBe("a <code>*b* <i> &amp; \\</code> c");
+    expect(inline("`` a ` b ``")).toBe("<code>a ` b</code>");
+    expect(inline("`a\nb`")).toBe("<code>a b</code>");
+  });
+
+  it.each([
+    ["*a*", "<em>a</em>"],
+    ["_a_", "<em>a</em>"],
+    ["**a**", "<strong>a</strong>"],
+    ["__a__", "<strong>a</strong>"],
+    ["***a***", "<em><strong>a</strong></em>"],
+    ["~~a~~", "<del>a</del>"],
+    ["*a **b** c*", "<em>a <strong>b</strong> c</em>"],
+    ["**a *b* ~~c~~**", "<strong>a <em>b</em> <del>c</del></strong>"],
+    ["*foo**bar**baz*", "<em>foo<strong>bar</strong>baz</em>"],
+    ["*foo**bar*", "<em>foo**bar</em>"],
+    ["**foo*bar**", "<strong>foo*bar</strong>"],
+    ["foo*bar*", "foo<em>bar</em>"],
+    ["5*6*78", "5<em>6</em>78"],
+    ["*a `*` b*", "<em>a <code>*</code> b</em>"],
+  ])("pairs emphasis marks: %s", (text, expected) => {
+    expect(inline(text)).toBe(expected);
+  });
+
+  it.each([
+    ["snake_case_name and a_b_c"],
+    ["2 * 3 * 4"],
+    ["** not strong **"],
+    ["a ~single~ tilde and ~5 min"],
+    ["*open"],
+    ["closed*"],
+    ["**a*"].slice(0, 0).concat("__a"),
+  ])("leaves marks that do not pair as typed: %s", (text) => {
+    expect(inline(text)).toBe(text);
+  });
+
+  it("reads a link with its title, and marks inside the link text", () => {
+    expect(inline('[the *log*](https://ci.example/run "Run 42")')).toBe(
+      link("https://ci.example/run", "the <em>log</em>", ' title="Run 42"'),
+    );
+    expect(inline("[`code`](./a.md)")).toBe(link("./a.md", "<code>code</code>"));
+  });
+
+  it("reads link targets with balanced parentheses, angle brackets and escapes", () => {
+    expect(inline("[a](https://x.example/a_(b))")).toBe(link("https://x.example/a_(b)", "a"));
+    expect(inline("[a](<./my file.md>)")).toBe(link("./my%20file.md", "a"));
+    expect(inline("[a](./a\\)b)")).toBe(link("./a)b", "a"));
+    expect(inline("[a](https://x.example/?a=1&amp;b=2)")).toBe(link("https://x.example/?a=1&b=2", "a"));
+  });
+
+  it("shows the target when a link has no text", () => {
+    expect(inline("[](https://x.example)")).toBe(link("https://x.example", "https://x.example"));
+  });
+
+  it("never puts a link inside a link: the inner one wins", () => {
+    expect(inline("[a [b](./b) c](./a)")).toBe(`[a ${link("./b", "b")} c](./a)`);
+    expect(inline("[see <https://b.example>](./a)")).toBe(
+      `[see ${link("https://b.example", "https://b.example")}](./a)`,
+    );
+  });
+
+  it("keeps an emphasis mark inside link text from pairing with one outside", () => {
+    expect(inline("*[bar*](./u)")).toBe(`*${link("./u", "bar*")}`);
+  });
+
+  it("reads autolinks in angle brackets, addresses included", () => {
+    expect(inline("<https://a.example/x?y=1>")).toBe(link("https://a.example/x?y=1", "https://a.example/x?y=1"));
+    expect(inline("<mailto:a@b.example>")).toBe(link("mailto:a@b.example", "mailto:a@b.example"));
+    expect(inline("<a@b.example>")).toBe(link("mailto:a@b.example", "a@b.example"));
+  });
+
+  it("links bare URLs and leaves the sentence's punctuation outside", () => {
+    expect(inline("See https://a.example/p?q=1.")).toBe(
+      `See ${link("https://a.example/p?q=1", "https://a.example/p?q=1")}.`,
+    );
+    expect(inline("(https://a.example/a_(b))")).toBe(`(${link("https://a.example/a_(b)", "https://a.example/a_(b)")})`);
+    expect(inline("**http://a.example**")).toBe(`<strong>${link("http://a.example", "http://a.example")}</strong>`);
+    expect(inline('"https://a.example", he said')).toBe(`"${link("https://a.example", "https://a.example")}", he said`);
+  });
+
+  it("does not link a URL inside a word, a lone scheme, or a URL that is the text of a link", () => {
+    expect(inline("xhttps://a.example")).toBe("xhttps://a.example");
+    expect(inline("https:// and http://.")).toBe("https:// and http://.");
+    expect(inline("[https://a.example](https://b.example)")).toBe(link("https://b.example", "https://a.example"));
+    expect(inline("[*https://a.example*](https://b.example)")).toBe(
+      link("https://b.example", "<em>https://a.example</em>"),
+    );
+  });
+
+  it("reads an image, with marks in the alt text flattened to words", () => {
+    expect(inline('![a *big* `diagram`](https://img.example/d.png "Fig 1")')).toBe(
+      '<img src="https://img.example/d.png" alt="a big diagram" title="Fig 1" loading="lazy">',
+    );
+  });
+
+  it("puts an image inside a link", () => {
+    expect(inline("[![alt](https://img.example/d.png)](https://a.example)")).toBe(
+      link("https://a.example", '<img src="https://img.example/d.png" alt="alt" loading="lazy">'),
+    );
+  });
+
+  it("resolves backslash escapes of punctuation and keeps other backslashes", () => {
+    expect(inline("\\*a\\* \\# \\[b\\](c) \\`d\\` \\\\ C:\\dir \\")).toBe("*a* # [b](c) `d` \\ C:\\dir \\");
+  });
+
+  it("resolves the common entities and numbered ones, and leaves unknown ones as typed", () => {
+    expect(inline("&amp; &lt; &gt; &quot; &apos; &#65; &#x42; &copy; &amp")).toBe("& < > \" ' A B &copy; &amp");
+    expect(textOf(md("a&nbsp;b"))).toBe(`a${String.fromCharCode(0xa0)}b`);
+    // a number that is not a character becomes the replacement character instead of throwing
+    expect(textOf(md("&#0; &#xD800; &#9999999;"))).toBe(Array(3).fill(String.fromCharCode(0xfffd)).join(" "));
+  });
+
+  it("does not let an entity or an escape start a mark", () => {
+    expect(inline("&#42;a&#42; \\_b\\_")).toBe("*a* _b_");
+  });
+});
+
+/* ── the view ──────────────────────────────────────────────────────────────── */
+
+describe("markdown view", () => {
+  it("is a prose block that takes a class", () => {
+    const root = md("hi", { class: "max-w-prose" });
+    expect(root.tag).toBe("div");
+    expect(root.attrs["data-part"]).toBe("prose");
+    expect(String(root.attrs.class).split(" ")).toEqual(["prose", "max-w-prose"]);
+    expect(md("").children).toEqual([]);
+  });
+
+  it("draws headings as role=heading paragraphs from level 3, never as h1…h6", () => {
+    expect(body("# a\n## b\n### c\n#### d\n###### f")).toBe(
+      '<p role="heading" aria-level="3" data-heading="1">a</p>' +
+        '<p role="heading" aria-level="4" data-heading="2">b</p>' +
+        '<p role="heading" aria-level="5" data-heading="3">c</p>' +
+        '<p role="heading" aria-level="6" data-heading="4">d</p>' +
+        '<p role="heading" aria-level="6" data-heading="4">f</p>',
+    );
+  });
+
+  it("starts headings at the level it is given", () => {
+    expect(body("# a\n## b", { level: 1 })).toBe(
+      '<p role="heading" aria-level="1" data-heading="1">a</p><p role="heading" aria-level="2" data-heading="2">b</p>',
+    );
+    expect(all(md("## b", { level: 4 }), "p")[0].attrs["aria-level"]).toBe(5);
+    // a level that is not a usable number falls back instead of printing NaN
+    for (const level of [Number.NaN, 0, -2, Number.POSITIVE_INFINITY]) {
+      const value = all(md("# a", { level }), "p")[0].attrs["aria-level"];
+      expect(Number.isInteger(value) && Number(value) >= 1, `level ${level} gives ${value}`).toBe(true);
+    }
+  });
+
+  it("draws marks inside a heading and skips a heading with no text", () => {
+    expect(body("## The `api` *now*")).toBe(
+      '<p role="heading" aria-level="4" data-heading="2">The <code>api</code> <em>now</em></p>',
+    );
+    expect(body("#\n\ntext")).toBe("<p>text</p>");
+  });
+
+  it("draws fenced code through codeBlock: the text untouched, the language as a tag, a named focusable well", () => {
+    const root = md('```ts\nconst a = "<b>";\n```');
+    const [pre] = all(root, "pre");
+    expect(textOf(pre)).toBe('const a = "<b>";');
+    expect(pre.attrs).toMatchObject({ tabindex: 0, role: "group", "aria-label": "Code, ts" });
+    const tag = all(root, "span").find((span) => span.attrs["data-part"] === "language");
+    expect(tag && textOf(tag)).toBe("ts");
+    expect(all(md("    plain"), "pre")[0].attrs["aria-label"]).toBe("Code");
+  });
+
+  it("draws a tight list with the words directly in the items and a loose one with paragraphs", () => {
+    expect(body("- a\n- *b*")).toBe("<ul><li>a</li><li><em>b</em></li></ul>");
+    expect(body("- a\n\n- b")).toBe("<ul><li><p>a</p></li><li><p>b</p></li></ul>");
+    expect(body("- a\n  - b\n- c")).toBe("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>");
+  });
+
+  it("gives the words of a tight item a paragraph when a block follows them, so the block keeps its spacing", () => {
+    expect(body("- a\n  > b")).toBe("<ul><li><p>a</p><blockquote><p>b</p></blockquote></li></ul>");
+  });
+
+  it("writes the start number of an ordered list only when it is not 1", () => {
+    expect(body("1. a\n2. b")).toBe("<ol><li>a</li><li>b</li></ol>");
+    expect(body("7. a\n8. b")).toBe('<ol start="7"><li>a</li><li>b</li></ol>');
+    expect(body("0. a")).toBe('<ol start="0"><li>a</li></ol>');
+  });
+
+  it("draws a task item as a disabled native checkbox, named and directly inside the item", () => {
+    expect(body("- [ ] open\n- [x] done")).toBe(
+      '<ul><li><input type="checkbox" disabled aria-label="Task">open</li>' +
+        '<li><input type="checkbox" disabled checked aria-label="Task">done</li></ul>',
+    );
+    // loose: the first paragraph stays on the line of the box
+    const [first] = all(md("- [x] a\n\n  b"), "li")[0].children.slice(1) as VNode[];
+    expect(first.tag).toBe("p");
+    expect(first.attrs.class).toBe("inline");
+  });
+
+  it("draws quotes, rules and hard breaks with their own elements", () => {
+    expect(body("> a\n> > b")).toBe("<blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote>");
+    expect(body("a\n\n---\n\nb")).toBe("<p>a</p><hr><p>b</p>");
+    expect(body("a  \nb")).toBe("<p>a<br>b</p>");
+  });
+
+  it("draws a table in a focusable scrolling group, with column headers and alignment", () => {
+    const root = md("| L | C | R | N |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |");
+    const wrap = root.children[0] as VNode;
+    expect(wrap.attrs).toMatchObject({ role: "group", "aria-label": "Table", tabindex: 0 });
+    expect(String(wrap.attrs.class).split(" ")).toContain("overflow-x-auto");
+    expect(show(wrap.children[0])).toBe(
+      '<table><thead><tr><th scope="col">L</th><th scope="col">C</th><th scope="col">R</th><th scope="col">N</th></tr></thead>' +
+        "<tbody><tr><td>1</td><td>2</td><td>3</td><td>4</td></tr></tbody></table>",
+    );
+    const align = (tag: string) => all(root, tag).map((cell) => cell.attrs.class);
+    expect(align("th")).toEqual(["text-left", "text-center", "text-right", undefined]);
+    expect(align("td")).toEqual(["text-left", "text-center", "text-right", undefined]);
+  });
+
+  it("draws a table that has no rows yet without an empty body", () => {
+    expect(all(md("| a |\n|---|"), "tbody")).toEqual([]);
+  });
+
+  it("opens only absolute web links in a new tab, and marks every link noreferrer", () => {
+    const root = md(
+      "[a](https://a.example) [b](HTTP://b.example) [c](./c) [d](#d) [e](mailto:e@e.example) [f](//f.example)",
+    );
+    expect(all(root, "a").map((a) => [a.attrs.href, a.attrs.target, a.attrs.rel])).toEqual([
+      ["https://a.example", "_blank", "noreferrer"],
+      ["HTTP://b.example", "_blank", "noreferrer"],
+      ["./c", undefined, "noreferrer"],
+      ["#d", undefined, "noreferrer"],
+      ["mailto:e@e.example", undefined, "noreferrer"],
+      ["//f.example", undefined, "noreferrer"],
+    ]);
+  });
+});
+
+/* ── targets ───────────────────────────────────────────────────────────────── */
+
+const CTRL = String.fromCharCode(1);
+const ZWSP = String.fromCharCode(0x200b);
+const LINE_SEPARATOR = String.fromCharCode(0x2028);
+
+describe("link targets", () => {
+  it.each([
+    ["http://a.example/x"],
+    ["https://a.example/x?y=1#z"],
+    ["HTTPS://A.EXAMPLE"],
+    ["mailto:a@b.example"],
+    ["MailTo:a@b.example"],
+    ["./a/b.md"],
+    ["../a"],
+    ["/root"],
+    ["a/b:c"],
+    ["#frag:ment"],
+    ["?q=a:b"],
+    ["file.md"],
+  ])("allows %s", (url) => {
+    expect(safeHref(url)).toBe(url);
+    expect(all(md(`[t](${url})`), "a").map((a) => a.attrs.href)).toEqual([url]);
+  });
+
+  it.each([
+    ["javascript:alert(1)"],
+    ["JaVaScRiPt:alert(1)"],
+    ["  javascript:alert(1)"],
+    ["\tjavascript:alert(1)"],
+    ["java\nscript:alert(1)"],
+    ["java\tscript:alert(1)"],
+    ["java\rscript:alert(1)"],
+    [`${CTRL}javascript:alert(1)`],
+    [`java${CTRL}script:alert(1)`],
+    [`${ZWSP}javascript:alert(1)`],
+    [`java${LINE_SEPARATOR}script:alert(1)`],
+    ["javascript&colon;alert(1)"],
+    ["javascript&#58;alert(1)"],
+    ["javascript&#x3a;alert(1)"],
+    ["javascript&#x3A;alert(1)"],
+    ["&#106;avascript:alert(1)"],
+    ["java&Tab;script:alert(1)"],
+    ["java&NewLine;script:alert(1)"],
+    ["java&#10;script:alert(1)"],
+    ["javascript\\:alert(1)"],
+    ["data:text/html,<script>alert(1)</script>"],
+    ["data:text/html;base64,PHNjcmlwdD4="],
+    ["vbscript:msgbox(1)"],
+    ["VBScript:msgbox(1)"],
+    ["file:///etc/passwd"],
+    ["blob:https://a.example/1"],
+    ["x-app://open"],
+    ["foo:bar"],
+  ])("never makes a link to %j, written plainly or in angle brackets", (url) => {
+    for (const source of [`[label](${url})`, `[label](<${url}>)`, `[label](${url} "title")`, `a [label](${url}) b`]) {
+      const root = md(source);
+      expect(all(root, "a"), source).toEqual([]);
+      walk(root, (node) => expect(Object.keys(node.attrs), source).not.toContain("href"));
+      // the words are still there
+      expect(textOf(root), source).toContain("label");
+    }
+  });
+
+  it("refuses the same targets when asked directly, whatever surrounds them", () => {
+    for (const url of [
+      "javascript:alert(1)",
+      " javascript:alert(1)",
+      "\n\tJAVASCRIPT:alert(1)",
+      "java\nscript:alert(1)",
+      "java\tscript:alert(1)",
+      `${CTRL}javascript:alert(1)`,
+      `${ZWSP}javascript:alert(1)`,
+      `${String.fromCharCode(0xfeff)}javascript:alert(1)`,
+      "data:text/html,x",
+      "vbscript:x",
+      "",
+      "   ",
+    ])
+      expect(safeHref(url), JSON.stringify(url)).toBeNull();
+  });
+
+  it("does not link an autolink or a bare URL with a refused scheme", () => {
+    for (const source of [
+      "<javascript:alert(1)>",
+      "<data:text/html,x>",
+      "<JAVASCRIPT:alert(1)>",
+      "javascript:alert(1)",
+    ]) {
+      const root = md(source);
+      expect(all(root, "a"), source).toEqual([]);
+      expect(textOf(root)).toBe(source);
+    }
+  });
+
+  it("refuses a web address with a control character in it, however it was written", () => {
+    // a browser would drop the character and follow the rest: the reader would not be shown where the link goes
+    for (const url of [
+      `https://a.exa${CTRL}mple/x`,
+      "https://a.exa\tmple/x",
+      `/pa${LINE_SEPARATOR}th`,
+      "mailto:a@b.example\nBcc:c@d.example",
+    ])
+      expect(safeHref(url), JSON.stringify(url)).toBeNull();
+    for (const source of [
+      `<https://a.exa${CTRL}mple/x>`,
+      `see https://a.exa${CTRL}mple/x`,
+      `[t](<https://a.exa${CTRL}mple/x>)`,
+    ])
+      expect(all(md(source), "a"), JSON.stringify(source)).toEqual([]);
+  });
+
+  it("keeps the text of a refused link, marks included", () => {
+    expect(inline("[the *label*](javascript:alert(1)) after")).toBe("the <em>label</em> after");
+  });
+});
+
+describe("image sources", () => {
+  it.each([
+    ["https://img.example/a.png"],
+    ["http://img.example/a.png"],
+    ["HTTPS://img.example/a.png"],
+    ["data:image/png;base64,iVBORw0KGgo="],
+    ["data:image/jpeg;base64,AAAA"],
+    ["data:image/gif;base64,AAAA"],
+    ["data:image/webp;base64,AAAA"],
+  ])("loads %s lazily", (url) => {
+    expect(safeImageSrc(url)).toBe(url);
+    const [img] = all(md(`![the alt](${url})`), "img");
+    expect(img.attrs).toEqual({ src: url, alt: "the alt", loading: "lazy" });
+    expect(img.children).toEqual([]);
+  });
+
+  it.each([
+    ["javascript:alert(1)"],
+    ["JaVaScRiPt:alert(1)"],
+    ["data:image/svg+xml,%3Csvg%20onload=alert(1)%3E"],
+    ["data:image/svg+xml;base64,PHN2Zz4="],
+    ["data:text/html,x"],
+    ["data:image/png"],
+    ["vbscript:x"],
+    ["file:///a.png"],
+    ["./relative.png"],
+    ["/absolute.png"],
+    ["//img.example/a.png"],
+    ["relative.png"],
+    ["javascript&colon;alert(1)"],
+  ])("shows the alt text instead of loading %j", (url) => {
+    for (const source of [`![the alt](${url})`, `![the alt](<${url}>)`]) {
+      const root = md(source);
+      expect(all(root, "img"), source).toEqual([]);
+      walk(root, (node) => expect(Object.keys(node.attrs), source).not.toContain("src"));
+      expect(textOf(root), source).toBe("the alt");
+    }
+    expect(safeImageSrc(url)).toBeNull();
+  });
+
+  it("refuses a source with a control character or a space in it", () => {
+    for (const url of [
+      `https://img.example/a.png${CTRL}`,
+      "https://img.example/\na.png",
+      "data:image/png;base64,AA AA",
+    ]) {
+      expect(all(md(`![the alt](<${url}>)`), "img"), JSON.stringify(url)).toEqual([]);
+    }
+    expect(safeImageSrc(`https://img.example/a.png${CTRL}`)).toBeNull();
+    expect(safeImageSrc("https://img.example/\na.png")).toBeNull();
+    expect(safeImageSrc("data:image/png;base64,AA AA")).toBeNull();
+    // a space in a web address is encoded rather than refused
+    expect(safeImageSrc("https://img.example/my image.png")).toBe("https://img.example/my%20image.png");
+  });
+});
+
+/* ── raw HTML ──────────────────────────────────────────────────────────────── */
+
+describe("raw HTML", () => {
+  const mountHtml = (text: string) => {
+    const host = document.createElement("div");
+    host.innerHTML = toHtml(md(text));
+    return host;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    ["<script>alert(1)</script>"],
+    ["<img src=x onerror=alert(1)>"],
+    ['<a href="javascript:alert(1)">x</a>'],
+    ["<iframe src=/x></iframe>"],
+    ['<div onclick="alert(1)">\n\ntext\n\n</div>'],
+    ["<style>*{display:none}</style>"],
+    ["<!-- comment --><b>bold</b>"],
+    ["<svg/onload=alert(1)>"],
+    ["text <b>inline</b> text"],
+    ["- <input type=text autofocus onfocus=alert(1)>"],
+    ["> <details open ontoggle=alert(1)>"],
+    ["| <b>a</b> |\n|---|\n| <script>x</script> |"],
+  ])("shows %j as the characters typed", (source) => {
+    const root = md(source);
+    const typed = source.replace(/[\n|>-]|\s/g, "");
+    // every character is still there, as text
+    expect(textOf(root).replace(/[\n|>-]|\s/g, "")).toBe(typed);
+    walk(root, (node) => {
+      expect(["script", "iframe", "style", "svg", "b", "a", "img", "details", "button"]).not.toContain(node.tag);
+      for (const name of Object.keys(node.attrs)) expect(name.startsWith("on"), name).toBe(false);
+    });
+    // and a browser that parses the serialised result finds no such element either
+    const host = mountHtml(source);
+    expect(
+      host.querySelector("script, iframe, style, svg, b, a, img, details, [onclick], [onerror], [onload]"),
+    ).toBeNull();
+  });
+
+  it("escapes text that looks like markup when serialised", () => {
+    const host = mountHtml("a <script>alert(1)</script> b");
+    expect(host.querySelector("p")!.textContent).toBe("a <script>alert(1)</script> b");
+    expect(host.querySelector("p")!.children.length).toBe(0);
+  });
+
+  it("keeps HTML inside code as text as well", () => {
+    const host = mountHtml("```html\n<script>alert(1)</script>\n```\n\n`<img onerror=x>`");
+    expect(host.querySelector("script, img")).toBeNull();
+    expect(host.querySelector("pre")!.textContent).toBe("<script>alert(1)</script>");
+    expect(host.querySelector("p code")!.textContent).toBe("<img onerror=x>");
+  });
+});
+
+/* ── every prefix ──────────────────────────────────────────────────────────── */
+
+const DOC = [
+  "# Release notes",
+  "",
+  'The **build** is *green*, ~~flaky~~ and `stable`. See [the log](https://ci.example/run/42 "Run 42"),',
+  "<https://status.example> or https://bare.example/path_(a)?q=1.  ",
+  "A hard break above and a backslash one here\\",
+  "then an image: ![diagram](https://img.example/d.png)",
+  "",
+  "## Steps",
+  "",
+  "1. Install",
+  "2. Configure",
+  "   - nested *bullet*",
+  "   - [x] done task",
+  "   - [ ] open task",
+  "3. Run:",
+  "",
+  "   ```bash",
+  "   npm test -- --run",
+  "   ```",
+  "",
+  "> Quoted **text**",
+  "> > nested quote",
+  "lazy line",
+  "",
+  "| Name | Value | Note |",
+  "|:-----|------:|:----:|",
+  "| a    | 1     | `x`  |",
+  "| b \\| c | 2 |",
+  "",
+  "---",
+  "",
+  "    indented code",
+  "",
+  "#### Hostile",
+  "",
+  "<script>alert(1)</script> <img src=x onerror=alert(1)> <a href='javascript:x' onclick=x>",
+  "[bad](javascript:alert(1)) [bad](JaVaScRiPt&colon;alert(1)) ![bad](javascript:alert(1)) &amp; &lt;b&#62;",
+  "[ok](./relative.md) <a@b.example> ![data](data:image/png;base64,AAAA) ![svg](data:image/svg+xml,x)",
+  "",
+  "~~~html",
+  "an open fence with <b>html</b>, *stars* and a [link](javascript:x)",
+].join("\n");
+
+const ALLOWED_TAGS = new Set([
+  ...["div", "p", "span", "a", "em", "strong", "del", "code", "pre", "br", "img", "hr", "input"],
+  ...["ul", "ol", "li", "blockquote", "table", "thead", "tbody", "tr", "th", "td"],
+]);
+const ALLOWED_ATTRS = new Set([
+  ...["class", "role", "tabindex", "title", "href", "rel", "target", "src", "alt", "loading", "start", "scope"],
+  ...["type", "disabled", "checked", "aria-label", "aria-level", "aria-hidden"],
+  ...["data-part", "data-heading", "data-copy-source"],
+]);
+// written independently of safeHref: what the brief allows, as a browser would read the scheme
+const isSafeHref = (href: string) => /^(?:https?:|mailto:)/i.test(href) || !/^[^/?#]*:/.test(href);
+const isSafeSrc = (src: string) => /^(?:https?:|data:image\/(?:png|jpeg|gif|webp)[;,])/i.test(src);
+
+function audit(root: VNode, context: string) {
+  walk(root, (node) => {
+    expect(ALLOWED_TAGS.has(node.tag), `<${node.tag}> in ${context}`).toBe(true);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      expect(name.startsWith("on"), `${name} in ${context}`).toBe(false);
+      expect(ALLOWED_ATTRS.has(name), `${name} in ${context}`).toBe(true);
+      expect(String(value), `${name} in ${context}`).not.toMatch(/NaN|undefined/);
+    }
+    if (node.tag === "a") {
+      expect(isSafeHref(String(node.attrs.href)), `href ${node.attrs.href} in ${context}`).toBe(true);
+      expect(node.attrs.rel).toBe("noreferrer");
+    }
+    if (node.tag === "img") expect(isSafeSrc(String(node.attrs.src)), `src ${node.attrs.src} in ${context}`).toBe(true);
+    if (node.tag === "input") expect(node.attrs).toMatchObject({ type: "checkbox", disabled: "" });
+  });
+}
+
+describe("text that stops anywhere", () => {
+  it("has every kind of block and mark in the sample", () => {
+    const root = md(DOC);
+    for (const tag of ALLOWED_TAGS) expect(all(root, tag).length, `<${tag}> in the sample`).toBeGreaterThan(0);
+    expect(all(root, "a").map((a) => a.attrs.href)).toEqual([
+      "https://ci.example/run/42",
+      "https://status.example",
+      "https://bare.example/path_(a)?q=1",
+      "./relative.md",
+      "mailto:a@b.example",
+    ]);
+    expect(all(root, "img").map((img) => img.attrs.src)).toEqual([
+      "https://img.example/d.png",
+      "data:image/png;base64,AAAA",
+    ]);
+  });
+
+  it("draws every prefix of a long mixed document, from allowed elements only, with one cursor at the end", () => {
+    for (let n = 0; n <= DOC.length; n++) {
+      const text = DOC.slice(0, n);
+      const context = `prefix ${n} ${JSON.stringify(text.slice(-24))}`;
+      let root!: VNode;
+      expect(() => (root = md(text, { streaming: true })), context).not.toThrow();
+      audit(root, context);
+      expect(cursors(root).length, `cursors in ${context}`).toBe(1);
+      const settled = md(text);
+      expect(cursors(settled).length, `cursors when settled, ${context}`).toBe(0);
+      // the cursor is the only thing streaming adds
+      expect(textOf(root), context).toBe(textOf(settled));
+    }
+  });
+
+  it("loses none of the reader's words at any prefix: plain words survive whatever surrounds them", () => {
+    const words = (s: string) => s.match(/[A-Za-z]{4,}/g) ?? [];
+    for (let n = 0; n <= DOC.length; n += 7) {
+      const text = DOC.slice(0, n);
+      const drawn = textOf(md(text));
+      // targets and titles live in attributes (or are dropped with a refused link), everything else is text
+      const hidden =
+        /https|example|path|javascript|alert|JaVaScRiPt|colon|relative|data|image|base|AAAA|bash|html|diagram/;
+      for (const word of words(text)) if (!hidden.test(word)) expect(drawn, `"${word}" at prefix ${n}`).toContain(word);
+    }
+  });
+
+  it("draws every prefix of text made only of marks", () => {
+    const marks = "*_~`[]()<>!#-+|\\&;:>\n \t\"'=1.x";
+    // a fixed pseudo-random walk over the marks: the same text on every run
+    let seed = 7;
+    let text = "";
+    for (let i = 0; i < 1500; i++) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      text += marks[seed % marks.length];
+    }
+    for (let n = 0; n <= text.length; n++) {
+      const context = `mark soup prefix ${n}`;
+      let root!: VNode;
+      expect(() => (root = md(text.slice(0, n), { streaming: true })), context).not.toThrow();
+      audit(root, context);
+    }
+  });
+
+  it("draws text cut in the middle of a surrogate pair", () => {
+    const emoji = String.fromCodePoint(0x1f600);
+    for (const text of [`*${emoji}*`, `[${emoji}](./a)`, `\`${emoji}\``, `# ${emoji}`])
+      for (let n = 0; n <= text.length; n++) expect(() => md(text.slice(0, n), { streaming: true })).not.toThrow();
+  });
+});
+
+/* ── streaming ─────────────────────────────────────────────────────────────── */
+
+describe("streaming", () => {
+  it("treats an unterminated fence as an open code block to the end of the text", () => {
+    expect(parseMarkdown("before\n\n```js\nconst a = 1;\n\n# not a heading\n- not a list")).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "before" }] },
+      { kind: "code", code: "const a = 1;\n\n# not a heading\n- not a list", language: "js", open: true },
+    ]);
+    expect(parseMarkdown("```")).toEqual([{ kind: "code", code: "", open: true }]);
+  });
+
+  it("closes the block when the fence arrives, without changing which block it is", () => {
+    const open = md("```js\na", { streaming: true });
+    const closed = md("```js\na\n```", { streaming: true });
+    expect(parseMarkdown("```js\na\n```")).toEqual([{ kind: "code", code: "a", language: "js" }]);
+    expect(keys(open)).toEqual(["0:code"]);
+    expect(keys(closed)).toEqual(["0:code"]);
+  });
+
+  it.each([
+    ["**bold that never clo"],
+    ["*em and _nested"],
+    ["~~struck"],
+    ["`code that never clo"],
+    ["[text](https://a.exam"],
+    ["[text](<https://a.example"],
+    ['[text](https://a.example "tit'],
+    ["[text]("],
+    ["[text"],
+    ["![alt](https://img.example/a.pn"],
+    ["&am"],
+    ["a \\"],
+  ])("shows %j as the characters typed until its closing mark arrives", (text) => {
+    expect(inline(text)).toBe(text);
+  });
+
+  it("links a bare URL as soon as it is one, even inside an autolink that has not closed", () => {
+    expect(inline("<https://a.exam")).toBe(`<${link("https://a.exam", "https://a.exam")}`);
+    expect(inline("<https://a.example>")).toBe(link("https://a.example", "https://a.example"));
+  });
+
+  it("makes the link, the emphasis and the image once they are whole", () => {
+    expect(inline("[text](https://a.example)")).toBe(link("https://a.example", "text"));
+    expect(inline("**bold that closes**")).toBe("<strong>bold that closes</strong>");
+    expect(inline("![alt](https://img.example/a.png)")).toBe(
+      '<img src="https://img.example/a.png" alt="alt" loading="lazy">',
+    );
+  });
+
+  it("keeps a table a paragraph until its delimiter row has a mark for every column", () => {
+    const head = "| a | b | c |";
+    expect(kinds(head)).toEqual(["paragraph"]);
+    for (const partial of ["|", "|-", "|---|", "|---|--", "|---|---|", "|---|---|:"])
+      expect(kinds(`${head}\n${partial}`), partial).toEqual(["paragraph"]);
+    for (const whole of ["|---|---|-", "|---|---|---|", "|:--|:-:|--:|"])
+      expect(kinds(`${head}\n${whole}`), whole).toEqual(["table"]);
+  });
+
+  it("does not flash an empty bullet for a star that ends the text: it is usually emphasis arriving", () => {
+    expect(kinds("text\n\n*")).toEqual(["paragraph", "paragraph"]);
+    expect(kinds("*")).toEqual(["paragraph"]);
+    // a space or a line end after it settles the matter, and inside a list of stars it is the next item
+    expect(kinds("* ")).toEqual(["list"]);
+    expect(kinds("*\n")).toEqual(["list"]);
+    expect(kinds("-")).toEqual(["list"]);
+    const [list] = parseMarkdown("* a\n*");
+    expect(list.kind === "list" && list.items.length).toBe(2);
+  });
+
+  it("draws no cursor unless streaming", () => {
+    expect(cursors(md("text")).length).toBe(0);
+    expect(cursors(md("text", { streaming: false })).length).toBe(0);
+    expect(cursors(md("")).length).toBe(0);
+  });
+
+  it("waits with the cursor in an empty first paragraph before any text has arrived", () => {
+    const root = md("", { streaming: true });
+    expect(body("", { streaming: true })).toBe('<p><span aria-hidden="true" data-part="cursor"></span></p>');
+    // the same key the first paragraph will have, so the element stays
+    expect(keys(root)).toEqual(keys(md("Hello", { streaming: true })));
+  });
+
+  const CURSOR = '<span aria-hidden="true" data-part="cursor"></span>';
+  it.each([
+    ["a paragraph", "one\n\ntwo", `<p>one</p><p>two${CURSOR}</p>`],
+    ["a heading", "# Title", `<p role="heading" aria-level="3" data-heading="1">Title${CURSOR}</p>`],
+    ["a heading with no text yet", "text\n\n## ", `<p>text</p><p>${CURSOR}</p>`],
+    ["the last item of a list", "- a\n- b", `<ul><li>a</li><li>b${CURSOR}</li></ul>`],
+    ["an item with no text yet", "- a\n-", `<ul><li>a</li><li>${CURSOR}</li></ul>`],
+    ["a nested list", "- a\n  - b", `<ul><li>a<ul><li>b${CURSOR}</li></ul></li></ul>`],
+    ["a loose list", "- a\n\n- b", `<ul><li><p>a</p></li><li><p>b${CURSOR}</p></li></ul>`],
+    ["a task", "- [x] a", `<ul><li><input type="checkbox" disabled checked aria-label="Task">a${CURSOR}</li></ul>`],
+    ["a quote", "> a\n> > b", `<blockquote><p>a</p><blockquote><p>b${CURSOR}</p></blockquote></blockquote>`],
+    ["an empty quote", ">", `<blockquote>${CURSOR}</blockquote>`],
+    ["a rule", "a\n\n---", `<p>a</p><hr><p>${CURSOR}</p>`],
+    ["inside a link that just closed", "[a](./a)", `<p>${link("./a", "a")}${CURSOR}</p>`],
+  ])("puts the cursor at the end of %s", (_, text, expected) => {
+    expect(body(text, { streaming: true })).toBe(expected);
+  });
+
+  it("puts the cursor inside the code of an open fence, after the text", () => {
+    const root = md("```js\nconst a = 1;", { streaming: true });
+    const [code] = all(root, "code");
+    expect(code.children.map(show).join("")).toBe(`const a = 1;${CURSOR}`);
+    // and leaves the text a copy button would take untouched
+    expect(textOf(all(root, "pre")[0])).toBe("const a = 1;");
+    expect(cursors(md("```js\nconst a = 1;")).length).toBe(0);
+  });
+
+  it("puts the cursor in the last cell of a table, or the last header before any row", () => {
+    const rows = md("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 |", { streaming: true });
+    expect(all(rows, "td").map((cell) => cell.children.map(show).join(""))).toEqual(["1", "2", "3", CURSOR]);
+    const head = md("| a | b |\n|---|---|", { streaming: true });
+    expect(all(head, "th").map((cell) => cell.children.map(show).join(""))).toEqual(["a", `b${CURSOR}`]);
+  });
+});
+
+/* ── keys ──────────────────────────────────────────────────────────────────── */
+
+describe("keys", () => {
+  it("keys blocks by index and kind", () => {
+    expect(keys(md("# T\n\ntext\n\n- a\n\n> q\n\n```\nc\n```\n\n---\n\n| a |\n|---|"))).toEqual([
+      "0:heading",
+      "1:paragraph",
+      "2:list",
+      "3:quote",
+      "4:code",
+      "5:rule",
+      "6:table",
+    ]);
+  });
+
+  it("keeps the keys of earlier blocks when a message grows by a block", () => {
+    const parts = DOC.split("\n\n");
+    let before: (string | undefined)[] = [];
+    for (let n = 1; n <= parts.length; n++) {
+      const now = keys(md(parts.slice(0, n).join("\n\n"), { streaming: true }));
+      // only the block that was last may have changed
+      expect(now.slice(0, Math.max(0, before.length - 1)), `after part ${n}`).toEqual(before.slice(0, -1));
+      expect(now.length).toBeGreaterThanOrEqual(before.length);
+      before = now;
+    }
+    expect(new Set(before).size, "keys are unique among siblings").toBe(before.length);
+  });
+
+  it("keeps the keys of every block but the last one at each character that arrives", () => {
+    let before: (string | undefined)[] = [];
+    for (let n = 0; n <= DOC.length; n++) {
+      const now = keys(md(DOC.slice(0, n), { streaming: true }));
+      expect(now.slice(0, Math.max(0, before.length - 1)), `at ${n} ${JSON.stringify(DOC.slice(n - 12, n))}`).toEqual(
+        before.slice(0, -1),
+      );
+      before = now;
+    }
+  });
+
+  it("gives a block that changes kind a new key, so it is replaced rather than patched", () => {
+    expect(keys(md("| a | b |\n|---|"))).toEqual(["0:paragraph"]);
+    expect(keys(md("| a | b |\n|---|---|"))).toEqual(["0:table"]);
+  });
+
+  it("keys list items by position and a task's box by its state", () => {
+    const items = all(md("- [ ] a\n- [x] b"), "li");
+    expect(items.map((item) => item.key)).toEqual(["0", "1"]);
+    expect(items.map((item) => (item.children[0] as VNode).key)).toEqual(["unchecked", "checked"]);
+  });
+});
+
+/* ── hostile sizes ─────────────────────────────────────────────────────────── */
+
+describe("limits", () => {
+  const depthOf = (root: VNode, tags: string[]) => {
+    let deepest = 0;
+    const visit = (node: VChild, depth: number) => {
+      if (typeof node === "string") return;
+      const next = tags.includes(node.tag) ? depth + 1 : depth;
+      deepest = Math.max(deepest, next);
+      node.children.forEach((child) => visit(child, next));
+    };
+    visit(root, 0);
+    return deepest;
+  };
+  const SIZE = 200 * 1024;
+  const fill = (unit: string) => unit.repeat(Math.ceil(SIZE / unit.length)).slice(0, SIZE);
+  /** Generous: an ordinary 200 KB message takes about a tenth of a second; a quadratic slip takes many seconds. */
+  const BOUND_MS = 2000;
+  const timed = (text: string) => {
+    const start = performance.now();
+    const root = md(text, { streaming: true });
+    return { root, ms: performance.now() - start };
+  };
+
+  it("stops nesting quotes and lists at depth 8 and shows the rest as text", () => {
+    const quotes = md(`${"> ".repeat(50)}deep`);
+    expect(depthOf(quotes, ["blockquote"])).toBe(8);
+    expect(textOf(quotes)).toBe(`${"> ".repeat(42)}deep`);
+    const lists = md(`${"- ".repeat(50)}deep`);
+    expect(depthOf(lists, ["ul"])).toBe(8);
+    expect(textOf(lists)).toBe(`${"- ".repeat(42)}deep`);
+    const mixed = md(`${"> - ".repeat(20)}deep`);
+    expect(depthOf(mixed, ["blockquote", "ul"])).toBe(8);
+  });
+
+  it("flattens emphasis nested absurdly deep instead of building a deep tree", () => {
+    const root = md(`${"*_".repeat(200)}deep${"_*".repeat(200)}`);
+    expect(depthOf(root, ["em", "strong"])).toBeLessThanOrEqual(17);
+    expect(textOf(root)).toContain("deep");
+  });
+
+  it("parses and draws 200 KB of ordinary text well within a second", () => {
+    const { root, ms } = timed(fill(`${DOC}\n~~~\n\n`));
+    expect(root.children.length).toBeGreaterThan(1000);
+    expect(ms).toBeLessThan(BOUND_MS);
+  });
+
+  it.each([
+    ["emphasis openers", "*a "],
+    ["emphasis that opens and closes", "**a"],
+    ["one run of stars", "*"],
+    ["mixed marks", "*a_b~~c"],
+    ["underscores", "_a_ "],
+    ["open brackets", "["],
+    ["link starts", "[a]("],
+    ["link titles", '[a](b "'],
+    ["image starts", "![a](b"],
+    ["backticks", "`a "],
+    ["angle brackets", "<a"],
+    ["ampersands", "&#1"],
+    ["backslashes", "\\"],
+    ["bare URL starts", "http://"],
+    ["quote marks on one line", "> "],
+    ["quote lines", "> > > > > > > > > > > > x\n"],
+    ["list lines", "- a\n"],
+    ["list marks on one line", "- "],
+    ["heading lines", "# a\n"],
+    ["fences", "```\n"],
+    ["table rows", "| 1 | 2 |\n"],
+    ["pipes", "a | b\n"],
+    ["soft breaks", "a\n"],
+    ["hard breaks", "a   \n"],
+    ["blank lines", "\n"],
+  ])("stays linear on 200 KB of %s", (_, unit) => {
+    expect(timed(fill(unit)).ms).toBeLessThan(BOUND_MS);
+  });
+
+  it.each([
+    ["stars around one word", `${"*".repeat(SIZE / 2)}a${"*".repeat(SIZE / 2)}`],
+    ["brackets that all close", `${"[".repeat(SIZE / 2)}${"]".repeat(SIZE / 2)}`],
+    ["spaces inside one line", `a${" ".repeat(SIZE)}b\nc`],
+    ["backtick runs of every length", Array.from({ length: 600 }, (_, i) => `${"`".repeat(i + 1)}a`).join(" ")],
+    ["a refused link around everything", `[${fill("*a* ")}](javascript:x)`],
+    ["a link around many URLs", `[${fill("https://a.example ")}](https://b.example)`],
+    ["an address that never ends", `<a@${"b.".repeat(SIZE / 2)}`],
+    ["a title that never ends", `[a](b "${'\\"'.repeat(SIZE / 2)}`],
+  ])("stays linear on %s", (_, text) => {
+    expect(timed(text).ms).toBeLessThan(BOUND_MS);
+  });
+
+  it("does not let a wide table header multiply the input", () => {
+    const columns = 20_000;
+    const text = `${"|a".repeat(columns)}\n${"|-".repeat(columns)}\n${"|x\n".repeat(30_000)}`;
+    const { root, ms } = timed(text);
+    let nodes = 0;
+    walk(root, () => nodes++);
+    // 600 million cells if every short row were padded to the header's width
+    expect(nodes).toBeLessThan(200_000);
+    expect(ms).toBeLessThan(BOUND_MS);
+    // nothing is lost: the rows past the limit are still shown, as text
+    expect(textOf(root).split("x").length - 1).toBe(30_000);
+  });
+
+  it("still pads the short rows of an ordinary table", () => {
+    const [table] = parseMarkdown(`| a | b | c |\n|---|---|---|\n${"| 1 |\n".repeat(500)}`);
+    expect(table.kind === "table" && table.rows.length).toBe(500);
+    expect(table.kind === "table" && table.rows.every((row) => row.length === 3)).toBe(true);
+  });
+});
+
+/* ── the shells ────────────────────────────────────────────────────────────── */
+
+describe.each(["react", "svelte"] as const)("%s Markdown", (shell) => {
+  const cleanups: (() => void)[] = [];
+  afterEach(() => {
+    cleanups.splice(0).forEach((fn) => fn());
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+  /** Mount the shell; `set` changes its props as a parent would. */
+  function setup(initial: MarkdownProps) {
+    const el = document.body.appendChild(document.createElement("div"));
+    if (shell === "react") {
+      const { class: className, ...rest } = initial;
+      let props = { ...rest, className };
+      let root!: Root;
+      act(() => {
+        root = createRoot(el);
+        root.render(createElement(Markdown, props));
+      });
+      cleanups.push(() => act(() => root.unmount()));
+      return {
+        el,
+        set: (next: Partial<MarkdownProps>) => {
+          props = { ...props, ...next };
+          act(() => root.render(createElement(Markdown, props)));
+        },
+      };
+    }
+    const props = reactive({ ...initial });
+    const instance = mount(SvelteMarkdown, { target: el, props });
+    flushSync();
+    cleanups.push(() => unmount(instance));
+    return {
+      el,
+      set: (next: Partial<MarkdownProps>) => {
+        Object.assign(props, next);
+        flushSync();
+      },
+    };
+  }
+
+  it("renders what the core describes, void elements included", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { el } = setup({ text: DOC, class: "max-w-prose" });
+    const root = el.firstElementChild!;
+    expect(root.className).toBe("prose max-w-prose");
+    const described = md(DOC);
+    for (const tag of ALLOWED_TAGS)
+      expect(root.querySelectorAll(tag).length + (root.matches(tag) ? 1 : 0), tag).toBe(all(described, tag).length);
+    expect(root.textContent).toBe(textOf(described));
+    expect([...root.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(
+      all(described, "a").map((a) => a.attrs.href),
+    );
+    expect(root.querySelector("img")!.getAttribute("loading")).toBe("lazy");
+    expect(root.querySelector("[role=heading]")!.getAttribute("aria-level")).toBe("3");
+    expect(root.querySelector("script")).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("shows task boxes checked or not, disabled, and follows the text when it changes", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { el, set } = setup({ text: "- [ ] a\n- [x] b" });
+    const boxes = () => [...el.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    expect(boxes().map((box) => [box.checked, box.disabled])).toEqual([
+      [false, true],
+      [true, true],
+    ]);
+    set({ text: "- [x] a\n- [ ] b" });
+    expect(boxes().map((box) => box.checked)).toEqual([true, false]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("keeps the elements of earlier blocks while the text grows, and moves the cursor", () => {
+    const { el, set } = setup({ text: "First paragraph.", streaming: true });
+    const first = el.querySelector("p")!;
+    expect(first.querySelector("[data-part=cursor]")).not.toBeNull();
+    set({ text: "First paragraph.\n\n- item" });
+    set({ text: "First paragraph.\n\n- item\n- another\n\n```js\nlet a" });
+    expect(el.querySelector("p")).toBe(first);
+    expect(first.querySelector("[data-part=cursor]")).toBeNull();
+    expect(el.querySelectorAll("[data-part=cursor]").length).toBe(1);
+    expect(el.querySelector("pre [data-part=cursor]")).not.toBeNull();
+    set({ streaming: false });
+    expect(el.querySelector("[data-part=cursor]")).toBeNull();
+    expect(el.querySelector("p")).toBe(first);
+    expect(el.querySelector("pre")!.textContent).toBe("let a");
+  });
+
+  it("starts headings at the level it is given", () => {
+    const { el, set } = setup({ text: "## Title", level: 2 });
+    expect(el.querySelector("[role=heading]")!.getAttribute("aria-level")).toBe("3");
+    set({ level: 4 });
+    expect(el.querySelector("[role=heading]")!.getAttribute("aria-level")).toBe("5");
+    expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+  });
+});
