@@ -11,6 +11,7 @@ const PAGES = [
   { path: "/", overlays: true, tabs: false },
   { path: "/svelte.html", overlays: true, tabs: false },
   { path: "/app.html", overlays: false, tabs: true },
+  { path: "/factory.html", overlays: false, tabs: true, review: true },
 ];
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 // axe gives up on contrast wherever a pseudo-element overlaps the text (paper grain, panel ticks, card edges), which
@@ -64,7 +65,7 @@ async function audit(page, name) {
   return violations.reduce((n, v) => n + v.nodes.length, 0);
 }
 
-for (const { path, overlays, tabs } of PAGES) {
+for (const { path, overlays, tabs, review } of PAGES) {
   for (const colorScheme of ["light", "dark"]) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
@@ -117,6 +118,14 @@ for (const { path, overlays, tabs } of PAGES) {
         await page.locator('[role="tabpanel"]').first().waitFor();
         found += await audit(page, `${name} tab “${(await tab.textContent())?.trim()}”`);
       }
+    }
+    if (review) {
+      // the personal factory: a pull request open for review in the side sheet
+      await page.getByRole("button", { name: "Review", exact: true }).first().click();
+      await page.locator("dialog[open]").waitFor();
+      found += await audit(page, `${name} review open`);
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
     }
     console.log(`${found ? "✗" : "✓"} ${name}: ${found} node${found === 1 ? "" : "s"} failing`);
     total += found;
