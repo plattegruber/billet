@@ -2,7 +2,7 @@
   // A modal on the native <dialog>: the browser provides the focus trap, Escape and the inert page behind.
   import type { Snippet } from "svelte";
   import { buttonClass } from "../core/ui/button";
-  import { DIALOG, isBackdropClick } from "../core/ui/dialog";
+  import { DIALOG, isBackdropClick, type DialogSide } from "../core/ui/dialog";
 
   interface Props {
     open: boolean;
@@ -11,10 +11,12 @@
     title: string;
     /** Buttons for the bottom edge, primary action last. */
     footer?: Snippet;
+    /** `right` = a full-height sheet (full width on a phone); `bottom` = a phone sheet. Default "center". */
+    side?: DialogSide;
     class?: string;
     children?: Snippet;
   }
-  let { open, onClose, title, footer, class: className, children }: Props = $props();
+  let { open, onClose, title, footer, side, class: className, children }: Props = $props();
   let el: HTMLDialogElement;
   const id = $props.id();
   $effect(() => {
@@ -27,7 +29,7 @@
 <dialog
   bind:this={el}
   aria-labelledby={id}
-  class={DIALOG.root(className)}
+  class={DIALOG.root({ side, class: className })}
   oncancel={(e) => {
     e.preventDefault();
     onClose();

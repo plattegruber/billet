@@ -14,6 +14,6 @@
 <input
   {...rest}
   bind:value
-  aria-invalid={invalid || undefined}
+  aria-invalid={invalid ? true : rest["aria-invalid"]}
   class={inputClass({ invalid, size, class: className })}
 />

@@ -1,13 +1,18 @@
 import { cn } from "../cn";
 
-/** Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre. */
+/**
+ * Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre.
+ * A list wider than its container scrolls sideways, so the rule under it is drawn inside the list and the focus
+ * ring inside the tab: neither can be clipped by the scroll box.
+ */
 export const TABS = {
-  root: (className?: string) => cn("flex flex-col", className),
-  list: (className?: string) => cn("flex gap-0 border-b border-line", className),
+  root: (className?: string) => cn("flex min-w-0 flex-col", className),
+  list: (className?: string) =>
+    cn("flex gap-0 overflow-x-auto shadow-[inset_0_-1px_0_0_var(--color-line)] [scrollbar-width:none]", className),
   tab: (className?: string) =>
     cn(
-      "label group relative -mb-px cursor-default px-3 py-2.5 text-ink-3 outline-none transition-colors duration-150",
-      "hover:text-ink data-selected:text-ink focus-visible:focus-ring data-focus-visible:focus-ring disabled:opacity-40 data-disabled:opacity-40",
+      "label group relative shrink-0 cursor-default px-3 py-2.5 whitespace-nowrap text-ink-3 outline-none transition-colors duration-150",
+      "hover:text-ink data-selected:text-ink focus-visible:focus-ring focus-visible:-outline-offset-2 data-focus-visible:focus-ring data-focus-visible:-outline-offset-2 disabled:opacity-40 data-disabled:opacity-40",
       className,
     ),
   marker:

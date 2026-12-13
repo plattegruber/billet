@@ -1,6 +1,7 @@
 import { cn } from "../cn";
 import { TONE_TEXT, type Tone } from "../status";
 import { h, type VNode } from "../vnode";
+import { cursor } from "./cursor";
 
 export interface LogLine {
   id: string | number;
@@ -49,12 +50,7 @@ export function logStreamLines({ lines, live }: LogStreamProps): VNode[] {
         "span",
         { class: cn("min-w-0 break-words", line.level === "fail" && "text-fail", line.level === "tool" && "text-ink") },
         line.text,
-        live &&
-          i === lines.length - 1 &&
-          h("span", {
-            "aria-hidden": "true",
-            class: "ml-1 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]",
-          }),
+        live && i === lines.length - 1 && cursor({ class: "ml-1" }),
       ),
     );
   });

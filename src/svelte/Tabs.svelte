@@ -1,32 +1,47 @@
 <script lang="ts">
-  // Compose as <Tabs><TabList><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>.
-  import type { Snippet } from "svelte";
+  // Compose as <Tabs><TabList label="…"><Tab id>…</Tab></TabList><TabPanel id>…</TabPanel></Tabs>.
+  import { untrack, type Snippet } from "svelte";
   import { TABS, resolveTab } from "../core/ui/tabs";
   import { setTabs } from "./tabs-context";
 
-  let {
-    selected = $bindable(),
-    class: className,
-    children,
-  }: { selected?: string; class?: string; children?: Snippet } = $props();
+  interface Props {
+    /** The id of the tab that is shown (bindable). Leave it out, or use `defaultSelected`, to let the tabs keep their own state. */
+    selected?: string;
+    /** The tab to start on when `selected` is not given. Default: the first enabled tab. */
+    defaultSelected?: string;
+    /** Called with the id of the tab that becomes current. */
+    onChange?: (id: string) => void;
+    class?: string;
+    children?: Snippet;
+  }
+  let { selected = $bindable(), defaultSelected, onChange, class: className, children }: Props = $props();
   const baseId = $props.id();
   let tabs = $state.raw<{ id: string; disabled: () => boolean }[]>([]);
+  const initial = untrack(() => defaultSelected);
+  const wanted = $derived(selected ?? initial);
   const current = $derived(
     resolveTab(
-      selected,
+      wanted,
       tabs.map((t) => ({ id: t.id, disabled: t.disabled() })),
     ),
   );
-  // keep a bound `selected` honest when its tab is removed or disabled
+  // keep `selected` honest: it starts on a real tab, and moves on when its tab is removed or disabled
   $effect(() => {
-    if (current !== undefined && current !== selected) selected = current;
+    if (current === undefined || current === selected) return;
+    const moved = current !== wanted;
+    selected = current;
+    if (moved) untrack(() => onChange?.(current));
   });
   setTabs({
     baseId,
     get current() {
       return current;
     },
-    select: (id) => (selected = id),
+    select: (id) => {
+      if (id === current) return;
+      selected = id;
+      onChange?.(id);
+    },
     register: (id, disabled) => {
       const entry = { id, disabled };
       tabs = [...tabs, entry];

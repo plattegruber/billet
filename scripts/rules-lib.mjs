@@ -33,7 +33,7 @@ export const RULES = [
   [
     "font-family",
     (f) => !f.endsWith(".css"),
-    /\bfont-(?:sans|mono|serif)\b|font-family/g,
+    /\bfont-(?:sans|mono|serif|label)\b|font-family/g,
     "Rule 8: use the `label` and `num` roles",
   ],
   [

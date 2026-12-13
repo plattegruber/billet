@@ -92,7 +92,7 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
       h(
         "div",
         { key: "foot", class: "mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-ink-3" },
-        card.assignee && identityPlate(card.assignee, false, "size-3.5 p-px border-ink-3 text-ink-2"),
+        card.assignee && identityPlate({ name: card.assignee, size: "sm", class: "border-ink-3 text-ink-2" }),
         card.assignee && h("span", { class: "num min-w-0 truncate text-ink-2" }, card.assignee),
         card.tags &&
           card.tags.length > 0 &&

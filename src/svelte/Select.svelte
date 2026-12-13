@@ -15,7 +15,12 @@
 </script>
 
 <span class={SELECT.root(className)}>
-  <select {...rest} bind:value aria-invalid={invalid || undefined} class={SELECT.select({ invalid, size })}>
+  <select
+    {...rest}
+    bind:value
+    aria-invalid={invalid ? true : rest["aria-invalid"]}
+    class={SELECT.select({ invalid, size })}
+  >
     {@render children?.()}
   </select>
   <svg viewBox="0 0 12 12" aria-hidden="true" class={SELECT.chevron}>

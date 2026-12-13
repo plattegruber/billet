@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { buttonClass } from "../core/ui/button";
-import { DIALOG, isBackdropClick } from "../core/ui/dialog";
+import { DIALOG, isBackdropClick, type DialogSide } from "../core/ui/dialog";
 
 export interface DialogProps {
   open: boolean;
@@ -9,11 +9,13 @@ export interface DialogProps {
   title: string;
   /** Buttons for the bottom edge, primary action last. */
   footer?: ReactNode;
+  /** `right` = a full-height sheet (full width on a phone); `bottom` = a phone sheet. Default "center". */
+  side?: DialogSide;
   className?: string;
   children?: ReactNode;
 }
 /** A modal on the native `<dialog>`: the browser provides the focus trap, Escape and the inert page behind. */
-export function Dialog({ open, onClose, title, footer, className, children }: DialogProps) {
+export function Dialog({ open, onClose, title, footer, side, className, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -25,7 +27,7 @@ export function Dialog({ open, onClose, title, footer, className, children }: Di
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={DIALOG.root(className)}
+      className={DIALOG.root({ side, class: className })}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

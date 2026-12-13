@@ -1,36 +1,75 @@
-import { type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   Tab as AriaTab,
   TabList as AriaTabList,
   TabPanel as AriaTabPanel,
   Tabs as AriaTabs,
-  type TabListProps,
-  type TabPanelProps,
-  type TabProps,
-  type TabsProps,
+  type Key,
+  type TabListProps as AriaTabListProps,
+  type TabPanelProps as AriaTabPanelProps,
+  type TabProps as AriaTabProps,
+  type TabsProps as AriaTabsProps,
 } from "react-aria-components";
 import { TABS } from "../core/ui/tabs";
 
 type ClassName<P> = Omit<P, "className"> & { className?: string };
 
-export const Tabs = ({ className, ...props }: ClassName<TabsProps>) => (
-  <AriaTabs {...props} className={TABS.root(className)} />
-);
-export const TabList = <T extends object>({ className, ...props }: ClassName<TabListProps<T>>) => (
-  <AriaTabList {...props} className={TABS.list(className)} />
-);
-export function Tab({
-  className,
-  children,
-  ...props
-}: ClassName<Omit<TabProps, "children">> & { children?: ReactNode }) {
+// The props below are Billet's, the same in every shell. Anything else is passed on to React Aria Components.
+export interface TabsProps extends ClassName<AriaTabsProps> {
+  /** The id of the tab that is shown. Leave it out (or use `defaultSelected`) to let the tabs keep their own state. */
+  selected?: string;
+  /** The tab to start on when `selected` is not given. Default: the first enabled tab. */
+  defaultSelected?: string;
+  /** Called with the id of the tab that becomes current. */
+  onChange?: (id: string) => void;
+}
+export function Tabs({ selected, defaultSelected, onChange, className, ...props }: TabsProps) {
+  // React Aria reports every activation, also of the tab that is already current; `onChange` is for changes only.
+  const own = useRef<Key | undefined>(defaultSelected);
   return (
-    <AriaTab {...props} className={TABS.tab(className)}>
+    <AriaTabs
+      {...props}
+      selectedKey={selected ?? props.selectedKey}
+      defaultSelectedKey={defaultSelected ?? props.defaultSelectedKey}
+      onSelectionChange={(key) => {
+        const was = selected ?? own.current;
+        own.current = key;
+        if (key !== was) onChange?.(String(key));
+        props.onSelectionChange?.(key);
+      }}
+      className={TABS.root(className)}
+    />
+  );
+}
+
+export type TabListProps<T extends object = object> = ClassName<AriaTabListProps<T>> & {
+  /** Names the set of tabs for assistive technology. */
+  label?: string;
+};
+export const TabList = <T extends object>({ label, className, ...props }: TabListProps<T>) => (
+  <AriaTabList aria-label={label} {...props} className={TABS.list(className)} />
+);
+
+export interface TabProps extends ClassName<Omit<AriaTabProps, "children">> {
+  /** Matches the `id` of the `TabPanel` it shows. */
+  id: string;
+  /** Cannot be chosen, and arrow keys skip it. */
+  disabled?: boolean;
+  children?: ReactNode;
+}
+export function Tab({ disabled, className, children, ...props }: TabProps) {
+  return (
+    <AriaTab {...props} isDisabled={disabled ?? props.isDisabled} className={TABS.tab(className)}>
       {children}
       <span aria-hidden className={TABS.marker} />
     </AriaTab>
   );
 }
-export const TabPanel = ({ className, ...props }: ClassName<TabPanelProps>) => (
+
+export interface TabPanelProps extends ClassName<AriaTabPanelProps> {
+  /** Matches the `id` of its `Tab`. */
+  id: string;
+}
+export const TabPanel = ({ className, ...props }: TabPanelProps) => (
   <AriaTabPanel {...props} className={TABS.panel(className)} />
 );

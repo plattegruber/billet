@@ -1,7 +1,7 @@
-import { type InputHTMLAttributes } from "react";
+import { type ComponentProps } from "react";
 import { SWITCH } from "../core/ui/switch";
 
-export interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "onChange" | "checked"> {
+export interface SwitchProps extends Omit<ComponentProps<"input">, "type" | "onChange" | "checked"> {
   checked?: boolean;
   onChange?: (checked: boolean) => void;
 }

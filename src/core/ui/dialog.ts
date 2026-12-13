@@ -1,17 +1,40 @@
 import { cn } from "../cn";
 
-/** Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it). */
+/** Where a dialog sits: centred, a full-height sheet on the right edge, or a sheet rising from the bottom edge. */
+export type DialogSide = "center" | "right" | "bottom";
+
+export interface DialogOptions {
+  /** `right` = a full-height sheet (full width on a phone); `bottom` = a phone sheet. Default "center". */
+  side?: DialogSide;
+  class?: string;
+}
+
+const DIALOG_SIDE: Record<DialogSide, string> = {
+  center: "m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] rounded-sm border",
+  right:
+    "mr-0 ml-auto h-dvh max-h-none w-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:w-[min(26rem,calc(100vw-3rem))] sm:border-l",
+  bottom:
+    "mx-auto mt-auto mb-0 max-h-[calc(100dvh-3rem)] w-full rounded-t-sm border-t pb-[env(safe-area-inset-bottom)] sm:w-[min(32rem,calc(100vw-2rem))] sm:border-x",
+};
+
+/**
+ * Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it).
+ * The header and footer stay in view and the body scrolls. `root` takes `{ side, class }`, or a class string.
+ */
 export const DIALOG = {
-  root: (className?: string) =>
-    cn(
-      "m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-sm border border-ink bg-surface p-0 text-ink shadow-plate backdrop:bg-ink/45 open:animate-enter",
+  root: (options?: DialogOptions | string) => {
+    const { side = "center", class: className } = typeof options === "string" ? { class: options } : (options ?? {});
+    return cn(
+      "max-w-none flex-col overflow-hidden border-ink bg-surface p-0 text-ink shadow-plate backdrop:bg-ink/45 open:flex open:animate-enter",
+      DIALOG_SIDE[side],
       className,
-    ),
-  header: "flex min-h-11 items-center gap-2 border-b border-line px-4 py-2",
+    );
+  },
+  header: "flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-4 py-2",
   title: "label text-ink",
   close: "ml-auto",
-  body: "p-4 text-sm leading-6 text-ink-2",
-  footer: "flex justify-end gap-2 border-t border-line px-4 py-3",
+  body: "min-h-0 flex-auto overflow-y-auto p-4 text-sm leading-6 text-ink-2",
+  footer: "flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3",
 };
 
 /** True when a click on the dialog element landed on its backdrop, not its content. */

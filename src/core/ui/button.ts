@@ -3,7 +3,8 @@ import { cn } from "../cn";
 export interface ButtonOptions {
   /** `primary` = the one action that moves work forward. Use at most one per view. */
   variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "sm" | "md";
+  /** `icon` and `icon-sm` are square, for a single icon: such a button needs an `aria-label`. */
+  size?: "sm" | "md" | "icon" | "icon-sm";
   /** Shows a moving hatch (work in progress) and blocks presses. */
   pending?: boolean;
   class?: string;
@@ -13,11 +14,19 @@ const BUTTON_VARIANT = {
   primary: "bg-signal text-on-signal border-ink shadow-plate",
   secondary: "bg-surface text-ink border-ink shadow-plate",
   danger: "bg-surface text-fail border-fail shadow-[2px_2px_0_0_var(--color-fail)]",
-  ghost: "bg-transparent text-ink border-transparent enabled:hover:border-line enabled:hover:bg-surface",
+  ghost: "bg-transparent text-ink border-transparent not-disabled:hover:border-line not-disabled:hover:bg-surface",
 } as const;
-const BUTTON_SIZE = { sm: "h-7 px-2.5 text-xs gap-1.5", md: "h-9 px-3.5 text-sm gap-2" } as const;
+const BUTTON_SIZE = {
+  sm: "h-7 px-2.5 text-xs gap-1.5",
+  md: "h-9 px-3.5 text-sm gap-2",
+  "icon-sm": "size-7 shrink-0 text-xs",
+  icon: "size-9 shrink-0 text-sm",
+} as const;
 
-/** Classes for a native `<button>`. A plate you press: the hard shadow is its travel and compresses on press. */
+/**
+ * Classes for a native `<button>` (or an `<a>` that should look like one). A plate you press: the hard shadow is its
+ * travel and compresses on press.
+ */
 export function buttonClass({ variant = "secondary", size = "md", pending, class: className }: ButtonOptions = {}) {
   return cn(
     "relative inline-flex cursor-default select-none items-center justify-center overflow-hidden rounded-sm border font-medium whitespace-nowrap",
@@ -25,10 +34,10 @@ export function buttonClass({ variant = "secondary", size = "md", pending, class
     "focus-visible:focus-ring disabled:opacity-45 disabled:shadow-none",
     variant !== "ghost" &&
       !pending &&
-      "enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-none",
+      "not-disabled:active:translate-x-0.5 not-disabled:active:translate-y-0.5 not-disabled:active:shadow-none",
     variant !== "ghost" &&
       !pending &&
-      "enabled:hover:not-active:-translate-x-px enabled:hover:not-active:-translate-y-px enabled:hover:not-active:shadow-[3px_3px_0_0_var(--color-ink)]",
+      "not-disabled:hover:not-active:-translate-x-px not-disabled:hover:not-active:-translate-y-px not-disabled:hover:not-active:shadow-[3px_3px_0_0_var(--color-ink)]",
     BUTTON_VARIANT[variant],
     BUTTON_SIZE[size],
     className,

@@ -161,6 +161,8 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* a bare native checkbox, radio or range is ink, not the browser's blue */
+    accent-color: var(--bl-ink);
   }
   ::selection {
     background: var(--bl-signal);
@@ -258,6 +260,194 @@
 @utility focus-ring {
   outline: 2px solid var(--bl-info);
   outline-offset: 2px;
+}
+
+/*
+ * Long-form text (rendered Markdown). Descendants are styled by element, headings by `data-heading="1…4"` on any
+ * element, because a component may not hard-code a heading level. Everything sits inside `:where()`, so each rule has
+ * zero specificity and a utility class on an element inside always wins (a code block keeps its own look).
+ */
+@utility prose {
+  :where(&) {
+    color: var(--bl-ink);
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    overflow-wrap: break-word;
+  }
+
+  /* vertical rhythm: a block is spaced from the block before it, at every depth */
+  :where(&) > * + *,
+  :where(&) :where(blockquote, li, td, th) > * + :where(p, ul, ol, blockquote, pre, table, hr, div, [data-heading]) {
+    margin-top: 0.75rem;
+  }
+  :where(&) :where(li) > :where(ul, ol),
+  :where(&) :where(li) + :where(li) {
+    margin-top: 0.25rem;
+  }
+  /* a loose list (paragraphs inside its items) keeps paragraph spacing between items */
+  :where(&) :where(li:has(> p)) + :where(li) {
+    margin-top: 0.75rem;
+  }
+
+  :where(&) :where([data-heading]) {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  :where(&) :where([data-heading="1"]) {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    letter-spacing: -0.01em;
+  }
+  :where(&) :where([data-heading="2"]) {
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+    letter-spacing: -0.005em;
+  }
+  :where(&) :where([data-heading="3"]) {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+  }
+  /* the smallest heading is set like chrome: the `label` role */
+  :where(&) :where([data-heading="4"]) {
+    font-family: var(--font-label);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bl-ink-2);
+  }
+  :where(&) > * + :where([data-heading]) {
+    margin-top: 1.25rem;
+  }
+  :where(&) > :where([data-heading]) + * {
+    margin-top: 0.375rem;
+  }
+
+  :where(&) :where(strong) {
+    font-weight: 600;
+  }
+  :where(&) :where(em) {
+    font-style: italic;
+  }
+  :where(&) :where(del) {
+    color: var(--bl-ink-2);
+    text-decoration-line: line-through;
+  }
+  :where(&) :where(a) {
+    border-radius: var(--radius-xs);
+    color: var(--bl-ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--bl-ink-3);
+    text-underline-offset: 2px;
+  }
+  :where(&) :where(a:hover) {
+    text-decoration-color: currentColor;
+  }
+  :where(&) :where(a:focus-visible) {
+    outline: 2px solid var(--bl-info);
+    outline-offset: 2px;
+  }
+  /* inline code only: a block of code brings its own well */
+  :where(&) :where(code):not(:where(pre *)) {
+    border-radius: var(--radius-xs);
+    background: var(--bl-sunk);
+    padding: 0.0625rem 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.93em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  :where(&) :where(ul) {
+    list-style-type: square;
+    padding-left: 1.25rem;
+  }
+  :where(&) :where(ol) {
+    list-style-type: decimal;
+    padding-left: 1.75rem;
+  }
+  :where(&) :where(li)::marker {
+    color: var(--bl-ink-3);
+  }
+  :where(&) :where(ol > li)::marker {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* task-list items: a drawn box stands where the marker would. Done is a filled box with a tick, not a colour alone */
+  :where(&) :where(li:has(> input[type="checkbox"])) {
+    list-style-type: none;
+  }
+  :where(&) :where(li > input[type="checkbox"]) {
+    appearance: none;
+    display: inline-grid;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0 0.375rem 0 -1.25rem;
+    border: 1px solid var(--bl-ink);
+    border-radius: var(--radius-xs);
+    background: var(--bl-surface);
+    vertical-align: -0.125rem;
+  }
+  :where(&) :where(li > input[type="checkbox"]:checked) {
+    background: var(--bl-ink);
+  }
+  :where(&) :where(li > input[type="checkbox"]:checked)::before {
+    content: "";
+    background: var(--bl-surface);
+    clip-path: polygon(13% 52%, 24% 41%, 42% 59%, 77% 20%, 88% 30%, 42% 82%);
+  }
+  :where(&) :where(li > input[type="checkbox"]:focus-visible) {
+    outline: 2px solid var(--bl-info);
+    outline-offset: 2px;
+  }
+
+  :where(&) :where(blockquote) {
+    border-left: 1px solid var(--bl-line);
+    padding-left: 0.75rem;
+    color: var(--bl-ink-2);
+  }
+  :where(&) :where(hr) {
+    border: 0;
+    border-top: 1px solid var(--bl-line);
+  }
+  :where(&) > * + :where(hr),
+  :where(&) > :where(hr) + * {
+    margin-top: 1rem;
+  }
+  :where(&) :where(img) {
+    border: 1px solid var(--bl-line);
+    border-radius: var(--radius-sm);
+  }
+
+  :where(&) :where(table) {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+  :where(&) :where(th, td) {
+    padding: 0.375rem 0.75rem;
+    vertical-align: top;
+  }
+  :where(&) :where(th) {
+    border-bottom: 1px solid var(--bl-ink);
+    font-family: var(--font-label);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--bl-ink-2);
+  }
+  :where(&) :where(td) {
+    border-bottom: 1px solid var(--bl-line);
+  }
+  :where(&) :where(tr:last-child > td) {
+    border-bottom: 0;
+  }
 }
 
 /* ── 5. Isometric scene motion (SVG) ─────────────────────────────────────── */

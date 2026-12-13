@@ -1,6 +1,7 @@
 import { cn } from "../cn";
 import { h, type VNode } from "../vnode";
 import { buttonClass, type ButtonOptions } from "./button";
+import { CHECKBOX } from "./field";
 import { KBD_CLASS } from "./kbd";
 
 export interface MenuItem {
@@ -11,6 +12,10 @@ export interface MenuItem {
   /** A destructive action: fail tone. */
   danger?: boolean;
   disabled?: boolean;
+  /** A choice rather than an action (the current mode or model): true draws a tick, false keeps its place empty. */
+  checked?: boolean;
+  /** Start a new group: a rule is drawn before this item. */
+  separator?: boolean;
 }
 
 export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
@@ -19,11 +24,25 @@ export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
   items: MenuItem[];
   /** Which edge of the trigger the menu lines up with. Default "start". */
   align?: "start" | "end";
+  /** Which way the menu opens. Use "top" when the trigger sits in a bottom dock. Default "bottom". */
+  side?: "bottom" | "top";
   class?: string;
 }
 
+const MENU_SIDE = { bottom: "top-full mt-1.5", top: "bottom-full mb-1.5" } as const;
+
 /** A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work. */
-export function menu({ label, items, align = "start", variant, size, class: className }: MenuProps): VNode {
+export function menu({
+  label,
+  items,
+  align = "start",
+  side = "bottom",
+  variant,
+  size,
+  class: className,
+}: MenuProps): VNode {
+  // one item that can be ticked gives every item the same leading slot, so the labels stay in one column
+  const marks = items.some((item) => item.checked !== undefined);
   return h(
     "div",
     { "data-menu": "", class: cn("relative inline-flex", className) },
@@ -53,17 +72,22 @@ export function menu({ label, items, align = "start", variant, size, class: clas
         role: "menu",
         "aria-label": label,
         class: cn(
-          "absolute top-full z-30 mt-1.5 hidden min-w-44 animate-enter data-open:block rounded-sm border border-ink bg-surface p-1 shadow-plate",
+          "absolute z-30 hidden min-w-44 animate-enter data-open:block rounded-sm border border-ink bg-surface p-1 shadow-plate",
+          MENU_SIDE[side],
           align === "end" ? "right-0" : "left-0",
         ),
       },
-      items.map((item) =>
+      items.map((item, i) => [
+        item.separator &&
+          i > 0 &&
+          h("div", { key: `${item.id}:separator`, role: "separator", class: "-mx-1 my-1 border-t border-line" }),
         h(
           "button",
           {
             key: item.id,
             type: "button",
-            role: "menuitem",
+            role: item.checked === undefined ? "menuitem" : "menuitemradio",
+            "aria-checked": item.checked === undefined ? undefined : String(item.checked),
             tabindex: -1,
             "data-id": item.id,
             disabled: item.disabled || undefined,
@@ -72,10 +96,23 @@ export function menu({ label, items, align = "start", variant, size, class: clas
               item.danger ? "text-fail" : "text-ink",
             ),
           },
+          marks &&
+            h(
+              "svg",
+              { key: "mark", viewBox: "0 0 12 12", "aria-hidden": "true", class: "-mr-1 size-3 shrink-0" },
+              item.checked &&
+                h("path", {
+                  key: "tick",
+                  d: CHECKBOX.markPath,
+                  fill: "none",
+                  stroke: "currentColor",
+                  "stroke-width": 1.5,
+                }),
+            ),
           h("span", { class: "flex-1 whitespace-nowrap" }, item.label),
           item.kbd && h("kbd", { key: "kbd", class: KBD_CLASS }, item.kbd),
         ),
-      ),
+      ]),
     ),
   );
 }
@@ -97,7 +134,7 @@ export function nextItemIndex(key: string, current: number, count: number) {
 export function attachMenu(root: HTMLElement, on: { onSelect?: (id: string) => void }): () => void {
   const trigger = () => root.querySelector<HTMLElement>("[data-menu-trigger]");
   const list = () => root.querySelector<HTMLElement>("[role=menu]");
-  const items = () => [...root.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)")];
+  const items = () => [...root.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")];
   const isOpen = () => !!list()?.hasAttribute("data-open");
   const open = (focusLast = false) => {
     const l = list();
@@ -117,7 +154,7 @@ export function attachMenu(root: HTMLElement, on: { onSelect?: (id: string) => v
   const click = (e: MouseEvent) => {
     const t = e.target as Element;
     if (t.closest("[data-menu-trigger]")) return isOpen() ? close() : open();
-    const item = t.closest<HTMLElement>("[role=menuitem]");
+    const item = t.closest<HTMLElement>("[role^=menuitem]");
     if (item) {
       close();
       on.onSelect?.(item.dataset.id!);

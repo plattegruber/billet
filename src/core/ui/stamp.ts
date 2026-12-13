@@ -38,7 +38,7 @@ export function stamp({ verdict, by, settled, class: className }: StampProps): V
       ),
       style: settled ? { rotate: v.tilt } : { "--bl-stamp-tilt": v.tilt },
     },
-    h("span", { class: "font-label text-base leading-5 font-bold tracking-[0.14em] uppercase" }, v.text),
+    h("span", { class: "label text-base leading-5 font-bold tracking-[0.14em]" }, v.text),
     by && h("span", { class: "num text-[10px] leading-3" }, by),
   );
 }

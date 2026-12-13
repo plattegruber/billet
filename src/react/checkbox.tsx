@@ -1,7 +1,7 @@
-import { type InputHTMLAttributes } from "react";
+import { type ComponentProps } from "react";
 import { CHECKBOX } from "../core/ui/field";
 
-export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "onChange" | "checked"> {
+export interface CheckboxProps extends Omit<ComponentProps<"input">, "type" | "onChange" | "checked"> {
   checked?: boolean;
   onChange?: (checked: boolean) => void;
 }

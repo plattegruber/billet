@@ -1,10 +1,22 @@
 import { cn } from "../cn";
 import { h, type VNode } from "../vnode";
 
-/** A 4×4 punched plate derived from a name, so workers are recognisable without avatars. */
-export function identityPlate(seed: string, active: boolean, className?: string): VNode {
+export interface IdentityPlateProps {
+  /** Seeds the pattern: the same name always draws the same plate. */
+  name: string;
+  /** Working right now: the plate turns signal. */
+  active?: boolean;
+  /** `md` (32 px) stands beside a name and role; `sm` (14 px) sits inline with small text. Default `md`. */
+  size?: "sm" | "md";
+  class?: string;
+}
+
+const PLATE_SIZE = { sm: "size-3.5 p-px", md: "size-8 p-0.5" } as const;
+
+/** A 4×4 punched plate derived from a name, so workers are recognisable without avatars. Decoration: show the name too. */
+export function identityPlate({ name, active, size = "md", class: className }: IdentityPlateProps): VNode {
   let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+  for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 16777619);
   const cells: VNode[] = [];
   for (let i = 0; i < 8; i++) {
     if (((hash >>> i) & 1) !== 1) continue;
@@ -22,7 +34,8 @@ export function identityPlate(seed: string, active: boolean, className?: string)
       viewBox: "0 0 16 16",
       "aria-hidden": "true",
       class: cn(
-        "size-8 shrink-0 rounded-xs border border-ink bg-paper p-0.5",
+        "shrink-0 rounded-xs border border-ink bg-paper",
+        PLATE_SIZE[size] ?? PLATE_SIZE.md,
         active ? "text-signal" : "text-ink",
         className,
       ),

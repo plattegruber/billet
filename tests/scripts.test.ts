@@ -36,6 +36,13 @@ describe("design rule checker", () => {
     expect(names("src/core/ui/x.ts", 'import { useState } from "react";')).toContain("core-framework");
     expect(names("src/react/x.tsx", 'import { cn } from "@/core";')).toContain("alias-import");
   });
+  it("catches every font family utility the theme generates, and leaves the type roles alone", () => {
+    for (const family of ["font-sans", "font-mono", "font-serif", "font-label"])
+      expect(names("src/react/x.tsx", `className="${family} text-lg"`)).toEqual(["font-family"]);
+    expect(names("src/docs/app.tsx", 'className="font-label text-lg font-bold uppercase"')).toEqual(["font-family"]);
+    expect(names("src/core/ui/x.ts", 'class: "label num font-bold font-medium text-ink"')).toEqual([]);
+    expect(names("src/styles/billet.css", "font-family: var(--font-label);")).toEqual([]);
+  });
   it("leaves comments and explicitly ignored lines alone", () => {
     expect(names("src/core/ui/x.ts", "  // e.g. PR #381 fixed it")).toEqual([]);
     expect(names("src/core/ui/x.ts", 'class: "rounded-full" // rules-ignore: a lamp')).toEqual([]);

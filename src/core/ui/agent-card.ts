@@ -1,5 +1,6 @@
 import { cn } from "../cn";
 import { STATUS_META, type Status } from "../status";
+import { cursor } from "./cursor";
 import { identityPlate } from "./identity-plate";
 import { meter } from "./meter";
 import { statusLamp } from "./status-lamp";
@@ -36,7 +37,7 @@ export function agentCard({ name, role, status, task, progress, meta, class: cla
     h(
       "header",
       { class: "flex items-center gap-2.5" },
-      identityPlate(name, s.active),
+      identityPlate({ name, active: s.active }),
       h(
         "div",
         { class: "min-w-0 flex-1" },
@@ -49,11 +50,7 @@ export function agentCard({ name, role, status, task, progress, meta, class: cla
       "p",
       { class: cn("num line-clamp-2 min-h-8 text-xs leading-4", task ? "text-ink-2" : "text-ink-3") },
       task ?? "No task assigned",
-      s.active &&
-        h("span", {
-          "aria-hidden": "true",
-          class: "ml-0.5 inline-block h-3 w-1.5 animate-blink bg-signal align-[-2px]",
-        }),
+      s.active && cursor(),
     ),
     progress !== undefined &&
       meter({

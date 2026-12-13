@@ -110,7 +110,7 @@ export function App() {
         <div className="mx-auto flex h-12 max-w-[1180px] items-center gap-4 px-5">
           <a href="#top" className="flex items-center gap-2 outline-none focus-visible:focus-ring">
             <Mark />
-            <span className="font-label text-lg font-bold tracking-[0.18em] uppercase">Billet</span>
+            <span className="label text-lg font-bold tracking-[0.18em]">Billet</span>
           </a>
           <nav className="label ml-4 hidden gap-4 text-ink-3 md:flex">
             <a href="./svelte.html" className="text-signal-ink outline-none focus-visible:focus-ring">

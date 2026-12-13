@@ -1,4 +1,6 @@
 import { cn } from "../cn";
+import { h, type VNode } from "../vnode";
+import { describeWith } from "./tooltip";
 
 export interface InputOptions {
   /** Marks the control as failing validation: fail-tone border, and `aria-invalid` in the shells. */
@@ -7,10 +9,28 @@ export interface InputOptions {
   class?: string;
 }
 
-const CONTROL =
-  "w-full rounded-sm border bg-surface text-ink outline-none transition-[border-color] duration-150 placeholder:text-ink-3 hover:border-ink-3 focus-visible:border-ink focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-45";
+export interface TextareaOptions extends Omit<InputOptions, "size"> {
+  /** Grows with its text, from one line (the height of an Input) to about nine, then scrolls. No drag handle. */
+  autosize?: boolean;
+}
 
-/** Classes for a native `<input>`. */
+/** The frame every text control draws: radius, hairline, surface, and the hairline answering the pointer. */
+export const CONTROL_FRAME =
+  "rounded-sm border bg-surface text-ink transition-[border-color] duration-150 hover:border-ink-3";
+/** What the element you type in needs once something else draws its frame: no outline of its own, a muted placeholder. */
+export const CONTROL_BARE = "outline-none placeholder:text-ink-3 disabled:cursor-not-allowed";
+/** A text area that sizes itself to its content, up to a limit. Where `field-sizing` is not supported it stays at its `rows`. */
+export const CONTROL_AUTOSIZE = "field-sizing-content max-h-48 resize-none";
+
+// Read-only is keyed on the attribute: `:read-only` also matches a disabled control and every `<select>`.
+const CONTROL = cn(
+  "w-full",
+  CONTROL_FRAME,
+  CONTROL_BARE,
+  "focus-visible:border-ink focus-visible:focus-ring disabled:opacity-45 [&[readonly]]:bg-sunk [&[readonly]]:hover:border-line",
+);
+
+/** Classes for a native `<input>`. A `readonly` one sits in a well: you can copy from it, not type in it. */
 export function inputClass({ invalid, size = "md", class: className }: InputOptions = {}) {
   return cn(
     CONTROL,
@@ -20,9 +40,16 @@ export function inputClass({ invalid, size = "md", class: className }: InputOpti
   );
 }
 
-/** Classes for a native `<textarea>`. */
-export function textareaClass({ invalid, class: className }: InputOptions = {}) {
-  return cn(CONTROL, "min-h-20 px-2.5 py-2 text-sm leading-5", invalid ? "border-fail" : "border-line", className);
+/** Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to. */
+export function textareaClass({ invalid, autosize, class: className }: TextareaOptions = {}) {
+  return cn(
+    CONTROL,
+    "px-2.5 text-sm leading-5",
+    // 7px + one 20px line + 7px + the hairlines = the 36px of an Input, so a composer lines up with its button
+    autosize ? cn(CONTROL_AUTOSIZE, "min-h-9 py-1.75") : "min-h-20 py-2",
+    invalid ? "border-fail" : "border-line",
+    className,
+  );
 }
 
 /** Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it. */
@@ -44,10 +71,129 @@ export const CHECKBOX = {
   markPath: "M2.5 6.2 5 8.7 9.5 3.6",
 };
 
-/** Classes for a labelled form row: label, control, then a hint or an error. */
+export interface FieldOptions {
+  label: string;
+  /** Helper text under the control. It describes the control (`aria-describedby`); it is not part of its name. */
+  hint?: string;
+  /** Validation message; replaces the hint and is announced. Also set `invalid` on the control. */
+  error?: string;
+  /** Shows the required mark after the label. It does not set `required` on the control: do that yourself. */
+  required?: boolean;
+  class?: string;
+}
+
+/**
+ * Classes for a labelled form row: label, one control, then a hint or an error. A single Checkbox or Switch carries
+ * its own label and does not need a Field; a set of them, or of radios, goes in a `Fieldset`.
+ */
 export const FIELD = {
   root: (className?: string) => cn("flex min-w-0 flex-col gap-1.5", className),
   label: "label text-ink-2",
+  required: "ml-0.5 text-ink",
   hint: "text-xs leading-4 text-ink-3",
   error: "flex items-center gap-1.5 text-xs leading-4 text-fail",
 };
+
+/** The mark after the label of a required field: an asterisk to the eye, the word to a screen reader. */
+export function requiredMark(): VNode {
+  return h(
+    "span",
+    { "data-part": "required", class: FIELD.required },
+    h("span", { "aria-hidden": "true" }, "*"),
+    h("span", { class: "sr-only" }, " required"),
+  );
+}
+
+export interface FieldIds {
+  control: string;
+  hint: string;
+  error: string;
+}
+/** The ids a field's parts use, from one unique base (React `useId()`, Svelte `$props.id()`). */
+export function fieldIds(base: string): FieldIds {
+  return { control: `${base}-control`, hint: `${base}-hint`, error: `${base}-error` };
+}
+
+export interface FieldNotes {
+  hasHint?: boolean;
+  hasError?: boolean;
+}
+/** The id of the message a field shows, to describe its control with: the error replaces the hint. */
+export function fieldNoteId(ids: FieldIds, { hasHint, hasError }: FieldNotes): string | undefined {
+  return hasError ? ids.error : hasHint ? ids.hint : undefined;
+}
+
+/** Join ids into one `aria-describedby` value, skipping the missing ones; `undefined` when none is left. */
+export function joinIds(...ids: (string | false | null | undefined)[]): string | undefined {
+  return ids.filter(Boolean).join(" ") || undefined;
+}
+
+/** The control a field labels: the first input, select, text area or switch inside `root`, else the first button. */
+export function fieldControl(root: Element): HTMLElement | null {
+  return (
+    root.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea, [role="switch"]') ??
+    root.querySelector<HTMLElement>("button")
+  );
+}
+
+const describedBy = (el: Element) => (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+
+/**
+ * Connect a field's label and message to the control inside `root`, whoever rendered it: the control gets an `id`
+ * if it has none, the field's own `<label>` (a direct child of `root`) points at it, and the hint or error id is
+ * added to its `aria-describedby` next to what is already there. Follows the control when it is replaced.
+ * The cleanup takes out only what this added.
+ */
+export function wireField(root: HTMLElement, ids: FieldIds, notes: FieldNotes = {}): () => void {
+  const note = fieldNoteId(ids, notes);
+  const ownLabel = () => [...root.children].find((c): c is HTMLLabelElement => c.tagName === "LABEL");
+  let wired: HTMLElement | null = null;
+  let undo: (() => void)[] = [];
+  const unwire = () => {
+    undo.splice(0).forEach((fn) => fn());
+    wired = null;
+  };
+  const wire = () => {
+    unwire();
+    const control = fieldControl(root);
+    wired = control;
+    if (!control) return;
+    if (!control.id) {
+      control.id = ids.control;
+      undo.push(() => control.id === ids.control && control.removeAttribute("id"));
+    }
+    const label = ownLabel();
+    if (label && label.htmlFor !== control.id) {
+      const before = label.getAttribute("for");
+      label.htmlFor = control.id;
+      undo.push(() => (before === null ? label.removeAttribute("for") : label.setAttribute("for", before)));
+    }
+    if (note && !describedBy(control).includes(note)) undo.push(describeWith(control, note));
+  };
+  // Still what `wire` left: the same control, carrying an id the label points at and the message id.
+  const intact = () => {
+    const control = fieldControl(root);
+    if (control !== wired) return false;
+    if (!control) return true;
+    const label = ownLabel();
+    return !!control.id && (!label || label.htmlFor === control.id) && (!note || describedBy(control).includes(note));
+  };
+  wire();
+  // A framework may swap the control, or write its own `aria-describedby` over ours, without this effect re-running.
+  const observer =
+    typeof MutationObserver === "undefined"
+      ? null
+      : new MutationObserver(() => {
+          if (!intact()) wire();
+        });
+  observer?.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["id", "aria-describedby"],
+  });
+  return () => {
+    observer?.disconnect();
+    unwire();
+  };
+}

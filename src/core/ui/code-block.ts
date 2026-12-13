@@ -1,0 +1,151 @@
+import { cn } from "../cn";
+import { h, type VNode } from "../vnode";
+import { buttonClass } from "./button";
+import { icon } from "./icon";
+
+/** Classes for code inside a sentence: the mono face on a sunk chip. */
+export const CODE_INLINE_CLASS = "num rounded-xs bg-sunk px-1 py-px text-[0.93em] text-ink";
+
+export interface CodeBlockProps {
+  /** The text, shown exactly as given: nothing is highlighted, trimmed or parsed. */
+  code: string;
+  /** Shown in the header, usually a file path or a command name. */
+  title?: string;
+  /** Shown in the header as a tag: "ts", "bash". */
+  language?: string;
+  /** Accessible name of the code region. Defaults to `title`. */
+  label?: string;
+  /** Wrap long lines instead of scrolling sideways. */
+  wrap?: boolean;
+  /** Adds a copy button to the header. Call `attachCopy` on a parent element to make it work (the shells do). */
+  copy?: boolean;
+  class?: string;
+}
+
+/**
+ * A block of code or command output in a sunk well. It scrolls sideways, and takes focus so the keyboard can scroll
+ * it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code.
+ */
+export function codeBlock({ code, title, language, label, wrap, copy, class: className }: CodeBlockProps): VNode {
+  const name = label ?? title;
+  const header = !!(title || language);
+  const button =
+    copy &&
+    h(
+      "button",
+      {
+        key: "copy",
+        type: "button",
+        "data-copy": "",
+        "aria-label": "Copy",
+        class: buttonClass({
+          variant: "ghost",
+          size: "icon-sm",
+          class: cn("group/copy text-ink-2", header ? "ml-auto" : "m-0.5"),
+        }),
+      },
+      icon({ name: "copy", class: "group-data-copied/copy:hidden" }),
+      icon({ name: "check", class: "hidden text-ok group-data-copied/copy:block" }),
+    );
+  return h(
+    "div",
+    {
+      class: cn(
+        "min-w-0 overflow-hidden rounded-sm border border-line bg-sunk",
+        !header && copy && "flex items-start",
+        className,
+      ),
+    },
+    header &&
+      h(
+        "div",
+        {
+          key: "header",
+          "data-part": "header",
+          class: "flex min-h-8 items-center gap-2 border-b border-line pr-0.5 pl-3",
+        },
+        title &&
+          h("span", { key: "title", "data-part": "title", class: "num min-w-0 truncate text-xs text-ink" }, title),
+        language && h("span", { key: "language", "data-part": "language", class: "label text-ink-3" }, language),
+        button,
+      ),
+    h(
+      "pre",
+      {
+        key: "code",
+        "data-copy-source": "",
+        "data-part": "code",
+        role: name ? "group" : undefined,
+        "aria-label": name || undefined,
+        tabindex: wrap ? undefined : 0,
+        class: cn(
+          "num min-w-0 flex-1 px-3 py-2.5 text-xs leading-5 text-ink-2 outline-none [tab-size:4] focus-visible:focus-ring",
+          wrap ? "break-words whitespace-pre-wrap" : "overflow-x-auto",
+        ),
+      },
+      h("code", null, code),
+    ),
+    !header && button,
+  );
+}
+
+const COPIED_MS = 1500;
+
+/**
+ * Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]`
+ * copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for
+ * a moment. Where the clipboard is unavailable or refuses, nothing happens. Returns a cleanup function.
+ */
+export function attachCopy(root: HTMLElement, on: { onCopy?: (text: string) => void } = {}): () => void {
+  const pending = new Map<Element, { timer: ReturnType<typeof setTimeout>; label: string | null }>();
+  let live = true;
+  const restore = (button: Element) => {
+    const was = pending.get(button);
+    if (!was) return;
+    clearTimeout(was.timer);
+    pending.delete(button);
+    button.removeAttribute("data-copied");
+    if (was.label === null) button.removeAttribute("aria-label");
+    else button.setAttribute("aria-label", was.label);
+  };
+  const sourceOf = (button: Element) => {
+    // the closest ancestor that holds a source: the button's own block, not the first one in the page
+    for (let scope = button.parentElement; scope; scope = scope.parentElement) {
+      const source = scope.matches("[data-copy-source]") ? scope : scope.querySelector("[data-copy-source]");
+      if (source || scope === root) return source;
+    }
+    return null;
+  };
+  const click = (e: MouseEvent) => {
+    const button = e.target instanceof Element ? e.target.closest("[data-copy]") : null;
+    if (!button || !root.contains(button)) return;
+    const text = sourceOf(button)?.textContent;
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (text === null || text === undefined || typeof clipboard?.writeText !== "function") return;
+    let written: Promise<void>;
+    try {
+      written = Promise.resolve(clipboard.writeText(text));
+    } catch {
+      return;
+    }
+    written.then(
+      () => {
+        if (!live) return;
+        // a second press while it still says "Copied" restarts the clock and keeps the original name
+        const label = pending.has(button) ? pending.get(button)!.label : button.getAttribute("aria-label");
+        clearTimeout(pending.get(button)?.timer);
+        button.setAttribute("data-copied", "");
+        button.setAttribute("aria-label", "Copied");
+        pending.set(button, { label, timer: setTimeout(() => restore(button), COPIED_MS) });
+        on.onCopy?.(text);
+      },
+      () => {},
+    );
+  };
+  root.addEventListener("click", click);
+  return () => {
+    live = false;
+    root.removeEventListener("click", click);
+    [...pending.keys()].forEach(restore);
+  };
+}

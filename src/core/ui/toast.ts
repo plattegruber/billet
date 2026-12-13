@@ -1,7 +1,7 @@
 import { cn } from "../cn";
-import { STATUS_META, TONE_TEXT, type Status } from "../status";
+import type { Status } from "../status";
 import { h, type VNode } from "../vnode";
-import { statusGlyph } from "./status-lamp";
+import { calloutHead } from "./callout";
 
 export interface Toast {
   id: string;
@@ -74,7 +74,10 @@ export interface ToastListProps {
   class?: string;
 }
 
-/** The stack of toasts. Each has a dismiss button carrying `data-dismiss`; the shell wires the click. */
+/**
+ * The stack of toasts: callouts that float and leave. Each has a dismiss button carrying `data-dismiss`; the shell
+ * wires the click.
+ */
 export function toastList({ toasts, class: className }: ToastListProps): VNode {
   return h(
     "div",
@@ -86,34 +89,15 @@ export function toastList({ toasts, class: className }: ToastListProps): VNode {
         className,
       ),
     },
-    toasts.map((t) => {
-      const meta = STATUS_META[t.status ?? "done"];
-      const tone = TONE_TEXT[meta.tone === "neutral" ? "info" : meta.tone];
-      return h(
+    toasts.map((t) =>
+      h(
         "div",
         {
           key: t.id,
           class:
             "pointer-events-auto relative flex animate-enter items-start gap-2.5 rounded-sm border border-ink bg-surface py-2.5 pr-2 pl-3.5 shadow-plate",
         },
-        h("span", { "aria-hidden": "true", class: cn("absolute inset-y-0 left-0 w-1 bg-current", tone) }),
-        h(
-          "svg",
-          { viewBox: "0 0 12 12", "aria-hidden": "true", class: cn("mt-1 size-3 shrink-0", tone) },
-          statusGlyph(t.status ?? "done"),
-        ),
-        h(
-          "div",
-          { class: "min-w-0 flex-1" },
-          h(
-            "div",
-            { "data-part": "title", class: "text-sm leading-5 font-medium text-ink" },
-            h("span", { class: "sr-only" }, `${meta.label}: `),
-            t.title,
-          ),
-          t.detail &&
-            h("div", { key: "detail", "data-part": "detail", class: "text-xs leading-5 text-ink-2" }, t.detail),
-        ),
+        calloutHead({ status: t.status ?? "done", title: t.title, detail: t.detail }),
         h(
           "button",
           {
@@ -129,7 +113,7 @@ export function toastList({ toasts, class: className }: ToastListProps): VNode {
             h("path", { d: "M2 2 10 10M10 2 2 10", fill: "none", stroke: "currentColor", "stroke-width": 1.5 }),
           ),
         ),
-      );
-    }),
+      ),
+    ),
   );
 }

@@ -78,7 +78,7 @@ export function App() {
               strokeLinejoin="round"
             />
           </svg>
-          <h1 className="font-label text-base font-bold tracking-[0.16em] uppercase">Line 1</h1>
+          <h1 className="label text-base font-bold tracking-[0.16em]">Line 1</h1>
           <StatusLamp
             status={line}
             label={

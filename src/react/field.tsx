@@ -1,34 +1,41 @@
-import { type ReactNode } from "react";
-import { FIELD } from "../core/ui/field";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { FIELD, fieldIds, requiredMark, wireField, type FieldOptions } from "../core/ui/field";
+import { render, type ReactProps } from "./view";
 
-export interface FieldProps {
-  label: string;
-  /** Helper text under the control. */
-  hint?: string;
-  /** Validation message; replaces the hint and is announced. Also set `invalid` on the control. */
-  error?: string;
-  className?: string;
-  /** One control. The label wraps it, so no `id` wiring is needed. */
+export type FieldProps = ReactProps<FieldOptions> & {
+  /** One control. It is found and wired to the label and the message for you, so it needs no `id`. */
   children: ReactNode;
-}
-export function Field({ label, hint, error, className, children }: FieldProps) {
+};
+/**
+ * A labelled form row: label, one control, then a hint or an error. The message describes the control, it is not
+ * part of its name. A single Checkbox or Switch has its own label and does not need a Field; put a set of them,
+ * or of radios, in a `Fieldset`.
+ */
+export function Field({ label, hint, error, required, className, children }: FieldProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const base = useId();
+  const ids = fieldIds(base);
+  const hasHint = !!hint;
+  const hasError = !!error;
+  useEffect(() => wireField(root.current!, fieldIds(base), { hasHint, hasError }), [base, hasHint, hasError]);
   return (
-    <label className={FIELD.root(className)}>
-      <span data-part="label" className={FIELD.label}>
+    <div ref={root} className={FIELD.root(className)}>
+      <label htmlFor={ids.control} data-part="label" className={FIELD.label}>
         {label}
-      </span>
+        {required && render(requiredMark())}
+      </label>
       {children}
       {error ? (
-        <span role="alert" data-part="error" className={FIELD.error}>
+        <p id={ids.error} role="alert" data-part="error" className={FIELD.error}>
           {error}
-        </span>
+        </p>
       ) : (
         hint && (
-          <span data-part="hint" className={FIELD.hint}>
+          <p id={ids.hint} data-part="hint" className={FIELD.hint}>
             {hint}
-          </span>
+          </p>
         )
       )}
-    </label>
+    </div>
   );
 }
