@@ -1,5 +1,6 @@
 import { cn } from "../cn";
 import { h, type VNode } from "../vnode";
+import { showMarks } from "./marks";
 
 export interface DiffLine {
   kind: "add" | "remove" | "same";
@@ -239,7 +240,9 @@ const GUTTER_WIDTH = ["w-10", "w-10", "w-10", "w-10", "w-10", "w-12", "w-14", "w
  * A unified diff. Added and removed lines differ by sign, by an edge bar and by a word for screen readers as well
  * as by tone. Long lines scroll sideways inside the well, which takes focus so the keyboard can scroll it.
  */
-export function diff({ path, hunks, oldText, newText, context, label, class: className }: DiffProps): VNode {
+export function diff({ path: named, hunks, oldText, newText, context, label, class: className }: DiffProps): VNode {
+  // a change is read to be judged: what is shown is what is there, also where a mark would reorder the letters
+  const path = named && showMarks(named);
   const list = hunks ?? diffLines(oldText ?? null, newText ?? "", { context });
   const { added, removed } = diffStat(list);
   // one hunk from the top of the file needs no range row; anything else says where each hunk sits
@@ -311,7 +314,7 @@ export function diff({ path, hunks, oldText, newText, context, label, class: cla
                     kind.sign,
                   ),
                   line.kind !== "same" && h("span", { key: "word", class: "sr-only" }, `${kind.word}: `),
-                  h("span", { class: "pr-3 whitespace-pre" }, line.text),
+                  h("span", { class: "pr-3 whitespace-pre" }, showMarks(line.text)),
                 );
               }),
             ]),

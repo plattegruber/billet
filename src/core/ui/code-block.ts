@@ -2,6 +2,7 @@ import { cn } from "../cn";
 import { h, type VNode } from "../vnode";
 import { buttonClass } from "./button";
 import { icon } from "./icon";
+import { showMarks } from "./marks";
 
 /** Classes for code inside a sentence: the mono face on a sunk chip. */
 export const CODE_INLINE_CLASS = "num rounded-xs bg-sunk px-1 py-px text-[0.93em] text-ink";
@@ -24,9 +25,19 @@ export interface CodeBlockProps {
 
 /**
  * A block of code or command output in a sunk well. It scrolls sideways, and takes focus so the keyboard can scroll
- * it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code.
+ * it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code. A mark that would
+ * show the letters in another order is written out (`<U+202E>`): what is read is what is there.
  */
-export function codeBlock({ code, title, language, label, wrap, copy, class: className }: CodeBlockProps): VNode {
+export function codeBlock({
+  code,
+  title: named,
+  language,
+  label,
+  wrap,
+  copy,
+  class: className,
+}: CodeBlockProps): VNode {
+  const title = named && showMarks(named);
   const name = label ?? title;
   const header = !!(title || language);
   const button =
@@ -85,7 +96,7 @@ export function codeBlock({ code, title, language, label, wrap, copy, class: cla
           wrap ? "break-words whitespace-pre-wrap" : "overflow-x-auto",
         ),
       },
-      h("code", null, code),
+      h("code", null, showMarks(code)),
     ),
     !header && button,
   );

@@ -26,7 +26,8 @@ import type {
   ChatTool,
 } from "../src/core/chat/chat-model";
 import { chatPlan, planProgress } from "../src/core/chat/chat-plan";
-import { chatTool, TOOL_ICON, toolNeedsAttention } from "../src/core/chat/chat-tool";
+import { chatTool, toolNeedsAttention } from "../src/core/chat/chat-tool";
+import { TOOL_ICON } from "../src/core/chat/tool-icon";
 import { statusGlyph } from "../src/core/ui/status-lamp";
 import { render } from "../src/react/view";
 import View from "../src/svelte/View.svelte";

@@ -426,7 +426,7 @@ describe("structural sharing", () => {
       3: ["q5"],
       4: [],
       5: ["m6"],
-      6: ["m1", "m6"],
+      6: ["m1", "t4", "m6"],
     };
     steps.forEach((step, n) => {
       const next = step(base);
@@ -1054,9 +1054,9 @@ describe("turns", () => {
     expect(endTurn(ended, 1, CANCELLED)).toBe(ended);
     expect(endTurn(ended, 2, { kind: "error", message: "x" })).toBe(ended);
   });
-  it("end_turn: no notice, `local` cleared, tools and plan left as the agent reported them", () => {
-    const running = run(createChatState(), turn(1), tool({ toolCallId: "c1", status: "running" }), (s) =>
-      setPlan(s, [{ title: "Step", status: "running" }]),
+  it("end_turn: no notice, `local` cleared; finished tools and plan entries stay as the agent reported them", () => {
+    const running = run(createChatState(), turn(1), tool({ toolCallId: "c1", status: "done" }), (s) =>
+      setPlan(s, [{ title: "Step", status: "done" }]),
     );
     const ended = endTurn(running, 1, END);
     expect(shape(ended)).toEqual(["user:go", "tool:c1"]);
@@ -1065,8 +1065,43 @@ describe("turns", () => {
     expect(ended.plan).toBe(running.plan);
     expect(ended.turn).toBe("idle");
   });
-  it("max_tokens and max_turn_requests: a blocked notice that says why; nothing is stopped", () => {
-    const running = run(createChatState(), turn(1), tool({ toolCallId: "c1", status: "running" }));
+  it("the last turn to end, whatever the reason, stops what the agent left unfinished: nothing runs on an idle chat", () => {
+    const running = run(
+      createChatState(),
+      turn(1),
+      tool({ toolCallId: "c1", status: "running" }),
+      tool({ toolCallId: "c2" }),
+      tool({ toolCallId: "c3", status: "done" }),
+      (s) => setPlan(s, [{ title: "Step", status: "running" }]),
+    );
+    for (const reason of ["end_turn", "max_tokens", "max_turn_requests", "refusal"] as const) {
+      const ended = endTurn(running, 1, { kind: "stop", reason });
+      expect(toolOf(ended, "c1"), reason).toMatchObject({ status: "idle", note: "Stopped" });
+      expect(toolOf(ended, "c2"), reason).toMatchObject({ status: "idle", note: "Stopped" });
+      expect(toolOf(ended, "c3").status, reason).toBe("done");
+      expect(ended.plan, reason).toEqual([{ title: "Step", status: "idle" }]);
+      expect(ended.turn, reason).toBe("idle");
+    }
+    // the agent reports on it after all: the note goes and its word counts again
+    const late = run(endTurn(running, 1, END), tool({ toolCallId: "c1", status: "done" }));
+    expect(toolOf(late, "c1")).toMatchObject({ status: "done" });
+    expect(toolOf(late, "c1")).not.toHaveProperty("note");
+  });
+  it("a turn that ends softly while another is in flight stops nothing", () => {
+    const running = run(
+      createChatState(),
+      turn(1),
+      turn(2, "and"),
+      tool({ toolCallId: "c1", status: "running" }),
+      (s) => setPlan(s, [{ title: "Step", status: "running" }]),
+    );
+    const ended = endTurn(running, 1, END);
+    expect(toolOf(ended, "c1")).toBe(toolOf(running, "c1"));
+    expect(ended.plan).toBe(running.plan);
+    expect(ended.turn).toBe("running");
+  });
+  it("max_tokens and max_turn_requests: a blocked notice that says why", () => {
+    const running = run(createChatState(), turn(1), tool({ toolCallId: "c1", status: "done" }));
     const tokens = endTurn(running, 1, { kind: "stop", reason: "max_tokens" });
     expect(last(tokens)).toEqual({
       kind: "notice",
@@ -1075,7 +1110,7 @@ describe("turns", () => {
       title: "Stopped: output limit reached",
       reason: "max_tokens",
     });
-    expect(toolOf(tokens, "c1").status).toBe("running");
+    expect(toolOf(tokens, "c1")).toBe(toolOf(running, "c1"));
     expect(tokens.turn).toBe("idle");
     const steps = endTurn(running, 1, { kind: "stop", reason: "max_turn_requests" });
     expect(last(steps)).toMatchObject({
@@ -1233,7 +1268,7 @@ describe("a stop the agent did not explain", () => {
 });
 
 describe("refusal", () => {
-  it("is not a stop: tools and plan entries stay as the agent reported them", () => {
+  it("ends the chat's work like any last turn: unfinished tools and plan entries stop, and stay marked as dropped", () => {
     const state = run(
       createChatState(),
       turn(1),
@@ -1242,10 +1277,9 @@ describe("refusal", () => {
       (s) => setPlan(s, [{ title: "A", status: "running" }]),
       (s) => endTurn(s, 1, { kind: "stop", reason: "refusal" }),
     );
-    expect(toolOf(state, "c1")).toMatchObject({ status: "running", reported: "running", dropped: true });
-    expect(toolOf(state, "c1")).not.toHaveProperty("note");
-    expect(toolOf(state, "c2")).toMatchObject({ status: "queued" });
-    expect(state.plan).toEqual([{ title: "A", status: "running" }]);
+    expect(toolOf(state, "c1")).toMatchObject({ status: "idle", note: "Stopped", dropped: true });
+    expect(toolOf(state, "c2")).toMatchObject({ status: "idle", note: "Stopped", dropped: true });
+    expect(state.plan).toEqual([{ title: "A", status: "idle" }]);
   });
   it("drops the turn's prompt and everything the agent said after it; what came before stays", () => {
     const state = run(

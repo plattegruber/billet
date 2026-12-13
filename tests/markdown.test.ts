@@ -559,7 +559,7 @@ describe("markdown view", () => {
     expect(all(md("| a |\n|---|"), "tbody")).toEqual([]);
   });
 
-  it("opens only absolute web links in a new tab, and marks every link noreferrer", () => {
+  it("opens links that leave the app in a new tab, and marks every link noreferrer", () => {
     const root = md(
       "[a](https://a.example) [b](HTTP://b.example) [c](./c) [d](#d) [e](mailto:e@e.example) [f](//f.example)",
     );
@@ -569,7 +569,7 @@ describe("markdown view", () => {
       ["./c", undefined, "noreferrer"],
       ["#d", undefined, "noreferrer"],
       ["mailto:e@e.example", undefined, "noreferrer"],
-      ["//f.example", undefined, "noreferrer"],
+      ["//f.example", "_blank", "noreferrer"],
     ]);
   });
 });

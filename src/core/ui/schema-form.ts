@@ -10,6 +10,7 @@ import { callout } from "./callout";
 import { CHOICE } from "./choice";
 import { CHECKBOX, FIELD, SELECT, inputClass, joinIds, requiredMark, textareaClass } from "./field";
 import { FIELDSET } from "./fieldset";
+import { showMarks } from "./marks";
 import { RADIO } from "./radio";
 import {
   readSchemaValues,
@@ -128,7 +129,7 @@ const mark = (required: boolean): VNode | false => required && { ...requiredMark
 /** The hint and the error of a field. Both stay on the page: a description is often what explains the error. */
 function notes(place: Place, detail: string | undefined, recipe: { hint: string; error: string }): (VNode | false)[] {
   return [
-    !!detail && h("p", { key: "hint", id: place.hintId, "data-part": "hint", class: recipe.hint }, detail),
+    !!detail && h("p", { key: "hint", id: place.hintId, "data-part": "hint", class: recipe.hint }, showMarks(detail)),
     // not an alert: focus goes to the control, which reads this as its description
     !!place.error &&
       h("p", { key: "error", id: place.errorId, "data-part": "error", class: recipe.error }, place.error),
@@ -261,9 +262,13 @@ function card({ key, type, title, description, class: className, input }: CardPr
     h(
       "span",
       { key: "body", class: CHOICE.body },
-      h("span", { key: "title", "data-part": "title", class: CHOICE.title }, title),
+      h("span", { key: "title", "data-part": "title", class: CHOICE.title }, showMarks(title)),
       !!description &&
-        h("span", { key: "description", "data-part": "description", class: CHOICE.description }, description),
+        h(
+          "span",
+          { key: "description", "data-part": "description", class: CHOICE.description },
+          showMarks(description),
+        ),
     ),
   );
 }
@@ -351,7 +356,7 @@ function selectBlock(field: SelectField, place: Place): VNode {
           // the first option is "nothing chosen": a select cannot be empty any other way
           h("option", { key: "none", value: "" }, field.required ? "Choose one" : "No answer"),
           field.options.map((o, n) =>
-            h("option", { key: keys[n], value: o.value, selected: o.value === field.default }, o.label),
+            h("option", { key: keys[n], value: o.value, selected: o.value === field.default }, showMarks(o.label)),
           ),
         ),
         h(
@@ -412,7 +417,7 @@ function unsupportedBlock(field: UnsupportedField, place: Place): VNode {
     // without an answer to a required field the form cannot be sent: that is what blocks it
     status: field.required ? "blocked" : "idle",
     title: "This field cannot be shown here",
-    detail: blank(field.label) ? field.reason : `${field.label}: ${field.reason}`,
+    detail: showMarks(blank(field.label) ? field.reason : `${field.label}: ${field.reason}`),
     live: false,
   });
   return h(
@@ -447,7 +452,8 @@ export function schemaForm({ fields, errors, idPrefix, disabled, label, class: c
       index: String(n),
       id,
       // a property called "" with no title has no words at all: a control is never left without a name
-      label: stands ? label : blank(field.label) ? UNNAMED : field.label,
+      // the words are the agent's: a mark that would show them in another order is written out
+      label: showMarks(stands ? label : blank(field.label) ? UNNAMED : field.label),
       quiet: stands,
       error,
       disabled,

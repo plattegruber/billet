@@ -9,27 +9,16 @@ import { STATUS_META, TONE_TEXT, type Status } from "../status";
 import { codeBlock } from "../ui/code-block";
 import { diff, diffLines, diffStat, type DiffHunk } from "../ui/diff";
 import { disclosure } from "../ui/disclosure";
-import { icon, type IconName } from "../ui/icon";
+import { icon } from "../ui/icon";
 import { markdown } from "../ui/markdown";
+import { showMarks } from "../ui/marks";
 import { statusGlyph } from "../ui/status-lamp";
 import { h, type VChild, type VInput, type VNode } from "../vnode";
 import { CHAT_LIMITS, chatMore, chatPart, clampLines, droppedEdge, linesLabel } from "./chat-message";
 import type { ChatItem, ChatTool, ChatToolDiff, ChatToolLocation } from "./chat-model";
+import { TOOL_ICON } from "./tool-icon";
 
 /* ── tables ── */
-
-/** The icon for each kind of tool an agent names. Kinds are open words: one that is not here gets no icon. */
-export const TOOL_ICON: Readonly<Record<string, IconName>> = {
-  read: "file",
-  edit: "edit",
-  delete: "minus",
-  move: "folder",
-  search: "search",
-  execute: "terminal",
-  think: "more",
-  fetch: "external",
-  switch_mode: "refresh",
-};
 
 /** The word beside a tool's title. Only what needs saying is shown; the rest is there for screen readers. */
 const TOOL_WORD: Record<Status, { word: string; shown: boolean }> = {
@@ -97,7 +86,7 @@ function writeOut(value: unknown): string {
 
 /** "src/core/chat/chat-tool.ts" at line 42 → "src/core/chat/chat-tool.ts:42". */
 function locationText({ path, line }: ChatToolLocation): string {
-  const where = typeof path === "string" ? path : "";
+  const where = typeof path === "string" ? showMarks(path) : "";
   return typeof line === "number" && Number.isFinite(line) ? `${where}:${line}` : where;
 }
 
@@ -360,10 +349,12 @@ export function chatTool(
   const status: Status = isStatus(tool.status) ? tool.status : "idle";
   const meta = STATUS_META[status];
   const dropped = tool.dropped === true;
-  const note = typeof tool.note === "string" && tool.note !== "" ? tool.note : dropped ? "Not kept" : undefined;
+  const note =
+    typeof tool.note === "string" && tool.note !== "" ? showMarks(tool.note) : dropped ? "Not kept" : undefined;
   const kind = typeof tool.toolKind === "string" ? tool.toolKind : "other";
   // a row always says something: the model's own word for a call that has no title
-  const title = typeof tool.title === "string" && tool.title.trim() !== "" ? tool.title : "Tool call";
+  // and it is what the reader decides on: a mark that would show the words in another order is written out
+  const title = typeof tool.title === "string" && tool.title.trim() !== "" ? showMarks(tool.title) : "Tool call";
   const where = Array.isArray(tool.locations) ? tool.locations[0] : undefined;
   // a title that already names the file ("Read src/a.ts") needs no second copy of it beside it
   const place = where && typeof where.path === "string" && where.path !== "" && !title.includes(baseName(where.path));

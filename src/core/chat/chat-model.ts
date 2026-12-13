@@ -838,10 +838,11 @@ function dropTurn(items: ChatItem[], turn: number): ChatItem[] {
 
 /**
  * Ends a turn that is in flight (any other number changes nothing). `end_turn` leaves no trace; the other stop
- * reasons and an error leave a notice. `refusal` marks the turn's prompt and what followed as `dropped`. `cancelled`
- * and an error turn tools that were still queued or running, and running plan entries, to `idle` ("Stopped"): the
- * agent will not finish them, and if it does report again the note goes. Questions are not settled here: the store
- * decides. `state.turn` is `failed` after an error once no other turn is in flight.
+ * reasons and an error leave a notice. `refusal` marks the turn's prompt and what followed as `dropped`. `cancelled`,
+ * an error, and any end that leaves no turn in flight turn tools that were still queued or running, and running plan
+ * entries, to `idle` ("Stopped"): nothing is working on them now, and if the agent does report again the note goes.
+ * Questions are not settled here: the store decides. `state.turn` is `failed` after an error once no other turn is in
+ * flight.
  */
 export function endTurn(state: ChatState, turn: number, end: ChatEnd): ChatState {
   if (!state.turns.includes(turn)) return state;
@@ -856,7 +857,9 @@ export function endTurn(state: ChatState, turn: number, end: ChatEnd): ChatState
     break;
   }
   if (end.kind === "stop" && end.reason === "refusal") items = dropTurn(items, turn);
-  if (hard) items = stopTools(items);
+  // nothing stays "running" on a chat where nothing runs: the last turn to end stops what the agent left unfinished
+  const over = hard || turns.length === 0;
+  if (over) items = stopTools(items);
   if (turns.length === 0) items = settleLive(items);
   let notice: ChatNoticeInput | null;
   if (end.kind === "error") {
@@ -876,10 +879,10 @@ export function endTurn(state: ChatState, turn: number, end: ChatEnd): ChatState
   }
   const next: ChatState = {
     ...state,
-    items: hard ? syncTools(items) : items,
+    items: over ? syncTools(items) : items,
     turns,
     turn: turns.length > 0 ? "running" : failure ? "failed" : "idle",
-    plan: hard ? stopPlan(state.plan) : state.plan,
+    plan: over ? stopPlan(state.plan) : state.plan,
   };
   return notice ? addNotice(next, notice) : next;
 }

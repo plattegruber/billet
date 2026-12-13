@@ -7,12 +7,13 @@
 import { cn } from "../cn";
 import { buttonClass } from "../ui/button";
 import { icon, type IconName } from "../ui/icon";
+import { showMarks } from "../ui/marks";
 import type { SchemaField } from "../ui/schema-fields";
 import { firstInvalid, readSchemaForm, schemaForm } from "../ui/schema-form";
 import { statusLamp } from "../ui/status-lamp";
 import { h, type VNode } from "../vnode";
 import type { ChatAnswer, ChatAskOption, ChatItem, ChatOutcome, ChatQuestion, ChatTool } from "./chat-model";
-import { TOOL_ICON } from "./chat-tool";
+import { TOOL_ICON } from "./tool-icon";
 
 /* ── tables ── */
 
@@ -71,8 +72,9 @@ const WRAPPING =
 
 /* ── small tools ── */
 
+/** Words from the agent, as the card shows them: a mark that would reorder the letters is written out, not obeyed. */
 const words = (value: unknown): string | undefined =>
-  typeof value === "string" && value.trim() !== "" ? value : undefined;
+  typeof value === "string" && value.trim() !== "" ? showMarks(value) : undefined;
 const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value.filter(Boolean) : []);
 const intentOf = (option: ChatAskOption | undefined): Intent =>
   option && Object.hasOwn(INTENT_ICON, option.intent) ? option.intent : "neutral";

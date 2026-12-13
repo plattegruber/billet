@@ -5,6 +5,7 @@
 import { cn } from "../cn";
 import { STATUS_META, TONE_TEXT, type Status } from "../status";
 import { disclosure } from "../ui/disclosure";
+import { showMarks } from "../ui/marks";
 import { statusGlyph } from "../ui/status-lamp";
 import { h, type VNode } from "../vnode";
 import type { ChatPlanEntry } from "./chat-model";
@@ -32,7 +33,7 @@ const PLAN =
 /** The entries that are entries: a plan read back from storage may hold anything. */
 const entriesOf = (entries: unknown): ChatPlanEntry[] =>
   Array.isArray(entries) ? entries.filter((entry) => typeof entry === "object" && entry !== null) : [];
-const titleOf = (entry: ChatPlanEntry): string => (typeof entry.title === "string" ? entry.title : "");
+const titleOf = (entry: ChatPlanEntry): string => (typeof entry.title === "string" ? showMarks(entry.title) : "");
 
 const isStatus = (value: unknown): value is Status => typeof value === "string" && Object.hasOwn(STATUS_META, value);
 

@@ -1106,7 +1106,7 @@ function inline(nodes: MdInline[]): VInput[] {
             title: node.title || undefined,
             rel: "noreferrer",
             // only a link that leaves the app opens beside it
-            target: /^https?:/i.test(node.href) ? "_blank" : undefined,
+            target: /^(?:https?:|\/\/)/i.test(node.href) ? "_blank" : undefined,
           },
           inline(node.children),
         );
