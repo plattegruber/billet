@@ -34,6 +34,11 @@ npm run a11y       # axe-core in a real browser over every page, light and dark
 npm run registry:consumer  # installs a few registry items into an empty folder and compiles them there
 ```
 
+`/factory.html` is **The Shed**, a demo of a personal software factory: one engineer's agents spec, build and
+test changes to their side projects and wait for them to review. It is entirely simulated (`src/factory/sim.ts`),
+but it answers: approve or send back a pull request, ask the foreman for something, change the policies.
+`.github/workflows/pages.yml` publishes it to GitHub Pages as the front page, with the docs at `docs.html`.
+
 CI (`.github/workflows/ci.yml`) runs all of the above and fails if the generated registry or `llms.txt` is stale.
 
 ## Use it
