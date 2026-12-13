@@ -8,10 +8,10 @@
   //   </InputGroup>
   //
   // For a composer pass inputGroupControlClass({ multiline: true }) to a <textarea rows="1"> and add class="items-end"
-  // so the button stays on the last line.
+  // so the button stays on the last line. A press on the frame or on a plain addon puts the caret in the control.
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { INPUT_GROUP, type InputGroupOptions } from "../core/ui/input-group";
+  import { INPUT_GROUP, pressInputGroup, type InputGroupOptions } from "../core/ui/input-group";
 
   interface Props extends InputGroupOptions, Omit<HTMLAttributes<HTMLDivElement>, "class"> {
     /** Shown before the control: an icon, a prefix. */
@@ -20,10 +20,18 @@
     end?: Snippet;
     children?: Snippet;
   }
-  let { start, end, invalid, size, class: className, children, ...rest }: Props = $props();
+  let { start, end, invalid, size, class: className, children, onmousedown, ...rest }: Props = $props();
 </script>
 
-<div {...rest} class={INPUT_GROUP.root({ invalid, size, class: className })}>
+<!-- A press on the frame or a plain addon goes to the control; your own handler runs first and can cancel it. -->
+<div
+  {...rest}
+  onmousedown={(e) => {
+    onmousedown?.(e);
+    pressInputGroup(e);
+  }}
+  class={INPUT_GROUP.root({ invalid, size, class: className })}
+>
   {#if start}<span data-part="addon" class={INPUT_GROUP.addon}>{@render start()}</span>{/if}
   {@render children?.()}
   {#if end}<span data-part="addon" class={INPUT_GROUP.addon}>{@render end()}</span>{/if}

@@ -106,6 +106,8 @@ const MAX_OPEN = 8;
 const MAX_INLINE_DEPTH = 16;
 /** Balanced brackets allowed inside a link target. */
 const MAX_PARENS = 32;
+/** `[` kept waiting for their `]` at one time; the oldest gives up first. Bounds how often a refused link's text is read again. */
+const MAX_BRACKETS = 16;
 /** Empty cells added to short table rows in one text. Past it a table ends, so a wide header cannot multiply the input. */
 const MAX_PADDING = 10_000;
 
@@ -183,6 +185,8 @@ const ENTITY = new RegExp(ENTITY_BODY, "y");
 const ESCAPED = new RegExp(`\\\\([!-/:-@[-\`{-~])|${ENTITY_BODY}`, "g");
 const AUTOLINK = /<(?:((?:https?:\/\/|mailto:)[^\s<>]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+))>/iy;
 const BARE_URL = /https?:\/\/[^\s<>]+/y;
+/** Inside link text a URL ends where the text does: `[https://a.example](https://b.example)`. */
+const BARE_URL_IN_BRACKETS = /https?:\/\/[^\s<>\]]+/y;
 /** Punctuation that ends a sentence rather than a bare URL. */
 const URL_TRAIL = "?!.,:;*_~'\"";
 const NAMED: Record<string, string> = {
@@ -374,12 +378,11 @@ function linkTail(src: string, at: number): { end: number; dest: string; title?:
 
 /** A bare `https://…` starting at `i`, without the punctuation that belongs to the sentence around it. */
 function bareUrl(src: string, i: number, bracketed: boolean): string | null {
-  BARE_URL.lastIndex = i;
-  let url = BARE_URL.exec(src)?.[0];
+  // the pattern itself stops at the "]": cutting a longer match afterwards would read the rest of the line once per URL
+  const pattern = bracketed ? BARE_URL_IN_BRACKETS : BARE_URL;
+  pattern.lastIndex = i;
+  const url = pattern.exec(src)?.[0];
   if (!url) return null;
-  // inside link text the URL ends where the text does: `[https://a.example](https://b.example)`
-  const stop = bracketed ? url.indexOf("]") : -1;
-  if (stop >= 0) url = url.slice(0, stop);
   let surplus = 0;
   for (let j = 0; j < url.length; j++) surplus += url[j] === ")" ? 1 : url[j] === "(" ? -1 : 0;
   let end = url.length;
@@ -497,6 +500,7 @@ function parseInline(src: string): MdInline[] {
     } else if (c === "[" || (c === "!" && src[i + 1] === "[")) {
       flush();
       out.push({ kind: "text", text: c === "!" ? "![" : "[" });
+      if (brackets.length === MAX_BRACKETS) brackets.shift();
       brackets.push({ index: out.length - 1, image: c === "!", links });
       i += c === "!" ? 2 : 1;
     } else if (c === "]") {
@@ -555,6 +559,10 @@ function parseInline(src: string): MdInline[] {
       if (url && href) {
         flush();
         out.push(link(href, [{ kind: "text", text: url }]));
+        i += url.length;
+      } else if (url) {
+        // refused (a control character in it): all of it is text, so no later "http" inside it is tried against the same tail
+        text += url;
         i += url.length;
       } else {
         text += c;
@@ -939,7 +947,12 @@ function parseBlocks(
  */
 export function parseMarkdown(text: string): MdBlock[] {
   if (typeof text !== "string" || text === "") return [];
-  const lines = text.replace(/\r\n?/g, "\n").replace(/\0/g, "\ufffd").split("\n");
+  // a byte order mark is not text: left in, it would keep the first line from being a heading or a list
+  const lines = text
+    .replace(/^\ufeff/, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\0/g, "\ufffd")
+    .split("\n");
   return parseBlocks(lines, 0, { padding: MAX_PADDING }, true).blocks;
 }
 
@@ -1021,8 +1034,11 @@ function listItem(item: MdItem, index: number, tight: boolean, level: number, ta
       }),
     item.children.map((child, i) => {
       if (child.kind !== "paragraph") return block(child, i, level, tail && i === last);
-      const content = [inline(child.children), caret(tail && i === last)];
+      const end = tail && i === last;
+      const content = [inline(child.children), caret(end)];
       if (bare) return content;
+      // a paragraph that came to nothing (an image that was refused and had no alt text) takes no line
+      if (child.children.length === 0 && !end) return null;
       // the first paragraph of a task stays on the line of its box
       return h("p", { key: `${i}:paragraph`, class: task && i === 0 ? "inline" : undefined }, content);
     }),
@@ -1035,6 +1051,8 @@ function block(node: MdBlock, index: number, level: number, tail: boolean): VInp
   const key = `${index}:${node.kind}`;
   switch (node.kind) {
     case "paragraph":
+      // a paragraph that came to nothing (an image that was refused and had no alt text) takes no line
+      if (node.children.length === 0) return tail && h("p", { key }, cursor());
       return h("p", { key }, inline(node.children), caret(tail));
     case "heading":
       // an empty heading (a lone "#" mid-stream) is not announced as one

@@ -29,10 +29,41 @@ export function inputGroupControlClass({ multiline, class: className }: InputGro
   );
 }
 
+/** What takes a press by itself, so a press on it is not one for the group's control. */
+const OWN_PRESS = "input, textarea, select, button, a[href], label, summary, [tabindex], [contenteditable]";
+
+/** The part of a `mousedown` this reads: a DOM `MouseEvent` fits, and so does a framework's wrapper around one. */
+export interface InputGroupPress {
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
+  button: number;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+}
+
+/**
+ * Send a press on the frame or on a plain addon (an icon, a unit) to the control, as a press on the padding of a
+ * real input puts the caret in it. Something in an addon that takes a press itself (a button, a link) is left
+ * alone, and so is a press a handler before this one has cancelled. The shells call it from the root's `mousedown`.
+ */
+export function pressInputGroup(e: InputGroupPress): void {
+  const root = e.currentTarget;
+  const target = e.target;
+  if (e.defaultPrevented || e.button !== 0 || !(root instanceof Element) || !(target instanceof Element)) return;
+  const own = target.closest(OWN_PRESS);
+  if (own && root.contains(own)) return;
+  const control = root.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, select');
+  if (!control || control.matches(":disabled")) return;
+  // without this the press goes on to take focus away again, to the page
+  e.preventDefault();
+  control.focus();
+}
+
 /**
  * Classes for an input group: one frame around a bare control and the things attached to it (a leading icon, a
  * unit, a trailing button). The frame takes the focus ring when the control has focus, dims when the control is
  * disabled and turns into a well when it is `readonly`; a button in an addon keeps its own ring and disabled look.
+ * A press anywhere else in the frame goes to the control (`pressInputGroup`).
  */
 export const INPUT_GROUP = {
   root: ({ invalid, size = "md", class: className }: InputGroupOptions = {}) =>
@@ -40,15 +71,23 @@ export const INPUT_GROUP = {
       "flex w-full min-w-0 items-center",
       CONTROL_FRAME,
       "has-[:is(input,textarea,select):focus-visible]:border-ink has-[:is(input,textarea,select):focus-visible]:focus-ring has-[:is(input,textarea,select):disabled]:opacity-45",
-      // a read-only control sits in a well, as a read-only Input does; here the well is the whole frame
-      "has-[[readonly]]:bg-sunk",
-      size === "sm" ? "min-h-7 text-xs [--group-pad:--spacing(2)]" : "min-h-9 text-sm [--group-pad:--spacing(2.5)]",
+      // a read-only control sits in a well, as a read-only Input does; here the well is the whole frame, and like
+      // that Input it does not answer the pointer. That rule outranks the focus one, so focus is said again for it.
+      "has-[[readonly]]:bg-sunk has-[[readonly]]:has-[:is(input,textarea,select):focus-visible]:border-ink",
+      invalid ? "has-[[readonly]]:hover:border-fail" : "has-[[readonly]]:hover:border-line",
+      // --group-row is one row inside the hairlines: an addon is that tall, so it lines up with a text area's last line
+      size === "sm"
+        ? "min-h-7 text-xs [--group-pad:--spacing(2)] [--group-row:--spacing(6.5)]"
+        : "min-h-9 text-sm [--group-pad:--spacing(2.5)] [--group-row:--spacing(8.5)]",
       controlBorder(invalid),
       className,
     ),
   /** The bare control, single line. For a text area use `inputGroupControlClass({ multiline: true })`. */
   control: inputGroupControlClass(),
-  /** A slot before or after the control. It does not shrink; a button in it sits 3px inside the frame. */
+  /**
+   * A slot before or after the control. It does not shrink, and it is one row tall whatever it holds, so in a group
+   * with `items-end` it stays level with the last line of a growing text area. A button in it sits 3px inside the frame.
+   */
   addon:
-    "flex shrink-0 items-center gap-1 text-ink-3 first:pl-(--group-pad) last:pr-(--group-pad) has-[button]:py-0.75 has-[button]:first:pl-0.75 has-[button]:last:pr-0.75",
+    "flex min-h-(--group-row) shrink-0 items-center gap-1 text-ink-3 first:pl-(--group-pad) last:pr-(--group-pad) has-[button]:py-0.75 has-[button]:first:pl-0.75 has-[button]:last:pr-0.75",
 };

@@ -17,7 +17,7 @@ import {
   wireField,
 } from "../src/core/ui/field";
 import { FIELDSET, onFormReset } from "../src/core/ui/fieldset";
-import { INPUT_GROUP, inputGroupControlClass } from "../src/core/ui/input-group";
+import { INPUT_GROUP, inputGroupControlClass, pressInputGroup } from "../src/core/ui/input-group";
 import { RADIO } from "../src/core/ui/radio";
 import { SEGMENTED } from "../src/core/ui/segmented";
 import { toHtml } from "../src/core/vnode";
@@ -52,6 +52,18 @@ describe("inputClass and textareaClass", () => {
       expect(tokens(cls)).toContain("hover:border-ink-3");
       expect(tokens(cls)).not.toContain("hover:border-fail");
     }
+  });
+  it("an invalid readonly control keeps the fail tone under the pointer too", () => {
+    // the readonly hover rule outranks plain `hover:border-fail`, so left as `border-line` it wipes the fail tone
+    for (const cls of [
+      inputClass({ invalid: true }),
+      textareaClass({ invalid: true }),
+      SELECT.select({ invalid: true }),
+    ]) {
+      expect(tokens(cls)).toContain("[&[readonly]]:hover:border-fail");
+      expect(tokens(cls)).not.toContain("[&[readonly]]:hover:border-line");
+    }
+    expect(tokens(inputClass())).not.toContain("[&[readonly]]:hover:border-fail");
   });
   it("a focused readonly control keeps its ink hairline when the pointer is over it", () => {
     // the readonly hover rule is more specific than plain `focus-visible:border-ink`, so focus is restated for it
@@ -157,6 +169,15 @@ describe("INPUT_GROUP", () => {
     expect(tokens(INPUT_GROUP.root())).toContain("has-[[readonly]]:bg-sunk");
     expect(tokens(inputClass())).toContain("[&[readonly]]:bg-sunk");
   });
+  it("a readonly frame does not answer the pointer, keeps its focus hairline, and keeps the fail tone", () => {
+    const plain = tokens(INPUT_GROUP.root());
+    expect(plain).toContain("has-[[readonly]]:hover:border-line");
+    // the readonly hover rule outranks the plain focus one, so focus is restated for it
+    expect(plain).toContain("has-[[readonly]]:has-[:is(input,textarea,select):focus-visible]:border-ink");
+    const failing = tokens(INPUT_GROUP.root({ invalid: true }));
+    expect(failing).toContain("has-[[readonly]]:hover:border-fail");
+    expect(failing).not.toContain("has-[[readonly]]:hover:border-line");
+  });
   it("invalid and size", () => {
     expect(tokens(INPUT_GROUP.root({ invalid: true }))).toContain("border-fail");
     expect(tokens(INPUT_GROUP.root({ invalid: true }))).not.toContain("border-line");
@@ -179,8 +200,75 @@ describe("INPUT_GROUP", () => {
     expect(tokens(inputGroupControlClass())).not.toContain("field-sizing-content");
     expect(tokens(inputGroupControlClass({ class: "num" }))).toContain("num");
   });
-  it("an addon does not shrink", () => {
-    expect(tokens(INPUT_GROUP.addon)).toContain("shrink-0");
+  it("an addon does not shrink, and is one row tall so it stays level with the last line of a text area", () => {
+    expect(tokens(INPUT_GROUP.addon)).toEqual(expect.arrayContaining(["shrink-0", "min-h-(--group-row)"]));
+    // the row is the frame's height less its two hairlines: 34px inside 36, 26px inside 28
+    expect(tokens(INPUT_GROUP.root())).toEqual(expect.arrayContaining(["min-h-9", "[--group-row:--spacing(8.5)]"]));
+    expect(tokens(INPUT_GROUP.root({ size: "sm" }))).toEqual(
+      expect.arrayContaining(["min-h-7", "[--group-row:--spacing(6.5)]"]),
+    );
+    expect(tokens(INPUT_GROUP.root({ size: "sm" }))).not.toContain("[--group-row:--spacing(8.5)]");
+  });
+});
+
+describe("pressInputGroup", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  const group = (control = '<input name="q">') => {
+    document.body.innerHTML = `<input id="before"><div id="g"><span id="start"><i id="icon">$</i></span>${control}<span id="end"><button type="button" id="go">Go</button><a href="#x" id="link">?</a></span></div>`;
+    const root = document.getElementById("g")!;
+    root.addEventListener("mousedown", pressInputGroup);
+    document.getElementById("before")!.focus();
+    return root;
+  };
+  /** Press on `target`; returns whether the group took the press (cancelled its default). */
+  const press = (target: Element, init: MouseEventInit = {}) =>
+    !target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ...init }));
+
+  it("a press on a plain addon, or on the frame itself, puts focus in the control", () => {
+    const root = group();
+    expect(press(document.getElementById("icon")!)).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('input[name="q"]'));
+    document.getElementById("before")!.focus();
+    expect(press(root)).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('input[name="q"]'));
+  });
+  it("leaves alone a press on the control, and on a button or a link in an addon", () => {
+    const root = group();
+    for (const el of [
+      root.querySelector('input[name="q"]')!,
+      document.getElementById("go")!,
+      document.getElementById("link")!,
+    ]) {
+      expect(press(el)).toBe(false);
+      expect(document.activeElement).toBe(document.getElementById("before"));
+    }
+  });
+  it("only the main button counts, and a press already cancelled is not taken", () => {
+    const root = group();
+    expect(press(document.getElementById("icon")!, { button: 2 })).toBe(false);
+    expect(document.activeElement).toBe(document.getElementById("before"));
+    root.addEventListener("mousedown", (e) => e.preventDefault(), { capture: true });
+    press(document.getElementById("icon")!);
+    expect(document.activeElement).toBe(document.getElementById("before"));
+  });
+  it("does nothing for a disabled control, or with no control at all; a text area and a select count", () => {
+    const disabled = group('<input name="q" disabled>');
+    expect(press(document.getElementById("icon")!)).toBe(false);
+    expect(document.activeElement).toBe(document.getElementById("before"));
+    expect(disabled.querySelector("input")!.disabled).toBe(true);
+    group("");
+    expect(press(document.getElementById("icon")!)).toBe(false);
+    for (const control of [
+      "<textarea></textarea>",
+      "<select></select>",
+      '<input type="hidden"><textarea></textarea>',
+    ]) {
+      const root = group(control);
+      expect(press(document.getElementById("icon")!)).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector("textarea, select"));
+    }
   });
 });
 
@@ -202,6 +290,12 @@ describe("SEGMENTED", () => {
     );
     expect(SEGMENTED.input).toBe("sr-only");
     expect(SEGMENTED.legend).toBe("sr-only");
+  });
+  it("the chosen cell is underlined where forced colours repaint every cell alike", () => {
+    // inversion is background and text colour: a forced-colours mode takes both away, measured in Chrome
+    expect(tokens(SEGMENTED.item())).toContain("forced-colors:has-checked:underline");
+    expect(tokens(SEGMENTED.item())).not.toContain("underline");
+    expect(tokens(SEGMENTED.item("sm"))).toContain("forced-colors:has-checked:underline");
   });
   it("a cell never shrinks under its text, and only one that can be chosen answers the pointer", () => {
     const cell = tokens(SEGMENTED.item());
@@ -387,6 +481,14 @@ describe("wireField", () => {
     expect(root.querySelector("button")!.hasAttribute("id")).toBe(false);
     expect(label.htmlFor).toBe("f-control");
   });
+  it("prefers a switch built on a button to a plain button before it", () => {
+    const { root, label } = field('<button>Paste</button><button role="switch" aria-checked="false">Live</button>');
+    const control = root.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(fieldControl(root)).toBe(control);
+    wire(root);
+    expect([...control.labels]).toEqual([label]);
+    expect(root.querySelector("button")!.hasAttribute("id")).toBe(false);
+  });
   it("falls back to a button: a picker's trigger", () => {
     const { root, label } = field("<button>main</button>");
     wire(root);
@@ -412,6 +514,20 @@ describe("wireField", () => {
     expect(next.id).toBe("f-control");
     expect(next.getAttribute("aria-describedby")).toBe("f-hint");
     expect(label.htmlFor).toBe("f-control");
+  });
+  it("follows the control's own id when it changes, and takes over when it goes", async () => {
+    const { root, label } = field('<input id="first">');
+    const input = root.querySelector("input")!;
+    wire(root);
+    input.id = "second";
+    await settle();
+    expect(label.htmlFor).toBe("second");
+    expect([...input.labels!]).toEqual([label]);
+    input.removeAttribute("id");
+    await settle();
+    expect(input.id).toBe("f-control");
+    expect(label.htmlFor).toBe("f-control");
+    expect(input.getAttribute("aria-describedby")).toBe("f-hint");
   });
   it("wires a control that arrives later", async () => {
     const { root, label } = field("");

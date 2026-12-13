@@ -72,6 +72,8 @@ import {
   YieldGauge,
 } from "@/react";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
+import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
+import { Section } from "./parts";
 import { yardScene } from "./yard";
 
 const toaster = createToaster();
@@ -112,13 +114,17 @@ export function App() {
             <Mark />
             <span className="label text-lg font-bold tracking-[0.18em]">Billet</span>
           </a>
-          <nav className="label ml-4 hidden gap-4 text-ink-3 md:flex">
+          {/* more links than a tablet has room for: the row scrolls sideways instead of widening the page */}
+          <nav className="label ml-4 hidden min-w-0 gap-3 overflow-x-auto px-1 py-2 whitespace-nowrap text-ink-3 [scrollbar-width:none] md:flex xl:gap-4">
             <a href="./svelte.html" className="text-signal-ink outline-none focus-visible:focus-ring">
               Svelte →
             </a>
             {[
               ["#foundations", "Foundations"],
               ["#components", "Components"],
+              ["#forms", "Forms"],
+              ["#content", "Content"],
+              ["#layout", "Layout"],
               ["#charts", "Charts"],
               ["#project", "Project"],
               ["#iso", "Isometric"],
@@ -133,7 +139,7 @@ export function App() {
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-4">
             <Switch checked={live} onChange={setLive}>
               <span className="label">
                 <span className="max-sm:hidden">Line </span>running
@@ -522,10 +528,14 @@ export function App() {
           </div>
         </Section>
 
+        <FormsSection />
+        <ContentSection />
+        <LayoutSection />
+
         {/* ── Charts ── */}
         <Section
           id="charts"
-          code="03"
+          code="06"
           title="Charts"
           lede="Seven chart forms for flow, quality and capacity (two more live under Project views). One axis each, direct labels, hover readouts, and a table for screen readers."
         >
@@ -606,7 +616,7 @@ export function App() {
         {/* ── Project views ── */}
         <Section
           id="project"
-          code="04"
+          code="07"
           title="Project views"
           lede="Three ways to look at the same work: where it sits, when it runs and what it waits for. All three read the same `status`, so a blocked order looks blocked everywhere."
         >
@@ -645,7 +655,7 @@ export function App() {
         {/* ── Iso ── */}
         <Section
           id="iso"
-          code="05"
+          code="08"
           title="Isometric kit"
           lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components."
         >
@@ -960,7 +970,7 @@ export function App() {
         {/* ── Agents ── */}
         <Section
           id="agents"
-          code="06"
+          code="09"
           title="For agents"
           lede="The library is written to be read and composed by a coding model as much as by a person."
         >
@@ -1019,33 +1029,6 @@ function Mark() {
       />
       <path d="M3 7l9 5" stroke="var(--color-ink)" strokeWidth="1.5" />
     </svg>
-  );
-}
-
-function Section({
-  id,
-  code,
-  title,
-  lede,
-  children,
-}: {
-  id: string;
-  code: string;
-  title: string;
-  lede: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className="flex scroll-mt-16 flex-col gap-5">
-      <div className="flex flex-col gap-2 border-t-2 border-ink pt-3 md:flex-row md:items-baseline md:gap-6">
-        <h2 className="flex items-baseline gap-3 text-2xl font-medium tracking-tight">
-          <span className="num text-sm text-signal-ink">{code}</span>
-          {title}
-        </h2>
-        <p className="max-w-2xl text-sm leading-6 text-ink-2">{lede}</p>
-      </div>
-      {children}
-    </section>
   );
 }
 

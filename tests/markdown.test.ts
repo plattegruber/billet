@@ -70,6 +70,15 @@ describe("parseMarkdown blocks", () => {
     ]);
   });
 
+  it("drops a byte order mark and replaces a NUL, so neither hides the first block or reaches the page", () => {
+    const BOM = String.fromCharCode(0xfeff);
+    expect(parseMarkdown(`${BOM}# T`)).toEqual(parseMarkdown("# T"));
+    expect(kinds(`${BOM}- a`)).toEqual(["list"]);
+    expect(parseMarkdown(BOM)).toEqual([]);
+    const NUL = String.fromCharCode(0);
+    expect(textOf(md(`a${NUL}b`))).toBe(`a${String.fromCharCode(0xfffd)}b`);
+  });
+
   it("reads Windows line ends like any other", () => {
     const text = "# T\n\n- a\n- b\n\n```\ncode\n```\n\nline  \nnext";
     expect(parseMarkdown(text.replace(/\n/g, "\r\n"))).toEqual(parseMarkdown(text));
@@ -101,6 +110,12 @@ describe("parseMarkdown blocks", () => {
   it("reads ~~~ fences, and a fence closes only on its own kind and length", () => {
     expect(parseMarkdown("~~~\n```\nstill code\n~~~")).toEqual([{ kind: "code", code: "```\nstill code" }]);
     expect(parseMarkdown("````\n```\ninner\n```\n````")).toEqual([{ kind: "code", code: "```\ninner\n```" }]);
+  });
+
+  it("does not open a fence when the line has another backtick after the run: that is a code span", () => {
+    expect(body("```not a fence``` here\n\nnext")).toBe("<p><code>not a fence</code> here</p><p>next</p>");
+    // a tilde fence has no such rule
+    expect(parseMarkdown("~~~a`b\ncode\n~~~")).toEqual([{ kind: "code", code: "code", language: "a`b" }]);
   });
 
   it("takes the indent of the opening fence off every line of the block", () => {
@@ -309,6 +324,8 @@ describe("inline text", () => {
 
   it.each([
     ["snake_case_name and a_b_c"],
+    ["foo_bar_ baz"],
+    ["a _foo_bar baz"],
     ["2 * 3 * 4"],
     ["** not strong **"],
     ["a ~single~ tilde and ~5 min"],
@@ -331,6 +348,18 @@ describe("inline text", () => {
     expect(inline("[a](<./my file.md>)")).toBe(link("./my%20file.md", "a"));
     expect(inline("[a](./a\\)b)")).toBe(link("./a)b", "a"));
     expect(inline("[a](https://x.example/?a=1&amp;b=2)")).toBe(link("https://x.example/?a=1&b=2", "a"));
+  });
+
+  it("keeps square brackets inside link text, and still links after many that never close", () => {
+    expect(inline("[a [b] c](./x)")).toBe(link("./x", "a [b] c"));
+    expect(inline(`${"[".repeat(40)} [a](./x)`)).toBe(`${"[".repeat(40)} ${link("./x", "a")}`);
+    expect(inline(`[a](./x) ${"[".repeat(40)}`)).toBe(`${link("./x", "a")} ${"[".repeat(40)}`);
+    // it is the oldest brackets that stop waiting, so a link after any number of strays is still whole
+    expect(inline(`${"[ ".repeat(20)}[x [y] z](./x)`)).toBe(`${"[ ".repeat(20)}${link("./x", "x [y] z")}`);
+    // only so many brackets wait at once: past that the oldest gives up, and every character is still shown
+    const nested = (depth: number) => `[outer ${"[".repeat(depth)}inner${"]".repeat(depth)}](./x)`;
+    expect(inline(nested(10))).toBe(link("./x", `outer ${"[".repeat(10)}inner${"]".repeat(10)}`));
+    expect(inline(nested(40))).toBe(nested(40));
   });
 
   it("shows the target when a link has no text", () => {
@@ -361,6 +390,14 @@ describe("inline text", () => {
     expect(inline("(https://a.example/a_(b))")).toBe(`(${link("https://a.example/a_(b)", "https://a.example/a_(b)")})`);
     expect(inline("**http://a.example**")).toBe(`<strong>${link("http://a.example", "http://a.example")}</strong>`);
     expect(inline('"https://a.example", he said')).toBe(`"${link("https://a.example", "https://a.example")}", he said`);
+  });
+
+  it("keeps square brackets that belong to a bare URL, unless the URL stands in link text", () => {
+    expect(inline("see https://a.example/list[0] now")).toBe(
+      `see ${link("https://a.example/list[0]", "https://a.example/list[0]")} now`,
+    );
+    expect(inline("[see https://a.example/list](./x)")).toBe(link("./x", "see https://a.example/list"));
+    expect(inline("[1] https://a.example/a]b")).toBe(`[1] ${link("https://a.example/a]b", "https://a.example/a]b")}`);
   });
 
   it("does not link a URL inside a word, a lone scheme, or a URL that is the text of a link", () => {
@@ -475,6 +512,20 @@ describe("markdown view", () => {
     const [first] = all(md("- [x] a\n\n  b"), "li")[0].children.slice(1) as VNode[];
     expect(first.tag).toBe("p");
     expect(first.attrs.class).toBe("inline");
+  });
+
+  it("draws no empty paragraph where everything in it was refused", () => {
+    // an image that may not load and has no alt text leaves nothing: no line, and no doubled gap between its neighbours
+    const root = md("a\n\n![](./local.png)\n\nb");
+    expect(root.children.map(show).join("")).toBe("<p>a</p><p>b</p>");
+    expect(keys(root)).toEqual(["0:paragraph", "2:paragraph"]);
+    expect(body("[](javascript:alert(1))")).toBe("");
+    expect(body("> ![](./local.png)\n>\n> b")).toBe("<blockquote><p>b</p></blockquote>");
+    expect(body("- a\n\n  ![](./local.png)\n\n- b")).toBe("<ul><li><p>a</p></li><li><p>b</p></li></ul>");
+    // while text is arriving the cursor still has a line to stand on
+    const CURSOR = '<span aria-hidden="true" data-part="cursor"></span>';
+    expect(body("a\n\n![](./local.png)", { streaming: true })).toBe(`<p>a</p><p>${CURSOR}</p>`);
+    expect(body("- a\n\n  ![](./local.png)", { streaming: true })).toBe(`<ul><li><p>a</p><p>${CURSOR}</p></li></ul>`);
   });
 
   it("draws quotes, rules and hard breaks with their own elements", () => {
@@ -626,6 +677,15 @@ describe("link targets", () => {
       `[t](<https://a.exa${CTRL}mple/x>)`,
     ])
       expect(all(md(source), "a"), JSON.stringify(source)).toEqual([]);
+  });
+
+  it("shows a bare URL it refuses as the characters typed, all of them", () => {
+    const text = `see https://a.exa${CTRL}mple/x?y=https://b.example/z end`;
+    const root = md(text);
+    expect(all(root, "a")).toEqual([]);
+    expect(textOf(root)).toBe(text);
+    // the next URL, after a space, is its own
+    expect(all(md(`http://a${CTRL}b http://c.example`), "a").map((a) => a.attrs.href)).toEqual(["http://c.example"]);
   });
 
   it("keeps the text of a refused link, marks included", () => {
@@ -1095,6 +1155,10 @@ describe("limits", () => {
     const root = md(`${"*_".repeat(200)}deep${"_*".repeat(200)}`);
     expect(depthOf(root, ["em", "strong"])).toBeLessThanOrEqual(17);
     expect(textOf(root)).toContain("deep");
+    // one long run on each side pairs up two marks at a time: fifty deep if nothing stopped it
+    const run = md(`${"*".repeat(100)}deep${"*".repeat(100)}`);
+    expect(depthOf(run, ["em", "strong"])).toBe(16);
+    expect(textOf(run)).toContain("deep");
   });
 
   it("parses and draws 200 KB of ordinary text well within a second", () => {
@@ -1142,6 +1206,12 @@ describe("limits", () => {
     ["a link around many URLs", `[${fill("https://a.example ")}](https://b.example)`],
     ["an address that never ends", `<a@${"b.".repeat(SIZE / 2)}`],
     ["a title that never ends", `[a](b "${'\\"'.repeat(SIZE / 2)}`],
+    ["closing marks that match no opener", `${"*a ".repeat(SIZE / 4)}${"a_ ".repeat(SIZE / 4)}`],
+    ["URLs inside brackets with nothing between them", `${"[".repeat(SIZE / 4)}${"http://x]".repeat(SIZE / 4)}`],
+    ["URLs with a control character and nothing between them", fill(`http://a${CTRL}`)],
+    ["refused links nested around marked text", `${"[*a* ".repeat(SIZE / 20)}${"](javascript:x)".repeat(SIZE / 20)}`],
+    ["links to nowhere nested around marked text", `${"[*a* ".repeat(SIZE / 8)}${"]()".repeat(SIZE / 8)}`],
+    ["brackets held open around marked text", `${"[".repeat(64)}${fill("*a* ")}${"](javascript:x)".repeat(64)}`],
   ])("stays linear on %s", (_, text) => {
     expect(timed(text).ms).toBeLessThan(BOUND_MS);
   });

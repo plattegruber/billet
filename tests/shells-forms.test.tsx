@@ -22,6 +22,7 @@ import { Textarea } from "../src/react/textarea";
 import FormsBound from "./fixtures/FormsBound.svelte";
 import FormsChoice from "./fixtures/FormsChoice.svelte";
 import FormsControls from "./fixtures/FormsControls.svelte";
+import FormsDefaults from "./fixtures/FormsDefaults.svelte";
 import FormsField from "./fixtures/FormsField.svelte";
 import FormsFieldset from "./fixtures/FormsFieldset.svelte";
 import FormsInputGroup from "./fixtures/FormsInputGroup.svelte";
@@ -234,6 +235,8 @@ describe.each(SHELLS)("%s Radio", (shell) => {
     expect(prod.closest("label")!.textContent?.trim()).toBe("Production");
     expect(tokens(prod.closest("label"))).toContain("gap-3");
     expect(tokens(prod.closest("label"))).toContain("has-disabled:opacity-45");
+    // the native radio is kept, hidden, as the peer the frame answers to: the consumer's class does not land on it
+    expect(tokens(prod)).toEqual(["peer", "sr-only"]);
     // the frame follows the input, and holds the square that is the mark
     expect(tokens(prod.nextElementSibling)).toContain("peer-checked:*:scale-100");
     expect(prod.nextElementSibling!.children).toHaveLength(1);
@@ -458,6 +461,9 @@ describe.each(SHELLS)("%s Choice", (shell) => {
     const { input } = setup();
     const card = input("solo").closest("label")!;
     expect(tokens(card)).toContain("has-checked:border-ink");
+    // the native control is kept, hidden, as the peer the mark answers to; the consumer's class goes to the card
+    expect(tokens(input("crew"))).toEqual(["peer", "sr-only"]);
+    expect(tokens(input("review"))).toEqual(["peer", "sr-only"]);
     expect(tokens(input("crew").closest("label"))).toEqual(expect.arrayContaining(["w-64", "has-checked:border-ink"]));
     expect(card.querySelector("[data-part=title]")?.textContent).toBe("Solo");
     expect(card.querySelector("[data-part=description]")?.textContent).toBe("One agent at a time");
@@ -507,6 +513,8 @@ describe.each(SHELLS)("%s Segmented", (shell) => {
     expect(radios(form).map((r) => r.closest("label")!.textContent?.trim())).toEqual(["1h", "24h", "7d"]);
     // each cell is a part a consumer can restyle
     expect(radios(form).every((r) => r.closest("label")!.getAttribute("data-part") === "item")).toBe(true);
+    // the cell is what is drawn; the radio inside is kept, hidden, and the consumer's class is not put on it
+    expect(radios(form).map((r) => r.getAttribute("class"))).toEqual(["sr-only", "sr-only", "sr-only"]);
   });
   it("disabled disables the whole group natively, and other native attributes reach the fieldset", () => {
     const onChange = vi.fn();
@@ -612,16 +620,19 @@ describe("svelte bind:value", () => {
 });
 
 describe.each(SHELLS)("%s InputGroup", (shell) => {
-  type Props = { bare?: boolean; invalid?: boolean; size?: "sm" | "md" };
+  // `onmousedown` is handed each shell's own event: React's wrapper, Svelte's native one
+  type Press = { preventDefault(): void; currentTarget: EventTarget | null };
+  type Props = { bare?: boolean; invalid?: boolean; size?: "sm" | "md"; onmousedown?: (e: Press) => void };
   const setup = (props: Props = {}) => {
     const mounted =
       shell === "react"
         ? react(
-            ({ bare, ...p }: Props) => (
+            ({ bare, onmousedown, ...p }: Props) => (
               <InputGroup
                 id="amount"
                 data-testid="group"
                 className="max-w-64"
+                onMouseDown={onmousedown}
                 {...p}
                 start={bare ? undefined : <span>$</span>}
                 end={bare ? undefined : <button type="button">Go</button>}
@@ -667,6 +678,47 @@ describe.each(SHELLS)("%s InputGroup", (shell) => {
   it("renders no empty addon", () => {
     const { group } = setup({ bare: true });
     expect([...group.children].map((c) => c.tagName)).toEqual(["INPUT"]);
+  });
+  /** Press on `target`; returns whether the press was taken (its default cancelled). */
+  const press = (target: Element) => {
+    let taken = false;
+    act(() => {
+      taken = !target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    flushSync();
+    return taken;
+  };
+  it("a press on a plain addon or on the frame goes to the control; a button in an addon keeps its own", () => {
+    const { group } = setup();
+    const input = group.querySelector("input")!;
+    expect(document.activeElement).not.toBe(input);
+    expect(press(group.firstElementChild!.firstElementChild!)).toBe(true);
+    expect(document.activeElement).toBe(input);
+    input.blur();
+    expect(press(group)).toBe(true);
+    expect(document.activeElement).toBe(input);
+    input.blur();
+    expect(press(group.querySelector("button")!)).toBe(false);
+    expect(document.activeElement).not.toBe(input);
+  });
+  it("the consumer's own mousedown handler runs first, and cancelling there keeps the press", () => {
+    const onmousedown = vi.fn();
+    const { group, set } = setup({ onmousedown });
+    const input = group.querySelector("input")!;
+    press(group.firstElementChild!);
+    expect(onmousedown).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+    input.blur();
+    const seen: (EventTarget | null)[] = [];
+    set({
+      onmousedown: (e) => {
+        seen.push(e.currentTarget);
+        e.preventDefault();
+      },
+    });
+    press(group.firstElementChild!);
+    expect(seen).toEqual([group]);
+    expect(document.activeElement).not.toBe(input);
   });
 });
 
@@ -838,6 +890,55 @@ describe.each(SHELLS)("%s Checkbox and Switch", (shell) => {
   });
 });
 
+describe.each(SHELLS)("%s Checkbox and Switch defaults", (shell) => {
+  it("defaultChecked is where they start and what a form reset goes back to", () => {
+    const onChange = vi.fn();
+    const { el } =
+      shell === "react"
+        ? react(() => (
+            <form>
+              <Checkbox name="lint" defaultChecked onChange={(checked) => onChange("lint", checked)}>
+                Lint
+              </Checkbox>
+              <Checkbox name="test">Test</Checkbox>
+              <Switch name="live" defaultChecked onChange={(checked) => onChange("live", checked)}>
+                Live
+              </Switch>
+            </form>
+          ))
+        : svelte(FormsDefaults, { onChange });
+    const form = el.querySelector("form")!;
+    const sent = () => [...new FormData(form).keys()];
+    expect(sent()).toEqual(["lint", "live"]);
+    click(form.querySelector('input[name="lint"]'));
+    click(form.querySelector('input[name="test"]'));
+    expect(sent()).toEqual(["test", "live"]);
+    reset(form);
+    expect(sent()).toEqual(["lint", "live"]);
+    // and the next change starts from the state the reset left. (React does not repeat a report it has already
+    // made, so what is compared is the last thing heard about each, not the number of calls.)
+    click(form.querySelector('input[name="live"]'));
+    click(form.querySelector('input[name="lint"]'));
+    expect(sent()).toEqual([]);
+    expect(Object.fromEntries(onChange.mock.calls)).toEqual({ lint: false, live: false });
+  });
+});
+
+describe("svelte bind:checked", () => {
+  it("a variable that starts undefined can be bound, and follows the reader and a reset", async () => {
+    const { el } = svelte(FormsDefaults);
+    const out = () => el.querySelector("output")!.textContent;
+    expect(el.querySelector<HTMLInputElement>('input[name="test"]')!.checked).toBe(false);
+    click(el.querySelector('input[name="test"]'));
+    expect(out()).toBe("true");
+    reset(el.querySelector("form")!);
+    await settle();
+    flushSync();
+    expect(out()).toBe("false");
+    expect(el.querySelector<HTMLInputElement>('input[name="test"]')!.checked).toBe(false);
+  });
+});
+
 describe("react refs", () => {
   // This block is also the type-level test: before the props were built from ComponentProps<"input"> and friends,
   // every `ref=` below was a compile error ("Property 'ref' does not exist"), so `tsc` over tests/ failed.
@@ -883,7 +984,9 @@ describe("react refs", () => {
     const group = <RadioGroup label="Pace" name="pace" options={PACE} children="text" />;
     // @ts-expect-error children is not a prop of Segmented
     const cells = <Segmented label="Range" name="range" options={RANGE} children="text" />;
-    expect([choice, group, cells]).toHaveLength(3);
+    // @ts-expect-error a Radio is a radio: its type is not the consumer's to set
+    const radio = <Radio type="checkbox" />;
+    expect([choice, group, cells, radio]).toHaveLength(4);
   });
   it("Textarea is still importable from the input file", () => {
     expect(TextareaFromInput).toBe(Textarea);

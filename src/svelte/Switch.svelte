@@ -4,13 +4,14 @@
   import { SWITCH } from "../core/ui/switch";
 
   // Everything a native checkbox takes (name, value, required, aria-describedby …) is passed through to the input.
+  // `checked` is the state, and can be bound; `defaultChecked` is where it starts and what a form reset goes back to.
   interface Props extends Omit<HTMLInputAttributes, "class" | "type" | "checked" | "children" | "onchange"> {
     checked?: boolean;
     onChange?: (checked: boolean) => void;
     class?: string;
     children?: Snippet;
   }
-  let { checked = $bindable(false), onChange, class: className, children, ...rest }: Props = $props();
+  let { checked = $bindable(), onChange, class: className, children, ...rest }: Props = $props();
 </script>
 
 <label class={SWITCH.root(className)}>
@@ -19,8 +20,8 @@
     type="checkbox"
     role="switch"
     class={SWITCH.input}
-    bind:checked
-    onchange={() => onChange?.(checked)}
+    bind:checked={() => checked ?? !!rest.defaultChecked, (v) => (checked = v)}
+    onchange={(e) => onChange?.(e.currentTarget.checked)}
   />
   <span class={SWITCH.track}><span class={SWITCH.handle}></span></span>
   {@render children?.()}

@@ -1,7 +1,12 @@
 <script lang="ts">
   import { inputGroupControlClass } from "../../src/core/ui/input-group";
   import InputGroup from "../../src/svelte/InputGroup.svelte";
-  let { bare = false, invalid, size }: { bare?: boolean; invalid?: boolean; size?: "sm" | "md" } = $props();
+  let {
+    bare = false,
+    invalid,
+    size,
+    onmousedown,
+  }: { bare?: boolean; invalid?: boolean; size?: "sm" | "md"; onmousedown?: (e: MouseEvent) => void } = $props();
 </script>
 
 {#snippet start()}<span>$</span>{/snippet}
@@ -13,6 +18,7 @@
   class="max-w-64"
   {invalid}
   {size}
+  {onmousedown}
   start={bare ? undefined : start}
   end={bare ? undefined : end}
 >

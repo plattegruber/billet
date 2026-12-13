@@ -25,6 +25,7 @@ export interface SegmentedOptions {
 /**
  * Classes for a segmented control: native radios in a `<fieldset>`, drawn as joined hairline cells. The chosen
  * cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal.
+ * A forced-colours mode repaints every cell alike, so there the chosen one is underlined.
  */
 export const SEGMENTED = {
   root: (className?: string) => cn("inline-flex", className),
@@ -34,6 +35,7 @@ export const SEGMENTED = {
       "label relative -ml-px inline-flex shrink-0 cursor-default items-center justify-center border border-line bg-surface whitespace-nowrap text-ink-2 transition-colors duration-150 select-none",
       "first-of-type:ml-0 first-of-type:rounded-l-sm last-of-type:rounded-r-sm has-enabled:not-has-checked:hover:text-ink",
       "has-checked:z-10 has-checked:border-ink has-checked:bg-ink has-checked:text-surface has-focus-visible:z-20 has-focus-visible:focus-ring has-disabled:opacity-45",
+      "forced-colors:has-checked:underline forced-colors:has-checked:underline-offset-4",
       size === "sm" ? "h-7 px-2.5" : "h-9 px-3",
     ),
   input: "sr-only",

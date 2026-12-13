@@ -27,6 +27,8 @@ export const CONTROL_AUTOSIZE = "field-sizing-content max-h-48 resize-none";
  * mark of the failure away.
  */
 export const controlBorder = (invalid?: boolean) => (invalid ? "border-fail hover:border-fail" : "border-line");
+// The read-only hover rule is the more specific one, so a failing read-only control says the fail tone again for it.
+const readonlyBorder = (invalid?: boolean) => (invalid ? "[&[readonly]]:hover:border-fail" : undefined);
 
 // Read-only is keyed on the attribute: `:read-only` also matches a disabled control and every `<select>`.
 // Its rules are more specific than the plain ones, so focus is said again for it or hover would take the ink away.
@@ -40,7 +42,13 @@ const CONTROL = cn(
 
 /** Classes for a native `<input>`. A `readonly` one sits in a well: you can copy from it, not type in it. */
 export function inputClass({ invalid, size = "md", class: className }: InputOptions = {}) {
-  return cn(CONTROL, size === "sm" ? "h-7 px-2 text-xs" : "h-9 px-2.5 text-sm", controlBorder(invalid), className);
+  return cn(
+    CONTROL,
+    size === "sm" ? "h-7 px-2 text-xs" : "h-9 px-2.5 text-sm",
+    controlBorder(invalid),
+    readonlyBorder(invalid),
+    className,
+  );
 }
 
 /** Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to. */
@@ -51,6 +59,7 @@ export function textareaClass({ invalid, autosize, class: className }: TextareaO
     // 7px + one 20px line + 7px + the hairlines = the 36px of an Input, so a composer lines up with its button
     autosize ? cn(CONTROL_AUTOSIZE, "min-h-9 py-1.75") : "min-h-20 py-2",
     controlBorder(invalid),
+    readonlyBorder(invalid),
     className,
   );
 }
@@ -131,7 +140,10 @@ export function joinIds(...ids: (string | false | null | undefined)[]): string |
   return ids.filter(Boolean).join(" ") || undefined;
 }
 
-/** The control a field labels: the first input, select, text area or switch inside `root`, else the first button. */
+/**
+ * The control a field labels: the first input, select, text area or switch inside `root`, else the first button.
+ * A `<label>` names only a native control, so a switch built on a `<div>` still needs its own `aria-labelledby`.
+ */
 export function fieldControl(root: Element): HTMLElement | null {
   return (
     root.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea, [role="switch"]') ??
