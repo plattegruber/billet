@@ -22,6 +22,12 @@ describe("vnode", () => {
       '<a href="x&quot;y" disabled="">1 &lt; 2 &amp; 3</a>',
     );
   });
+  it("writes void elements without a closing tag, so a parser does not read two", () => {
+    expect(toHtml(h("p", null, "a", h("br"), "b"))).toBe("<p>a<br>b</p>");
+    expect(toHtml(h("input", { type: "checkbox", checked: true }))).toBe('<input type="checkbox" checked="">');
+    expect(toHtml(h("img", { src: "x.png", alt: "" }))).toBe('<img src="x.png" alt="">');
+    expect(toHtml(h("hr"))).toBe("<hr>");
+  });
   it("writes style objects as kebab-case declarations", () => {
     expect(toHtml(h("i", { style: { "stroke-width": 2, "--k": "1" } }))).toContain('style="stroke-width:2;--k:1"');
   });

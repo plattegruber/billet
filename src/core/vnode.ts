@@ -47,6 +47,23 @@ export function styleToString(style: StyleMap | undefined) {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Elements that never have content: HTML has no closing tag for them (`<br></br>` would read as two breaks). */
+const VOID = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
 /** Serialise a VNode to an HTML/SVG string. */
 export function toHtml(node: VChild): string {
   if (typeof node === "string") return esc(node);
@@ -55,5 +72,6 @@ export function toHtml(node: VChild): string {
   if (node.tag === "svg" && !("xmlns" in node.attrs)) attrs += ` xmlns="http://www.w3.org/2000/svg"`;
   const style = styleToString(node.style);
   if (style) attrs += ` style="${esc(style)}"`;
+  if (VOID.has(node.tag)) return `<${node.tag}${attrs}>`;
   return `<${node.tag}${attrs}>${node.children.map(toHtml).join("")}</${node.tag}>`;
 }

@@ -98,7 +98,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-3 pt-1 pb-16">
+      <main className="relative z-1 mx-auto max-w-3xl px-3 pt-1 pb-16">
         <Tabs>
           <TabList aria-label="Views">
             <Tab id="floor">Floor</Tab>
