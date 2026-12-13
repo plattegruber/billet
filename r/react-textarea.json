@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-textarea",
+  "type": "registry:item",
+  "title": "react-textarea",
+  "description": "textarea for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-field",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/textarea.tsx",
+      "type": "registry:file",
+      "target": "billet/react/textarea.tsx",
+      "content": "import { type ComponentProps } from \"react\";\nimport { textareaClass, type TextareaOptions } from \"../core/ui/field\";\nimport { type ReactProps } from \"./view\";\n\nexport type TextareaProps = ReactProps<TextareaOptions> & ComponentProps<\"textarea\">;\n/** A native `<textarea>`. With `autosize` it starts one line tall and grows with its text. */\nexport function Textarea({ invalid, autosize, rows, className, ...props }: TextareaProps) {\n  return (\n    <textarea\n      {...props}\n      // one row is where an autosize text area starts; a `rows` passed on as `undefined` must not undo that\n      rows={rows ?? (autosize ? 1 : undefined)}\n      aria-invalid={invalid ? true : props[\"aria-invalid\"]}\n      className={textareaClass({ invalid, autosize, class: className })}\n    />\n  );\n}\n"
+    }
+  ]
+}

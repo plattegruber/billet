@@ -2,7 +2,7 @@
 // Layout pieces: the follow controller, the frame, panel and dialog recipes, and the menu's side, ticks and rules.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DIALOG } from "../src/core/ui/dialog";
-import { attachFollow, followClass, scrollToEnd } from "../src/core/ui/follow";
+import { attachFollow, followClass, scrollIntoViewWithin, scrollToEnd } from "../src/core/ui/follow";
 import { FRAME } from "../src/core/ui/frame";
 import { isPinnedToBottom } from "../src/core/ui/log-stream";
 import { attachMenu, menu } from "../src/core/ui/menu";
@@ -304,6 +304,275 @@ describe("attachFollow", () => {
       off();
       expect(sizes.disconnected).toBe(true);
     });
+  });
+});
+
+describe("attachFollow: hold", () => {
+  it("while held, new content does not move the reader, and they are still counted as following", async () => {
+    const s = scroller();
+    const onPinnedChange = vi.fn();
+    let held = true;
+    disposers.push(attachFollow(s.el, { onPinnedChange, hold: () => held }));
+    expect(s.el.scrollTop).toBe(300);
+    s.grow(80);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+
+    held = false;
+    await settle();
+    expect(s.el.scrollTop).toBe(300); // nothing changed, so nothing moves
+    s.grow(20);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("a held reader who scrolls up has left, and one who scrolls down a little has not", async () => {
+    const s = scroller();
+    const onPinnedChange = vi.fn();
+    let held = true;
+    disposers.push(attachFollow(s.el, { onPinnedChange, hold: () => held }));
+    s.grow(200);
+    s.el.append(document.createElement("p"));
+    await settle();
+    s.readerScrollsTo(340); // down, still 160 px short of the end
+    expect(onPinnedChange).not.toHaveBeenCalled();
+    held = false;
+    s.grow(10);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+
+    held = true;
+    s.readerScrollsTo(100);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    held = false;
+    s.grow(10);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(100);
+  });
+  it("only the answer true holds: a function that returns nothing does not", async () => {
+    const s = scroller();
+    disposers.push(attachFollow(s.el, { hold: (() => undefined) as unknown as () => boolean }));
+    s.grow(50);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+  });
+});
+
+describe("attachFollow: a disclosure the reader opens inside it", () => {
+  /** A scroller holding one `<details>`; `press()` is a click on its summary, which toggles it and changes the height. */
+  function withDetails(by: number) {
+    const s = scroller();
+    const details = s.el.appendChild(document.createElement("details"));
+    const summary = details.appendChild(document.createElement("summary"));
+    const word = summary.appendChild(document.createElement("span"));
+    details.append("body");
+    return {
+      s,
+      details,
+      summary,
+      /** jsdom toggles `open` on the click, as a browser does; the height change is ours to make. */
+      press: (target: Element = word) => {
+        const was = details.open;
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        if (details.open !== was) s.grow(details.open ? by : -by);
+      },
+    };
+  }
+  it("jsdom toggles a details on a click on its summary (what these tests lean on)", () => {
+    const { details, press } = withDetails(100);
+    press();
+    expect(details.open).toBe(true);
+  });
+  it("opening one at the end leaves the reader where they were, and they are no longer following", async () => {
+    const { s, details, press } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    details.dispatchEvent(new Event("toggle"));
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    // and what arrives next does not pull them down
+    s.grow(40);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(300);
+  });
+  it("the first change after the press settles it too (the size observer usually gets there before `toggle`)", async () => {
+    const { s, press } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    s.el.append(document.createElement("p")); // any observed change stands in for the resize
+    await settle();
+    expect(s.el.scrollTop).toBe(300);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+  });
+  it("opening one that still leaves the reader at the end keeps following", async () => {
+    const { s, details, press } = withDetails(10); // 10 px more: inside the 24 px that count as the end
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    details.dispatchEvent(new Event("toggle"));
+    expect(onPinnedChange).not.toHaveBeenCalled();
+    s.grow(60);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+  });
+  it("closing one brings the end back to the reader, who is followed again", async () => {
+    const { s, details, press } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    details.dispatchEvent(new Event("toggle"));
+    press();
+    details.dispatchEvent(new Event("toggle"));
+    expect(details.open).toBe(false);
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    s.grow(60);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+  });
+  it("a press that toggles nothing (the app prevented it) does not stop the following", async () => {
+    const { s, summary, details, press } = withDetails(200);
+    summary.addEventListener("click", (e) => e.preventDefault());
+    const { onPinnedChange } = follow(s);
+    await settle();
+    press();
+    expect(details.open).toBe(false);
+    s.grow(70);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("a details the app opens (no press) is followed like any other content", async () => {
+    const { s, details } = withDetails(200);
+    const { onPinnedChange } = follow(s);
+    await settle();
+    details.open = true;
+    s.grow(200);
+    details.dispatchEvent(new Event("toggle"));
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("a click elsewhere, or on a summary outside the container, is not a press", async () => {
+    const { s } = withDetails(200);
+    const outside = document.body.appendChild(document.createElement("details"));
+    const far = outside.appendChild(document.createElement("summary"));
+    const { onPinnedChange } = follow(s);
+    await settle();
+    s.el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    far.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    s.grow(120);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+  it("cleanup removes every listener it added, with the same capture flag", () => {
+    const { s, press } = withDetails(200);
+    const added = vi.spyOn(s.el, "addEventListener");
+    const removed = vi.spyOn(s.el, "removeEventListener");
+    const { onPinnedChange, off } = follow(s);
+    off();
+    const capture = (o: unknown) => o === true || (typeof o === "object" && o !== null && "capture" in o && o.capture);
+    const shape = (calls: unknown[][]) => calls.map(([type, fn, o]) => [type, fn, Boolean(capture(o))]);
+    expect(added.mock.calls.length).toBe(3);
+    expect(shape(removed.mock.calls)).toEqual(shape(added.mock.calls));
+    press();
+    expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("scrollIntoViewWithin", () => {
+  /** A scroller whose box starts at y=50 with a border of `border` px; `at(el, top, height)` places a child in content coordinates. */
+  function laidOut(border = 0) {
+    const s = scroller(1000);
+    Object.defineProperty(s.el, "clientTop", { get: () => border });
+    s.el.getBoundingClientRect = () => new DOMRect(0, 50, 200, 100 + 2 * border);
+    const at = (top: number, height: number) => {
+      const child = s.el.appendChild(document.createElement("div"));
+      child.getBoundingClientRect = () => new DOMRect(0, 50 + border + top - s.el.scrollTop, 200, height);
+      return child;
+    };
+    return { s, at };
+  }
+  it("does not move for something already in view", () => {
+    const { s, at } = laidOut();
+    s.el.scrollTop = 400;
+    scrollIntoViewWithin(s.el, at(420, 50));
+    expect(s.el.scrollTop).toBe(400);
+  });
+  it("moves just far enough: up to show a start, down to show an end", () => {
+    const { s, at } = laidOut();
+    s.el.scrollTop = 400;
+    scrollIntoViewWithin(s.el, at(380, 50));
+    expect(s.el.scrollTop).toBe(380);
+    scrollIntoViewWithin(s.el, at(470, 60));
+    expect(s.el.scrollTop).toBe(430);
+  });
+  it("shows the start of something taller than the container, from either side", () => {
+    const { s, at } = laidOut();
+    s.el.scrollTop = 0;
+    scrollIntoViewWithin(s.el, at(300, 250));
+    expect(s.el.scrollTop).toBe(300);
+    s.el.scrollTop = 800;
+    scrollIntoViewWithin(s.el, at(300, 250));
+    expect(s.el.scrollTop).toBe(300);
+  });
+  it("measures inside the container's border", () => {
+    const { s, at } = laidOut(3);
+    s.el.scrollTop = 400;
+    scrollIntoViewWithin(s.el, at(400, 100));
+    expect(s.el.scrollTop).toBe(400);
+    scrollIntoViewWithin(s.el, at(399, 20));
+    expect(s.el.scrollTop).toBe(399);
+  });
+  it("ignores a target that is not inside the container, the container itself, and geometry it cannot read", () => {
+    const { s, at } = laidOut();
+    s.el.scrollTop = 400;
+    scrollIntoViewWithin(s.el, document.body);
+    scrollIntoViewWithin(s.el, s.el);
+    const broken = at(0, 10);
+    broken.getBoundingClientRect = () => new DOMRect(0, NaN, 0, NaN);
+    scrollIntoViewWithin(s.el, broken);
+    expect(s.el.scrollTop).toBe(400);
+  });
+  it("a followed container stops following when this leaves the end, at once and not at the next scroll event", async () => {
+    const { s, at } = laidOut();
+    const { onPinnedChange } = follow(s);
+    expect(s.el.scrollTop).toBe(900);
+    scrollIntoViewWithin(s.el, at(200, 40));
+    expect(s.el.scrollTop).toBe(200);
+    expect(onPinnedChange.mock.calls).toEqual([[false]]);
+    s.grow(50);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.el.scrollTop).toBe(200);
+  });
+  it("a followed container keeps following when the target is at the end, and follows again when this reaches it", async () => {
+    const { s, at } = laidOut();
+    const { onPinnedChange } = follow(s);
+    scrollIntoViewWithin(s.el, at(950, 50));
+    expect(onPinnedChange).not.toHaveBeenCalled();
+    s.readerScrollsTo(100);
+    scrollIntoViewWithin(s.el, at(960, 40));
+    expect(s.el.scrollTop).toBe(900);
+    expect(onPinnedChange.mock.calls).toEqual([[false], [true]]);
+    s.grow(30);
+    s.el.append(document.createElement("p"));
+    await settle();
+    expect(s.atEnd()).toBe(true);
   });
 });
 

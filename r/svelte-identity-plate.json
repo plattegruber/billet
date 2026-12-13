@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "svelte-identity-plate",
+  "type": "registry:item",
+  "title": "svelte-identity-plate",
+  "description": "identity-plate for Svelte 5: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-identity-plate",
+    "@billet/svelte-view"
+  ],
+  "files": [
+    {
+      "path": "src/svelte/IdentityPlate.svelte",
+      "type": "registry:file",
+      "target": "billet/svelte/IdentityPlate.svelte",
+      "content": "<script lang=\"ts\">\n  import { identityPlate, type IdentityPlateProps } from \"../core/ui/identity-plate\";\n  import View from \"./View.svelte\";\n\n  let props: IdentityPlateProps = $props();\n</script>\n\n<View node={identityPlate(props)} />\n"
+    }
+  ]
+}

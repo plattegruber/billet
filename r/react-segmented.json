@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-segmented",
+  "type": "registry:item",
+  "title": "react-segmented",
+  "description": "segmented for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-segmented",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/segmented.tsx",
+      "type": "registry:file",
+      "target": "billet/react/segmented.tsx",
+      "content": "import { type ComponentProps } from \"react\";\nimport { SEGMENTED, type SegmentedOptions } from \"../core/ui/segmented\";\nimport { type ReactProps } from \"./view\";\n\nexport type SegmentedProps = ReactProps<SegmentedOptions> &\n  Omit<ComponentProps<\"fieldset\">, \"name\" | \"onChange\" | \"children\"> & {\n    /** Called with the value of the cell the reader chose. */\n    onChange?: (value: string) => void;\n  };\n/**\n * A segmented control: one choice from two to five short options, as joined cells. Native radios underneath, so\n * the arrow keys and the form value are the browser's own. Pass `value` to control it.\n */\nexport function Segmented({\n  label,\n  name,\n  options,\n  value,\n  defaultValue,\n  onChange,\n  size,\n  className,\n  ...props\n}: SegmentedProps) {\n  return (\n    <fieldset {...props} className={SEGMENTED.root(className)}>\n      <legend className={SEGMENTED.legend}>{label}</legend>\n      {options.map((o) => (\n        <label key={o.value} data-part=\"item\" className={SEGMENTED.item(size)}>\n          <input\n            type=\"radio\"\n            name={name}\n            value={o.value}\n            disabled={o.disabled}\n            {...(value !== undefined ? { checked: value === o.value } : { defaultChecked: defaultValue === o.value })}\n            onChange={() => onChange?.(o.value)}\n            className={SEGMENTED.input}\n          />\n          {o.label}\n        </label>\n      ))}\n    </fieldset>\n  );\n}\n"
+    }
+  ]
+}

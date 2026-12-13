@@ -5,7 +5,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toHtml, type VChild, type VNode } from "../src/core/vnode";
-import { markdown, parseMarkdown, safeHref, safeImageSrc, type MarkdownProps } from "../src/core/ui/markdown";
+import {
+  markdown,
+  markdownParser,
+  parseMarkdown,
+  safeHref,
+  safeImageSrc,
+  type MarkdownProps,
+} from "../src/core/ui/markdown";
 import { Markdown } from "../src/react/markdown";
 import SvelteMarkdown from "../src/svelte/Markdown.svelte";
 import { reactive } from "./fixtures/props.svelte";
@@ -524,8 +531,8 @@ describe("markdown view", () => {
     expect(body("- a\n\n  ![](./local.png)\n\n- b")).toBe("<ul><li><p>a</p></li><li><p>b</p></li></ul>");
     // while text is arriving the cursor still has a line to stand on
     const CURSOR = '<span aria-hidden="true" data-part="cursor"></span>';
-    expect(body("a\n\n![](./local.png)", { streaming: true })).toBe(`<p>a</p><p>${CURSOR}</p>`);
-    expect(body("- a\n\n  ![](./local.png)", { streaming: true })).toBe(`<ul><li><p>a</p><p>${CURSOR}</p></li></ul>`);
+    expect(body("a\n\n![](./local.png)", { live: true })).toBe(`<p>a</p><p>${CURSOR}</p>`);
+    expect(body("- a\n\n  ![](./local.png)", { live: true })).toBe(`<ul><li><p>a</p><p>${CURSOR}</p></li></ul>`);
   });
 
   it("draws quotes, rules and hard breaks with their own elements", () => {
@@ -902,7 +909,7 @@ describe("text that stops anywhere", () => {
       const text = DOC.slice(0, n);
       const context = `prefix ${n} ${JSON.stringify(text.slice(-24))}`;
       let root!: VNode;
-      expect(() => (root = md(text, { streaming: true })), context).not.toThrow();
+      expect(() => (root = md(text, { live: true })), context).not.toThrow();
       audit(root, context);
       expect(cursors(root).length, `cursors in ${context}`).toBe(1);
       const settled = md(text);
@@ -936,7 +943,7 @@ describe("text that stops anywhere", () => {
     for (let n = 0; n <= text.length; n++) {
       const context = `mark soup prefix ${n}`;
       let root!: VNode;
-      expect(() => (root = md(text.slice(0, n), { streaming: true })), context).not.toThrow();
+      expect(() => (root = md(text.slice(0, n), { live: true })), context).not.toThrow();
       audit(root, context);
     }
   });
@@ -944,7 +951,7 @@ describe("text that stops anywhere", () => {
   it("draws text cut in the middle of a surrogate pair", () => {
     const emoji = String.fromCodePoint(0x1f600);
     for (const text of [`*${emoji}*`, `[${emoji}](./a)`, `\`${emoji}\``, `# ${emoji}`])
-      for (let n = 0; n <= text.length; n++) expect(() => md(text.slice(0, n), { streaming: true })).not.toThrow();
+      for (let n = 0; n <= text.length; n++) expect(() => md(text.slice(0, n), { live: true })).not.toThrow();
   });
 });
 
@@ -960,8 +967,8 @@ describe("streaming", () => {
   });
 
   it("closes the block when the fence arrives, without changing which block it is", () => {
-    const open = md("```js\na", { streaming: true });
-    const closed = md("```js\na\n```", { streaming: true });
+    const open = md("```js\na", { live: true });
+    const closed = md("```js\na\n```", { live: true });
     expect(parseMarkdown("```js\na\n```")).toEqual([{ kind: "code", code: "a", language: "js" }]);
     expect(keys(open)).toEqual(["0:code"]);
     expect(keys(closed)).toEqual(["0:code"]);
@@ -1019,15 +1026,15 @@ describe("streaming", () => {
 
   it("draws no cursor unless streaming", () => {
     expect(cursors(md("text")).length).toBe(0);
-    expect(cursors(md("text", { streaming: false })).length).toBe(0);
+    expect(cursors(md("text", { live: false })).length).toBe(0);
     expect(cursors(md("")).length).toBe(0);
   });
 
   it("waits with the cursor in an empty first paragraph before any text has arrived", () => {
-    const root = md("", { streaming: true });
-    expect(body("", { streaming: true })).toBe('<p><span aria-hidden="true" data-part="cursor"></span></p>');
+    const root = md("", { live: true });
+    expect(body("", { live: true })).toBe('<p><span aria-hidden="true" data-part="cursor"></span></p>');
     // the same key the first paragraph will have, so the element stays
-    expect(keys(root)).toEqual(keys(md("Hello", { streaming: true })));
+    expect(keys(root)).toEqual(keys(md("Hello", { live: true })));
   });
 
   const CURSOR = '<span aria-hidden="true" data-part="cursor"></span>';
@@ -1045,11 +1052,11 @@ describe("streaming", () => {
     ["a rule", "a\n\n---", `<p>a</p><hr><p>${CURSOR}</p>`],
     ["inside a link that just closed", "[a](./a)", `<p>${link("./a", "a")}${CURSOR}</p>`],
   ])("puts the cursor at the end of %s", (_, text, expected) => {
-    expect(body(text, { streaming: true })).toBe(expected);
+    expect(body(text, { live: true })).toBe(expected);
   });
 
   it("puts the cursor inside the code of an open fence, after the text", () => {
-    const root = md("```js\nconst a = 1;", { streaming: true });
+    const root = md("```js\nconst a = 1;", { live: true });
     const [code] = all(root, "code");
     expect(code.children.map(show).join("")).toBe(`const a = 1;${CURSOR}`);
     // and leaves the text a copy button would take untouched
@@ -1058,9 +1065,9 @@ describe("streaming", () => {
   });
 
   it("puts the cursor in the last cell of a table, or the last header before any row", () => {
-    const rows = md("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 |", { streaming: true });
+    const rows = md("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 |", { live: true });
     expect(all(rows, "td").map((cell) => cell.children.map(show).join(""))).toEqual(["1", "2", "3", CURSOR]);
-    const head = md("| a | b |\n|---|---|", { streaming: true });
+    const head = md("| a | b |\n|---|---|", { live: true });
     expect(all(head, "th").map((cell) => cell.children.map(show).join(""))).toEqual(["a", `b${CURSOR}`]);
   });
 });
@@ -1084,7 +1091,7 @@ describe("keys", () => {
     const parts = DOC.split("\n\n");
     let before: (string | undefined)[] = [];
     for (let n = 1; n <= parts.length; n++) {
-      const now = keys(md(parts.slice(0, n).join("\n\n"), { streaming: true }));
+      const now = keys(md(parts.slice(0, n).join("\n\n"), { live: true }));
       // only the block that was last may have changed
       expect(now.slice(0, Math.max(0, before.length - 1)), `after part ${n}`).toEqual(before.slice(0, -1));
       expect(now.length).toBeGreaterThanOrEqual(before.length);
@@ -1096,7 +1103,7 @@ describe("keys", () => {
   it("keeps the keys of every block but the last one at each character that arrives", () => {
     let before: (string | undefined)[] = [];
     for (let n = 0; n <= DOC.length; n++) {
-      const now = keys(md(DOC.slice(0, n), { streaming: true }));
+      const now = keys(md(DOC.slice(0, n), { live: true }));
       expect(now.slice(0, Math.max(0, before.length - 1)), `at ${n} ${JSON.stringify(DOC.slice(n - 12, n))}`).toEqual(
         before.slice(0, -1),
       );
@@ -1136,7 +1143,7 @@ describe("limits", () => {
   const BOUND_MS = 2000;
   const timed = (text: string) => {
     const start = performance.now();
-    const root = md(text, { streaming: true });
+    const root = md(text, { live: true });
     return { root, ms: performance.now() - start };
   };
 
@@ -1310,7 +1317,7 @@ describe.each(["react", "svelte"] as const)("%s Markdown", (shell) => {
   });
 
   it("keeps the elements of earlier blocks while the text grows, and moves the cursor", () => {
-    const { el, set } = setup({ text: "First paragraph.", streaming: true });
+    const { el, set } = setup({ text: "First paragraph.", live: true });
     const first = el.querySelector("p")!;
     expect(first.querySelector("[data-part=cursor]")).not.toBeNull();
     set({ text: "First paragraph.\n\n- item" });
@@ -1319,7 +1326,7 @@ describe.each(["react", "svelte"] as const)("%s Markdown", (shell) => {
     expect(first.querySelector("[data-part=cursor]")).toBeNull();
     expect(el.querySelectorAll("[data-part=cursor]").length).toBe(1);
     expect(el.querySelector("pre [data-part=cursor]")).not.toBeNull();
-    set({ streaming: false });
+    set({ live: false });
     expect(el.querySelector("[data-part=cursor]")).toBeNull();
     expect(el.querySelector("p")).toBe(first);
     expect(el.querySelector("pre")!.textContent).toBe("let a");
@@ -1331,5 +1338,147 @@ describe.each(["react", "svelte"] as const)("%s Markdown", (shell) => {
     set({ level: 4 });
     expect(el.querySelector("[role=heading]")!.getAttribute("aria-level")).toBe("5");
     expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+  });
+});
+
+/* ── a text that grows ─────────────────────────────────────────────────────── */
+
+describe("markdownParser: reading only the end of a text that grew", () => {
+  /** A small generator with a seed, so a failure can be repeated. */
+  const rng = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  // lines chosen to start, continue, interrupt and end every kind of block, with the half-typed forms in between
+  const LINES = [
+    "",
+    "",
+    "plain words",
+    "more *words* and `code`",
+    "    indented four",
+    "  indented two",
+    "# Heading",
+    "#",
+    "#hashtag",
+    "- item",
+    "-",
+    "- [x] task",
+    "  continued under an item",
+    "1. first",
+    "2. second",
+    "> quoted",
+    ">",
+    "lazy line",
+    "```ts",
+    "```",
+    "~~~",
+    "---",
+    "***",
+    "*",
+    "| a | b |",
+    "|---|---|",
+    "| 1 | 2 |",
+    "a | b",
+    "-- | --",
+    "[link](https://example.com)",
+    "![](./local.png)",
+    "text with a trailing break  ",
+    "\tTabbed",
+  ];
+  const BREAKS = ["\n", "\n", "\n", "\r\n", "\r"];
+  const sample = (random: () => number, lines: number) => {
+    let text = "";
+    for (let i = 0; i < lines; i++)
+      text += LINES[Math.floor(random() * LINES.length)] + BREAKS[Math.floor(random() * BREAKS.length)];
+    return text;
+  };
+
+  it("gives the same tree as a parse from the start, whatever the pieces it arrives in", () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const random = rng(seed);
+      const text = sample(random, 4 + Math.floor(random() * 40));
+      const parse = markdownParser();
+      let at = 0;
+      while (at < text.length) {
+        // mostly a few characters at a time, sometimes a line or more, so every cut point comes up
+        at = Math.min(text.length, at + 1 + Math.floor(random() * (random() < 0.8 ? 6 : 60)));
+        const prefix = text.slice(0, at);
+        expect(parse(prefix), `seed ${seed}, ${at} characters: ${JSON.stringify(prefix)}`).toEqual(
+          parseMarkdown(prefix),
+        );
+      }
+    }
+  });
+
+  it("character by character, including a byte order mark and a line break that arrives in two halves", () => {
+    const text =
+      "\ufeff# Title\r\n\r\nA paragraph\rthat goes on\r\n\r\n- one\r\n- two\r\n\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\nEnd\0.";
+    const parse = markdownParser();
+    for (let n = 0; n <= text.length; n++)
+      expect(parse(text.slice(0, n)), `${n}`).toEqual(parseMarkdown(text.slice(0, n)));
+  });
+
+  it("hands back the very same blocks once they can no longer change", () => {
+    const parse = markdownParser();
+    const head = "# Plan\n\nFirst paragraph.\n\n- one\n- two\n\n";
+    const before = parse(head + "Second paragraph\n\nThird\n\nFourth\n\nFifth");
+    const after = parse(head + "Second paragraph\n\nThird\n\nFourth\n\nFifth, and more of it");
+    expect(after).not.toBe(before);
+    expect(after.slice(0, 3).map((block, i) => block === before[i])).toEqual([true, true, true]);
+    expect(after[after.length - 1]).not.toBe(before[before.length - 1]);
+    // the same text again is the same answer; a text that is not a continuation is read from the start
+    expect(parse(head + "Second paragraph\n\nThird\n\nFourth\n\nFifth, and more of it")).toBe(after);
+    const other = parse("# Plan\n\nSomething else");
+    expect(other[0]).not.toBe(before[0]);
+    expect(other).toEqual(parseMarkdown("# Plan\n\nSomething else"));
+    expect(parse("")).toEqual([]);
+  });
+
+  it("a table's padding budget carries over the place it reads on from", () => {
+    // 10,000 padded cells are allowed in one text: the limit has to be reached at the same row either way
+    const wide = "|" + " h |".repeat(60) + "\n|" + "---|".repeat(60) + "\n" + "| x |\n".repeat(120);
+    const text = wide + "\nbetween\n\n" + wide + "\nafter\n\n" + wide + "\nend";
+    const parse = markdownParser();
+    for (let at = 0; at < text.length; at += 997) parse(text.slice(0, at));
+    expect(parse(text)).toEqual(parseMarkdown(text));
+  });
+});
+
+describe("markdown(): a message that is arriving", () => {
+  it("draws settled blocks as the very same VNodes, and the last block anew", () => {
+    const head = "# Report\n\nIntro paragraph.\n\n```ts\nconst a = 1;\n```\n\n";
+    const first = markdown({ text: head + "One\n\nTwo\n\nThree\n\nFour", live: true });
+    const second = markdown({ text: head + "One\n\nTwo\n\nThree\n\nFour and", live: true });
+    expect(second.children.slice(0, 3).map((child, i) => child === first.children[i])).toEqual([true, true, true]);
+    expect(second.children[second.children.length - 1]).not.toBe(first.children[first.children.length - 1]);
+    expect(toHtml(second)).toBe(toHtml(md(head + "One\n\nTwo\n\nThree\n\nFour and", { live: true })));
+    // a different heading level is a different drawing of the same blocks
+    const deeper = markdown({ text: head + "One\n\nTwo\n\nThree\n\nFour and", live: true, level: 5 });
+    expect(deeper.children[0]).not.toBe(second.children[0]);
+  });
+
+  it("costs the end of the text, not the whole of it, while a long message grows", () => {
+    const paragraph = "A line of ordinary prose with *some* emphasis, `code` and a [link](https://example.com/x).\n\n";
+    const long = paragraph.repeat(Math.ceil(200_000 / paragraph.length));
+    markdown({ text: long, live: true });
+    const started = performance.now();
+    let text = long;
+    for (let i = 0; i < 200; i++) {
+      text += "fifty more characters of text arriving in a chunk ";
+      markdown({ text, live: true });
+    }
+    // 200 calls: reading the whole text each time takes about 100 ms per call
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(toHtml(markdown({ text }))).toBe(toHtml(md(text)));
+  });
+
+  it("several messages can grow in turn without one disturbing another", () => {
+    const texts = Array.from({ length: 6 }, (_, k) => `# Message ${k}\n\nBody ${k}.\n\n`);
+    const firsts = texts.map((text) => markdown({ text: text + "a\n\nb\n\nc\n\nd" }).children[0]);
+    for (let round = 0; round < 3; round++)
+      texts.forEach((text, k) => {
+        const again = markdown({ text: text + "a\n\nb\n\nc\n\nd" + " more".repeat(round + 1) });
+        expect(again.children[0]).toBe(firsts[k]);
+      });
   });
 });

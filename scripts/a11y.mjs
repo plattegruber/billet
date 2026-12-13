@@ -92,6 +92,19 @@ for (const { path, overlays, tabs } of PAGES) {
       found += await audit(page, `${name} dialog open`);
       await page.keyboard.press("Escape");
       await page.locator("dialog[open]").waitFor({ state: "detached" });
+      // the Layout section: a sheet on each edge, and a menu that opens upwards with ticked items
+      for (const sheet of ["Open side sheet", "Open bottom sheet"]) {
+        await page.getByRole("button", { name: sheet }).click();
+        await page.locator("dialog[open]").waitFor();
+        found += await audit(page, `${name} “${sheet}”`);
+        await page.keyboard.press("Escape");
+        await page.locator("dialog[open]").waitFor({ state: "detached" });
+      }
+      await page.locator("#layout [data-menu-trigger]").click();
+      await page.locator("[role=menu][data-open]").waitFor();
+      found += await audit(page, `${name} mode menu open`);
+      await page.keyboard.press("Escape");
+      await page.locator("[role=menu][data-open]").waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Raise a failure" }).click();
       await page.locator("[data-dismiss]").first().waitFor();
       found += await audit(page, `${name} toast showing`);

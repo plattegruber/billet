@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-icon",
+  "type": "registry:item",
+  "title": "react-icon",
+  "description": "icon for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-icon",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/icon.tsx",
+      "type": "registry:file",
+      "target": "billet/react/icon.tsx",
+      "content": "import { icon, type IconProps as CoreIconProps } from \"../core/ui/icon\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type IconProps = ReactProps<CoreIconProps>;\nexport const Icon = ({ className, ...p }: IconProps) => render(icon({ ...p, class: className }));\n"
+    }
+  ]
+}

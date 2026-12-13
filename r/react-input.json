@@ -7,6 +7,7 @@
   "dependencies": [],
   "registryDependencies": [
     "@billet/core-field",
+    "@billet/react-textarea",
     "@billet/react-view"
   ],
   "files": [
@@ -14,7 +15,7 @@
       "path": "src/react/input.tsx",
       "type": "registry:file",
       "target": "billet/react/input.tsx",
-      "content": "import { type InputHTMLAttributes, type TextareaHTMLAttributes } from \"react\";\nimport { inputClass, textareaClass, type InputOptions } from \"../core/ui/field\";\nimport { type ReactProps } from \"./view\";\n\nexport type InputProps = ReactProps<InputOptions> & Omit<InputHTMLAttributes<HTMLInputElement>, \"size\">;\nexport function Input({ invalid, size, className, ...props }: InputProps) {\n  return (\n    <input {...props} aria-invalid={invalid || undefined} className={inputClass({ invalid, size, class: className })} />\n  );\n}\n\nexport type TextareaProps = ReactProps<Omit<InputOptions, \"size\">> & TextareaHTMLAttributes<HTMLTextAreaElement>;\nexport function Textarea({ invalid, className, ...props }: TextareaProps) {\n  return (\n    <textarea {...props} aria-invalid={invalid || undefined} className={textareaClass({ invalid, class: className })} />\n  );\n}\n"
+      "content": "import { type ComponentProps } from \"react\";\nimport { inputClass, type InputOptions } from \"../core/ui/field\";\nimport { type ReactProps } from \"./view\";\n\nexport type InputProps = ReactProps<InputOptions> & Omit<ComponentProps<\"input\">, \"size\">;\nexport function Input({ invalid, size, className, ...props }: InputProps) {\n  return (\n    <input\n      {...props}\n      aria-invalid={invalid ? true : props[\"aria-invalid\"]}\n      className={inputClass({ invalid, size, class: className })}\n    />\n  );\n}\n\nexport { Textarea, type TextareaProps } from \"./textarea\";\n"
     }
   ]
 }

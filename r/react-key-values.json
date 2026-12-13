@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-key-values",
+  "type": "registry:item",
+  "title": "react-key-values",
+  "description": "key-values for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-key-values",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/key-values.tsx",
+      "type": "registry:file",
+      "target": "billet/react/key-values.tsx",
+      "content": "import { keyValues, type KeyValuesProps as CoreKeyValuesProps } from \"../core/ui/key-values\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type KeyValuesProps = ReactProps<CoreKeyValuesProps>;\nexport const KeyValues = ({ className, ...p }: KeyValuesProps) => render(keyValues({ ...p, class: className }));\n"
+    }
+  ]
+}

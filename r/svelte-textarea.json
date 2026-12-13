@@ -13,7 +13,7 @@
       "path": "src/svelte/Textarea.svelte",
       "type": "registry:file",
       "target": "billet/svelte/Textarea.svelte",
-      "content": "<script lang=\"ts\">\n  import type { HTMLTextareaAttributes } from \"svelte/elements\";\n  import { textareaClass, type InputOptions } from \"../core/ui/field\";\n\n  let {\n    invalid,\n    class: className,\n    value = $bindable(),\n    ...rest\n  }: Omit<InputOptions, \"size\"> & Omit<HTMLTextareaAttributes, \"class\"> = $props();\n</script>\n\n<textarea {...rest} bind:value aria-invalid={invalid || undefined} class={textareaClass({ invalid, class: className })}\n></textarea>\n"
+      "content": "<script lang=\"ts\">\n  // A native <textarea>. With `autosize` it starts one line tall and grows with its text.\n  import type { HTMLTextareaAttributes } from \"svelte/elements\";\n  import { textareaClass, type TextareaOptions } from \"../core/ui/field\";\n\n  let {\n    invalid,\n    autosize,\n    rows,\n    class: className,\n    value = $bindable(),\n    ...rest\n  }: TextareaOptions & Omit<HTMLTextareaAttributes, \"class\"> = $props();\n</script>\n\n<!-- One row is where an autosize text area starts; a `rows` passed on as `undefined` must not undo that. -->\n<textarea\n  {...rest}\n  rows={rows ?? (autosize ? 1 : undefined)}\n  bind:value\n  aria-invalid={invalid ? true : rest[\"aria-invalid\"]}\n  class={textareaClass({ invalid, autosize, class: className })}></textarea>\n"
     }
   ]
 }

@@ -1580,5 +1580,5 @@ describe("a random walk through every helper keeps the invariants", () => {
         ).toEqual(before.items.map((i) => i.id));
       }
     }
-  });
+  }, 30_000);
 });

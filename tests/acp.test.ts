@@ -2275,6 +2275,28 @@ describe("createAcpChat: wiring", () => {
     expect(lastQuestion(wrapped).answerLabel).toBe("The page reported it is finished");
   });
 
+  it("reads a bare payload as the payload even when it has a field called params", async () => {
+    const chat = started();
+    chat.sessionUpdate({
+      ...note(agentText("hello")),
+      params: { sessionId: SESSION, update: agentText("wrong") },
+    } as never);
+    expect(chat.get().items.map(said)).toEqual(["hello"]);
+    const form = chat.elicit({
+      ...CONFIRM_REQUEST,
+      params: { mode: "url", url: "https://example.com", message: "wrong" },
+    });
+    expect(lastQuestion(chat)).toMatchObject({ title: "Delete the branch?", ask: { type: "form" } });
+    const permission = chat.requestPermission({
+      ...PERMISSION_REQUEST,
+      params: { toolCall: { toolCallId: "wrong" } },
+    } as never);
+    expect(lastQuestion(chat).title).toBe("Run npm test");
+    chat.close();
+    await Promise.all([form, permission]);
+    chat.elicitationComplete({ elicitationId: "elic_42", params: { elicitationId: "wrong" } } as never);
+  });
+
   it("never throws on a notification that is not one", () => {
     const chat = started();
     const before = chat.get();
@@ -2674,6 +2696,18 @@ describe("createAcpChat: elicitations", () => {
     expect(questions(chat).map((question) => question.outcome)).toEqual(["cancelled", "answered"]);
   });
 
+  it("page: an elicitation id asked again at once still belongs to the new question", async () => {
+    const chat = started();
+    const first = chat.elicit(URL_REQUEST);
+    chat.answer(lastQuestion(chat).id, { type: "decline" });
+    // no pause here: the first request has not been answered yet when the second arrives
+    const second = chat.elicit(URL_REQUEST);
+    chat.answer(lastQuestion(chat).id, { type: "accept" });
+    await Promise.all([first, second]);
+    chat.elicitationComplete({ elicitationId: "elic_42" });
+    expect(questions(chat).map((question) => question.outcome)).toEqual(["declined", "answered"]);
+  });
+
   it("page: an address that is not http(s) is never offered to open", async () => {
     const chat = started();
     const response = chat.elicit({ ...URL_REQUEST, url: "javascript:alert(1)" });
@@ -2789,6 +2823,16 @@ describe("createAcpChat: the echo of the reader's own prompt", () => {
       await turn.end();
     });
 
+  it("never takes a subagent's message for the echo, even with the same words", async () => {
+    const chat = started();
+    chat.sessionUpdate(note(toolCall("toolu_agent", { kind: "think" })));
+    const turn = openTurn(chat, "Hello world");
+    chat.sessionUpdate(note(userText("Hello world", under("toolu_agent"))));
+    const inside = chat.get().items.at(-1) as ChatMessage;
+    expect([said(inside), inside.parentId]).toEqual(["Hello world", tool(chat.get(), "toolu_agent").id]);
+    await turn.end();
+  });
+
   it("keeps waiting through updates that are not the agent's output", async () => {
     const chat = started();
     const turn = openTurn(chat, "Hello world");
@@ -2890,9 +2934,13 @@ describe("createAcpChat: the echo of the reader's own prompt", () => {
     expect(userMessages(chat)).toEqual(["Hello"]);
     chat.endTurn(turn, { kind: "stop", reason: "end_turn" });
     expect((chat.get().items[0] as ChatMessage).local).toBeUndefined();
+    // a turn that showed nothing of the reader's has nothing to be echoed
+    chat.sessionUpdate(note(agentText("Hello")));
     const silent = chat.startTurn([]);
+    chat.sessionUpdate(note(userText("Hello", { messageId: "msg_same" })));
+    expect(userMessages(chat)).toEqual(["Hello", "Hello"]);
     chat.sessionUpdate(note(userText("Injected", { messageId: "msg_other" })));
-    expect(userMessages(chat)).toEqual(["Hello", "Injected"]);
+    expect(userMessages(chat)).toEqual(["Hello", "Hello", "Injected"]);
     chat.endTurn(silent, { kind: "stop", reason: "end_turn" });
   });
 });
@@ -3145,6 +3193,20 @@ describe("createAcpChat: options", () => {
     expect(other.setOption("mode", "plan")?.method).toBe("session/set_mode");
   });
 
+  it("forgets on reset how the last session's modes were set", () => {
+    const chat = createAcpChat();
+    chat.start({ sessionId: SESSION, modes: MODES });
+    expect(chat.setOption("mode", "plan")?.method).toBe("session/set_mode");
+    // options that were kept from before say nothing about where they came from: they are set as config options
+    chat.reset(chat.get());
+    chat.start({ sessionId: "sess_2" });
+    expect(chat.get().options.map((option) => [option.id, option.value])).toEqual([["mode", "plan"]]);
+    expect(chat.setOption("mode", "default")).toEqual({
+      method: "session/set_config_option",
+      params: { sessionId: "sess_2", configId: "mode", value: "default" },
+    });
+  });
+
   it("is reconciled by what the agent reports", () => {
     const chat = createAcpChat();
     chat.start({ sessionId: SESSION, modes: MODES, configOptions: [MODEL] });
@@ -3203,6 +3265,7 @@ describe("connectAcpChat", () => {
         availableModes: [
           { id: "default", name: "Manual" },
           { id: "plan", name: "Plan" },
+          { id: "auto", name: "Auto" },
         ],
       },
       configOptions: [MODEL],
@@ -3350,10 +3413,10 @@ describe("connectAcpChat", () => {
     const answer = deferred<unknown>();
     port.answers["session/set_mode"] = () => answer.promise;
     const change = link.setOption("mode", "plan");
-    chat.sessionUpdate(note({ sessionUpdate: "current_mode_update", currentModeId: "default" }));
+    chat.sessionUpdate(note({ sessionUpdate: "current_mode_update", currentModeId: "auto" }));
     answer.reject(new Error("no"));
     await change;
-    expect(chat.get().options[0].value).toBe("default");
+    expect(chat.get().options[0].value).toBe("auto");
     expect(notices(chat)).toHaveLength(1);
 
     // and a response that arrives after the session changed is not applied to the new one

@@ -13,7 +13,7 @@
       "path": "src/svelte/Input.svelte",
       "type": "registry:file",
       "target": "billet/svelte/Input.svelte",
-      "content": "<script lang=\"ts\">\n  import type { HTMLInputAttributes } from \"svelte/elements\";\n  import { inputClass, type InputOptions } from \"../core/ui/field\";\n\n  let {\n    invalid,\n    size,\n    class: className,\n    value = $bindable(),\n    ...rest\n  }: InputOptions & Omit<HTMLInputAttributes, \"class\" | \"size\"> = $props();\n</script>\n\n<input\n  {...rest}\n  bind:value\n  aria-invalid={invalid || undefined}\n  class={inputClass({ invalid, size, class: className })}\n/>\n"
+      "content": "<script lang=\"ts\">\n  import type { HTMLInputAttributes } from \"svelte/elements\";\n  import { inputClass, type InputOptions } from \"../core/ui/field\";\n\n  let {\n    invalid,\n    size,\n    class: className,\n    value = $bindable(),\n    ...rest\n  }: InputOptions & Omit<HTMLInputAttributes, \"class\" | \"size\"> = $props();\n</script>\n\n<input\n  {...rest}\n  bind:value\n  aria-invalid={invalid ? true : rest[\"aria-invalid\"]}\n  class={inputClass({ invalid, size, class: className })}\n/>\n"
     }
   ]
 }

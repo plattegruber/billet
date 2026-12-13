@@ -14,7 +14,7 @@
       "path": "src/svelte/Texture.svelte",
       "type": "registry:file",
       "target": "billet/svelte/Texture.svelte",
-      "content": "<script lang=\"ts\">\n  import { type Tone } from \"../core/status\";\n  import { textureClass, type TextureKind } from \"../core/ui/texture\";\n\n  let { kind, tone, class: className }: { kind: TextureKind; tone?: Tone; class?: string } = $props();\n</script>\n\n<div aria-hidden=\"true\" class={textureClass(kind, tone, className)}></div>\n"
+      "content": "<script lang=\"ts\">\n  import type { HTMLAttributes } from \"svelte/elements\";\n  import { type Tone } from \"../core/status\";\n  import { textureClass, type TextureKind } from \"../core/ui/texture\";\n\n  let {\n    kind,\n    tone,\n    class: className,\n    ...rest\n  }: Omit<HTMLAttributes<HTMLDivElement>, \"class\"> & { kind: TextureKind; tone?: Tone; class?: string } = $props();\n</script>\n\n<div aria-hidden=\"true\" {...rest} class={textureClass(kind, tone, className)}></div>\n"
     }
   ]
 }

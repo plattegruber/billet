@@ -1,4 +1,6 @@
 import { cn } from "../cn";
+import { h, type VInput, type VNode } from "../vnode";
+import { icon } from "./icon";
 
 /**
  * Classes for a section that opens and closes, on native `<details>` and `<summary>` (the browser provides the
@@ -22,6 +24,35 @@ export interface DisclosureOptions {
   /** Open at first, then left to the reader. Ignored when `open` is set. */
   defaultOpen?: boolean;
   class?: string;
+}
+
+export interface DisclosureProps {
+  /** The row that is always visible: text, or drawn content. */
+  summary: VInput;
+  /** Open it now. Left out, the element keeps the state the reader gave it: nothing here ever closes it. */
+  open?: boolean;
+  class?: string;
+}
+
+/**
+ * A section that opens and closes, drawn by a view: native `<details>`, the chevron first in the summary, then the
+ * `summary` (`data-part="summary"`), then the children in the body (`data-part="body"`). `open: true` is a request,
+ * not a state: the renderers open the element when it appears and never close it, so a reader who opened or closed
+ * it keeps what they chose while the view is drawn again. For a disclosure an app controls, use the shell component.
+ * Restyle the parts from `class`: `[&_[data-part=body]]:pl-0`.
+ */
+export function disclosure({ summary, open, class: className }: DisclosureProps, ...children: VInput[]): VNode {
+  return h(
+    "details",
+    { class: DISCLOSURE.root(className), open: open === true },
+    h(
+      "summary",
+      { class: DISCLOSURE.summary },
+      icon({ name: "chevron-right", class: DISCLOSURE.chevron }),
+      h("span", { "data-part": "summary", class: DISCLOSURE.label }, summary),
+    ),
+    h("div", { "data-part": "body", class: DISCLOSURE.body }, children),
+  );
 }
 
 /** What keeps its own press when it sits inside a summary: the browser gives the click to it, not to the row. */

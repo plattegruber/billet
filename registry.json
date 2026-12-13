@@ -39,6 +39,45 @@
       ]
     },
     {
+      "name": "core-acp",
+      "type": "registry:item",
+      "title": "core-acp",
+      "description": "Framework-free drawing and logic for acp.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chat-model",
+        "@billet/core-chat-store",
+        "@billet/core-schema-fields"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/acp.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/acp.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-acp-chat",
+      "type": "registry:item",
+      "title": "core-acp-chat",
+      "description": "Framework-free drawing and logic for acp-chat.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-acp",
+        "@billet/core-chat-model",
+        "@billet/core-chat-store"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/acp-chat.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/acp-chat.ts"
+        }
+      ]
+    },
+    {
       "name": "core-agent-card",
       "type": "registry:item",
       "title": "core-agent-card",
@@ -46,6 +85,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-cursor",
         "@billet/core-identity-plate",
         "@billet/core-meter",
         "@billet/core-status-lamp"
@@ -131,6 +171,24 @@
       ]
     },
     {
+      "name": "core-callout",
+      "type": "registry:item",
+      "title": "core-callout",
+      "description": "Framework-free drawing and logic for callout.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/callout.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/callout.ts"
+        }
+      ]
+    },
+    {
       "name": "core-chart",
       "type": "registry:item",
       "title": "core-chart",
@@ -144,6 +202,79 @@
           "path": "src/core/charts/kit.ts",
           "type": "registry:file",
           "target": "billet/core/charts/kit.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-model",
+      "type": "registry:item",
+      "title": "core-chat-model",
+      "description": "Framework-free drawing and logic for chat-model.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-schema-fields"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-model.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-model.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-store",
+      "type": "registry:item",
+      "title": "core-chat-store",
+      "description": "Framework-free drawing and logic for chat-store.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-model"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-store.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-store.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-choice",
+      "type": "registry:item",
+      "title": "core-choice",
+      "description": "Framework-free drawing and logic for choice.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-field",
+        "@billet/core-radio"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/choice.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/choice.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-code-block",
+      "type": "registry:item",
+      "title": "core-code-block",
+      "description": "Framework-free drawing and logic for code-block.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button",
+        "@billet/core-icon"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/code-block.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/code-block.ts"
         }
       ]
     },
@@ -162,6 +293,23 @@
           "path": "src/core/iso/crane.ts",
           "type": "registry:file",
           "target": "billet/core/iso/crane.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-cursor",
+      "type": "registry:item",
+      "title": "core-cursor",
+      "description": "Framework-free drawing and logic for cursor.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/cursor.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/cursor.ts"
         }
       ]
     },
@@ -219,6 +367,75 @@
       ]
     },
     {
+      "name": "core-diff",
+      "type": "registry:item",
+      "title": "core-diff",
+      "description": "Framework-free drawing and logic for diff.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/diff.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/diff.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-disclosure",
+      "type": "registry:item",
+      "title": "core-disclosure",
+      "description": "Framework-free drawing and logic for disclosure.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-icon"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/disclosure.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/disclosure.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-divider",
+      "type": "registry:item",
+      "title": "core-divider",
+      "description": "Framework-free drawing and logic for divider.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/divider.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/divider.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-empty-state",
+      "type": "registry:item",
+      "title": "core-empty-state",
+      "description": "Framework-free drawing and logic for empty-state.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/empty-state.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/empty-state.ts"
+        }
+      ]
+    },
+    {
       "name": "core-factory-floor",
       "type": "registry:item",
       "title": "core-factory-floor",
@@ -245,13 +462,32 @@
       "description": "Framework-free drawing and logic for field.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core"
+        "@billet/core",
+        "@billet/core-tooltip"
       ],
       "files": [
         {
           "path": "src/core/ui/field.ts",
           "type": "registry:file",
           "target": "billet/core/ui/field.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-fieldset",
+      "type": "registry:item",
+      "title": "core-fieldset",
+      "description": "Framework-free drawing and logic for fieldset.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-field"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/fieldset.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/fieldset.ts"
         }
       ]
     },
@@ -274,6 +510,59 @@
       ]
     },
     {
+      "name": "core-follow",
+      "type": "registry:item",
+      "title": "core-follow",
+      "description": "Framework-free drawing and logic for follow.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-log-stream"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/follow.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/follow.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-frame",
+      "type": "registry:item",
+      "title": "core-frame",
+      "description": "Framework-free drawing and logic for frame.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/frame.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/frame.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-icon",
+      "type": "registry:item",
+      "title": "core-icon",
+      "description": "Framework-free drawing and logic for icon.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-field"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/icon.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/icon.ts"
+        }
+      ]
+    },
+    {
       "name": "core-identity-plate",
       "type": "registry:item",
       "title": "core-identity-plate",
@@ -287,6 +576,24 @@
           "path": "src/core/ui/identity-plate.ts",
           "type": "registry:file",
           "target": "billet/core/ui/identity-plate.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-input-group",
+      "type": "registry:item",
+      "title": "core-input-group",
+      "description": "Framework-free drawing and logic for input-group.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-field"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/input-group.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/input-group.ts"
         }
       ]
     },
@@ -334,6 +641,23 @@
       ]
     },
     {
+      "name": "core-key-values",
+      "type": "registry:item",
+      "title": "core-key-values",
+      "description": "Framework-free drawing and logic for key-values.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/key-values.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/key-values.ts"
+        }
+      ]
+    },
+    {
       "name": "core-lane",
       "type": "registry:item",
       "title": "core-lane",
@@ -376,13 +700,34 @@
       "description": "Framework-free drawing and logic for log-stream.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core"
+        "@billet/core",
+        "@billet/core-cursor"
       ],
       "files": [
         {
           "path": "src/core/ui/log-stream.ts",
           "type": "registry:file",
           "target": "billet/core/ui/log-stream.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-markdown",
+      "type": "registry:item",
+      "title": "core-markdown",
+      "description": "Framework-free drawing and logic for markdown.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-code-block",
+        "@billet/core-cursor",
+        "@billet/core-prose"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/markdown.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/markdown.ts"
         }
       ]
     },
@@ -395,6 +740,7 @@
       "registryDependencies": [
         "@billet/core",
         "@billet/core-button",
+        "@billet/core-field",
         "@billet/core-kbd"
       ],
       "files": [
@@ -475,6 +821,39 @@
       ]
     },
     {
+      "name": "core-prose",
+      "type": "registry:item",
+      "title": "core-prose",
+      "description": "Framework-free drawing and logic for prose.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/prose.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/prose.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-radio",
+      "type": "registry:item",
+      "title": "core-radio",
+      "description": "Framework-free drawing and logic for radio.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-fieldset"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/radio.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/radio.ts"
+        }
+      ]
+    },
+    {
       "name": "core-rover",
       "type": "registry:item",
       "title": "core-rover",
@@ -507,6 +886,38 @@
           "path": "src/core/charts/run-tape.ts",
           "type": "registry:file",
           "target": "billet/core/charts/run-tape.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-schema-fields",
+      "type": "registry:item",
+      "title": "core-schema-fields",
+      "description": "Framework-free drawing and logic for schema-fields.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/schema-fields.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/schema-fields.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-segmented",
+      "type": "registry:item",
+      "title": "core-segmented",
+      "description": "Framework-free drawing and logic for segmented.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/segmented.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/segmented.ts"
         }
       ]
     },
@@ -677,7 +1088,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
-        "@billet/core-status-lamp"
+        "@billet/core-callout"
       ],
       "files": [
         {
@@ -765,32 +1176,55 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-acp",
+        "@billet/core-acp-chat",
         "@billet/core-agent-card",
         "@billet/core-badge",
         "@billet/core-board",
         "@billet/core-buildings",
         "@billet/core-button",
+        "@billet/core-callout",
         "@billet/core-chart",
+        "@billet/core-chat-model",
+        "@billet/core-chat-store",
+        "@billet/core-choice",
+        "@billet/core-code-block",
         "@billet/core-crane",
+        "@billet/core-cursor",
         "@billet/core-cycle-strip",
         "@billet/core-data-table",
         "@billet/core-dialog",
+        "@billet/core-diff",
+        "@billet/core-disclosure",
+        "@billet/core-divider",
+        "@billet/core-empty-state",
         "@billet/core-factory-floor",
         "@billet/core-field",
+        "@billet/core-fieldset",
         "@billet/core-flow-ribbon",
+        "@billet/core-follow",
+        "@billet/core-frame",
+        "@billet/core-icon",
         "@billet/core-identity-plate",
+        "@billet/core-input-group",
         "@billet/core-iso",
         "@billet/core-kbd",
+        "@billet/core-key-values",
         "@billet/core-lane",
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
+        "@billet/core-markdown",
         "@billet/core-menu",
         "@billet/core-meter",
         "@billet/core-number-ticker",
         "@billet/core-panel",
         "@billet/core-pipeline",
+        "@billet/core-prose",
+        "@billet/core-radio",
         "@billet/core-rover",
         "@billet/core-run-tape",
+        "@billet/core-schema-fields",
+        "@billet/core-segmented",
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
@@ -806,28 +1240,45 @@
         "@billet/core-work-order-list",
         "@billet/core-yield-gauge",
         "@billet/react-agent-card",
+        "@billet/react-app-frame",
         "@billet/react-badge",
         "@billet/react-board",
         "@billet/react-button",
+        "@billet/react-callout",
         "@billet/react-chart",
         "@billet/react-checkbox",
+        "@billet/react-choice",
+        "@billet/react-code-block",
         "@billet/react-cycle-strip",
         "@billet/react-data-table",
         "@billet/react-dialog",
+        "@billet/react-diff",
+        "@billet/react-disclosure",
+        "@billet/react-divider",
+        "@billet/react-empty-state",
         "@billet/react-factory-floor",
         "@billet/react-field",
+        "@billet/react-fieldset",
         "@billet/react-flow-ribbon",
+        "@billet/react-icon",
+        "@billet/react-identity-plate",
         "@billet/react-input",
+        "@billet/react-input-group",
         "@billet/react-iso-scene",
         "@billet/react-kbd",
+        "@billet/react-key-values",
         "@billet/react-load-matrix",
         "@billet/react-log-stream",
+        "@billet/react-markdown",
         "@billet/react-menu",
         "@billet/react-meter",
         "@billet/react-number-ticker",
         "@billet/react-panel",
         "@billet/react-pipeline",
+        "@billet/react-radio",
         "@billet/react-run-tape",
+        "@billet/react-scroll-follow",
+        "@billet/react-segmented",
         "@billet/react-select",
         "@billet/react-sparkline",
         "@billet/react-stamp",
@@ -836,6 +1287,7 @@
         "@billet/react-switch",
         "@billet/react-tabs",
         "@billet/react-task-graph",
+        "@billet/react-textarea",
         "@billet/react-texture",
         "@billet/react-timeline",
         "@billet/react-toaster",
@@ -873,6 +1325,23 @@
           "path": "src/react/agent-card.tsx",
           "type": "registry:file",
           "target": "billet/react/agent-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-app-frame",
+      "type": "registry:item",
+      "title": "react-app-frame",
+      "description": "app-frame for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-frame"
+      ],
+      "files": [
+        {
+          "path": "src/react/app-frame.tsx",
+          "type": "registry:file",
+          "target": "billet/react/app-frame.tsx"
         }
       ]
     },
@@ -931,6 +1400,24 @@
       ]
     },
     {
+      "name": "react-callout",
+      "type": "registry:item",
+      "title": "react-callout",
+      "description": "callout for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-callout",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/callout.tsx",
+          "type": "registry:file",
+          "target": "billet/react/callout.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-chart",
       "type": "registry:item",
       "title": "react-chart",
@@ -963,6 +1450,44 @@
           "path": "src/react/checkbox.tsx",
           "type": "registry:file",
           "target": "billet/react/checkbox.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-choice",
+      "type": "registry:item",
+      "title": "react-choice",
+      "description": "choice for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-choice",
+        "@billet/core-field",
+        "@billet/core-radio",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/choice.tsx",
+          "type": "registry:file",
+          "target": "billet/react/choice.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-code-block",
+      "type": "registry:item",
+      "title": "react-code-block",
+      "description": "code-block for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-code-block",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/code-block.tsx",
+          "type": "registry:file",
+          "target": "billet/react/code-block.tsx"
         }
       ]
     },
@@ -1021,6 +1546,79 @@
       ]
     },
     {
+      "name": "react-diff",
+      "type": "registry:item",
+      "title": "react-diff",
+      "description": "diff for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-diff",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/diff.tsx",
+          "type": "registry:file",
+          "target": "billet/react/diff.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-disclosure",
+      "type": "registry:item",
+      "title": "react-disclosure",
+      "description": "disclosure for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-disclosure",
+        "@billet/core-icon",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/disclosure.tsx",
+          "type": "registry:file",
+          "target": "billet/react/disclosure.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-divider",
+      "type": "registry:item",
+      "title": "react-divider",
+      "description": "divider for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-divider",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/divider.tsx",
+          "type": "registry:file",
+          "target": "billet/react/divider.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-empty-state",
+      "type": "registry:item",
+      "title": "react-empty-state",
+      "description": "empty-state for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-empty-state",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/empty-state.tsx",
+          "type": "registry:file",
+          "target": "billet/react/empty-state.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-factory-floor",
       "type": "registry:item",
       "title": "react-factory-floor",
@@ -1046,13 +1644,33 @@
       "description": "field for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core-field"
+        "@billet/core-field",
+        "@billet/react-view"
       ],
       "files": [
         {
           "path": "src/react/field.tsx",
           "type": "registry:file",
           "target": "billet/react/field.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-fieldset",
+      "type": "registry:item",
+      "title": "react-fieldset",
+      "description": "fieldset for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-field",
+        "@billet/core-fieldset",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/fieldset.tsx",
+          "type": "registry:file",
+          "target": "billet/react/fieldset.tsx"
         }
       ]
     },
@@ -1075,6 +1693,42 @@
       ]
     },
     {
+      "name": "react-icon",
+      "type": "registry:item",
+      "title": "react-icon",
+      "description": "icon for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-icon",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/icon.tsx",
+          "type": "registry:file",
+          "target": "billet/react/icon.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-identity-plate",
+      "type": "registry:item",
+      "title": "react-identity-plate",
+      "description": "identity-plate for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-identity-plate",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/identity-plate.tsx",
+          "type": "registry:file",
+          "target": "billet/react/identity-plate.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-input",
       "type": "registry:item",
       "title": "react-input",
@@ -1082,6 +1736,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core-field",
+        "@billet/react-textarea",
         "@billet/react-view"
       ],
       "files": [
@@ -1089,6 +1744,24 @@
           "path": "src/react/input.tsx",
           "type": "registry:file",
           "target": "billet/react/input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-input-group",
+      "type": "registry:item",
+      "title": "react-input-group",
+      "description": "input-group for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-input-group",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/input-group.tsx",
+          "type": "registry:file",
+          "target": "billet/react/input-group.tsx"
         }
       ]
     },
@@ -1129,6 +1802,24 @@
       ]
     },
     {
+      "name": "react-key-values",
+      "type": "registry:item",
+      "title": "react-key-values",
+      "description": "key-values for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-key-values",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/key-values.tsx",
+          "type": "registry:file",
+          "target": "billet/react/key-values.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-load-matrix",
       "type": "registry:item",
       "title": "react-load-matrix",
@@ -1153,6 +1844,7 @@
       "description": "log-stream for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-follow",
         "@billet/core-log-stream",
         "@billet/react-view"
       ],
@@ -1161,6 +1853,24 @@
           "path": "src/react/log-stream.tsx",
           "type": "registry:file",
           "target": "billet/react/log-stream.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-markdown",
+      "type": "registry:item",
+      "title": "react-markdown",
+      "description": "markdown for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-markdown",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/markdown.tsx",
+          "type": "registry:file",
+          "target": "billet/react/markdown.tsx"
         }
       ]
     },
@@ -1225,7 +1935,8 @@
       "description": "panel for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core-panel"
+        "@billet/core-panel",
+        "@billet/react-view"
       ],
       "files": [
         {
@@ -1254,6 +1965,25 @@
       ]
     },
     {
+      "name": "react-radio",
+      "type": "registry:item",
+      "title": "react-radio",
+      "description": "radio for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-radio",
+        "@billet/react-fieldset",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/radio.tsx",
+          "type": "registry:file",
+          "target": "billet/react/radio.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-run-tape",
       "type": "registry:item",
       "title": "react-run-tape",
@@ -1268,6 +1998,41 @@
           "path": "src/react/run-tape.tsx",
           "type": "registry:file",
           "target": "billet/react/run-tape.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-scroll-follow",
+      "type": "registry:item",
+      "title": "react-scroll-follow",
+      "description": "scroll-follow for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-follow"
+      ],
+      "files": [
+        {
+          "path": "src/react/scroll-follow.tsx",
+          "type": "registry:file",
+          "target": "billet/react/scroll-follow.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-segmented",
+      "type": "registry:item",
+      "title": "react-segmented",
+      "description": "segmented for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-segmented",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/segmented.tsx",
+          "type": "registry:file",
+          "target": "billet/react/segmented.tsx"
         }
       ]
     },
@@ -1412,6 +2177,24 @@
           "path": "src/react/task-graph.tsx",
           "type": "registry:file",
           "target": "billet/react/task-graph.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-textarea",
+      "type": "registry:item",
+      "title": "react-textarea",
+      "description": "textarea for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-field",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/textarea.tsx",
+          "type": "registry:file",
+          "target": "billet/react/textarea.tsx"
         }
       ]
     },
@@ -1568,32 +2351,55 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-acp",
+        "@billet/core-acp-chat",
         "@billet/core-agent-card",
         "@billet/core-badge",
         "@billet/core-board",
         "@billet/core-buildings",
         "@billet/core-button",
+        "@billet/core-callout",
         "@billet/core-chart",
+        "@billet/core-chat-model",
+        "@billet/core-chat-store",
+        "@billet/core-choice",
+        "@billet/core-code-block",
         "@billet/core-crane",
+        "@billet/core-cursor",
         "@billet/core-cycle-strip",
         "@billet/core-data-table",
         "@billet/core-dialog",
+        "@billet/core-diff",
+        "@billet/core-disclosure",
+        "@billet/core-divider",
+        "@billet/core-empty-state",
         "@billet/core-factory-floor",
         "@billet/core-field",
+        "@billet/core-fieldset",
         "@billet/core-flow-ribbon",
+        "@billet/core-follow",
+        "@billet/core-frame",
+        "@billet/core-icon",
         "@billet/core-identity-plate",
+        "@billet/core-input-group",
         "@billet/core-iso",
         "@billet/core-kbd",
+        "@billet/core-key-values",
         "@billet/core-lane",
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
+        "@billet/core-markdown",
         "@billet/core-menu",
         "@billet/core-meter",
         "@billet/core-number-ticker",
         "@billet/core-panel",
         "@billet/core-pipeline",
+        "@billet/core-prose",
+        "@billet/core-radio",
         "@billet/core-rover",
         "@billet/core-run-tape",
+        "@billet/core-schema-fields",
+        "@billet/core-segmented",
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
@@ -1609,28 +2415,46 @@
         "@billet/core-work-order-list",
         "@billet/core-yield-gauge",
         "@billet/svelte-agent-card",
+        "@billet/svelte-app-frame",
         "@billet/svelte-badge",
         "@billet/svelte-board",
         "@billet/svelte-button",
+        "@billet/svelte-callout",
         "@billet/svelte-chart",
         "@billet/svelte-checkbox",
+        "@billet/svelte-choice",
+        "@billet/svelte-code-block",
         "@billet/svelte-cycle-strip",
         "@billet/svelte-data-table",
         "@billet/svelte-dialog",
+        "@billet/svelte-diff",
+        "@billet/svelte-disclosure",
+        "@billet/svelte-divider",
+        "@billet/svelte-empty-state",
         "@billet/svelte-factory-floor",
         "@billet/svelte-field",
+        "@billet/svelte-fieldset",
         "@billet/svelte-flow-ribbon",
+        "@billet/svelte-icon",
+        "@billet/svelte-identity-plate",
         "@billet/svelte-input",
+        "@billet/svelte-input-group",
         "@billet/svelte-iso-scene",
         "@billet/svelte-kbd",
+        "@billet/svelte-key-values",
         "@billet/svelte-load-matrix",
         "@billet/svelte-log-stream",
+        "@billet/svelte-markdown",
         "@billet/svelte-menu",
         "@billet/svelte-meter",
         "@billet/svelte-number-ticker",
         "@billet/svelte-panel",
         "@billet/svelte-pipeline",
+        "@billet/svelte-radio",
+        "@billet/svelte-radio-group",
         "@billet/svelte-run-tape",
+        "@billet/svelte-scroll-follow",
+        "@billet/svelte-segmented",
         "@billet/svelte-select",
         "@billet/svelte-sparkline",
         "@billet/svelte-stamp",
@@ -1677,6 +2501,23 @@
           "path": "src/svelte/AgentCard.svelte",
           "type": "registry:file",
           "target": "billet/svelte/AgentCard.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-app-frame",
+      "type": "registry:item",
+      "title": "svelte-app-frame",
+      "description": "app-frame for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-frame"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/AppFrame.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/AppFrame.svelte"
         }
       ]
     },
@@ -1733,6 +2574,24 @@
       ]
     },
     {
+      "name": "svelte-callout",
+      "type": "registry:item",
+      "title": "svelte-callout",
+      "description": "callout for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-callout",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Callout.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Callout.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-chart",
       "type": "registry:item",
       "title": "svelte-chart",
@@ -1765,6 +2624,43 @@
           "path": "src/svelte/Checkbox.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Checkbox.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-choice",
+      "type": "registry:item",
+      "title": "svelte-choice",
+      "description": "choice for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-choice",
+        "@billet/core-field",
+        "@billet/core-radio"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Choice.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Choice.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-code-block",
+      "type": "registry:item",
+      "title": "svelte-code-block",
+      "description": "code-block for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-code-block",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/CodeBlock.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/CodeBlock.svelte"
         }
       ]
     },
@@ -1823,6 +2719,78 @@
       ]
     },
     {
+      "name": "svelte-diff",
+      "type": "registry:item",
+      "title": "svelte-diff",
+      "description": "diff for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-diff",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Diff.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Diff.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-disclosure",
+      "type": "registry:item",
+      "title": "svelte-disclosure",
+      "description": "disclosure for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-disclosure",
+        "@billet/core-icon",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Disclosure.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Disclosure.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-divider",
+      "type": "registry:item",
+      "title": "svelte-divider",
+      "description": "divider for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-divider"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Divider.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Divider.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-empty-state",
+      "type": "registry:item",
+      "title": "svelte-empty-state",
+      "description": "empty-state for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-empty-state",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/EmptyState.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/EmptyState.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-factory-floor",
       "type": "registry:item",
       "title": "svelte-factory-floor",
@@ -1848,13 +2816,33 @@
       "description": "field for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core-field"
+        "@billet/core-field",
+        "@billet/svelte-view"
       ],
       "files": [
         {
           "path": "src/svelte/Field.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Field.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-fieldset",
+      "type": "registry:item",
+      "title": "svelte-fieldset",
+      "description": "fieldset for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-field",
+        "@billet/core-fieldset",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Fieldset.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Fieldset.svelte"
         }
       ]
     },
@@ -1877,6 +2865,42 @@
       ]
     },
     {
+      "name": "svelte-icon",
+      "type": "registry:item",
+      "title": "svelte-icon",
+      "description": "icon for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-icon",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Icon.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Icon.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-identity-plate",
+      "type": "registry:item",
+      "title": "svelte-identity-plate",
+      "description": "identity-plate for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-identity-plate",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/IdentityPlate.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/IdentityPlate.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-input",
       "type": "registry:item",
       "title": "svelte-input",
@@ -1890,6 +2914,23 @@
           "path": "src/svelte/Input.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Input.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-input-group",
+      "type": "registry:item",
+      "title": "svelte-input-group",
+      "description": "input-group for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-input-group"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/InputGroup.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/InputGroup.svelte"
         }
       ]
     },
@@ -1930,6 +2971,24 @@
       ]
     },
     {
+      "name": "svelte-key-values",
+      "type": "registry:item",
+      "title": "svelte-key-values",
+      "description": "key-values for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-key-values",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/KeyValues.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/KeyValues.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-load-matrix",
       "type": "registry:item",
       "title": "svelte-load-matrix",
@@ -1954,6 +3013,7 @@
       "description": "log-stream for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-follow",
         "@billet/core-log-stream",
         "@billet/svelte-view"
       ],
@@ -1962,6 +3022,24 @@
           "path": "src/svelte/LogStream.svelte",
           "type": "registry:file",
           "target": "billet/svelte/LogStream.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-markdown",
+      "type": "registry:item",
+      "title": "svelte-markdown",
+      "description": "markdown for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-markdown",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Markdown.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Markdown.svelte"
         }
       ]
     },
@@ -2055,6 +3133,43 @@
       ]
     },
     {
+      "name": "svelte-radio",
+      "type": "registry:item",
+      "title": "svelte-radio",
+      "description": "radio for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-radio"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Radio.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Radio.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-radio-group",
+      "type": "registry:item",
+      "title": "svelte-radio-group",
+      "description": "radio-group for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-fieldset",
+        "@billet/core-radio",
+        "@billet/svelte-fieldset",
+        "@billet/svelte-radio"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/RadioGroup.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/RadioGroup.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-run-tape",
       "type": "registry:item",
       "title": "svelte-run-tape",
@@ -2069,6 +3184,41 @@
           "path": "src/svelte/RunTape.svelte",
           "type": "registry:file",
           "target": "billet/svelte/RunTape.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-scroll-follow",
+      "type": "registry:item",
+      "title": "svelte-scroll-follow",
+      "description": "scroll-follow for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-follow"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ScrollFollow.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ScrollFollow.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-segmented",
+      "type": "registry:item",
+      "title": "svelte-segmented",
+      "description": "segmented for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-fieldset",
+        "@billet/core-segmented"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Segmented.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Segmented.svelte"
         }
       ]
     },

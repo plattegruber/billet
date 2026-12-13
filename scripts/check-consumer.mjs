@@ -46,6 +46,12 @@ const TARGETS = [
   { name: "react-data-table", check: "tsc" },
   { name: "svelte-timeline", check: "svelte-check" },
   { name: "svelte-tabs", check: "svelte-check" },
+  { name: "react-markdown", check: "tsc" },
+  { name: "react-fieldset", check: "tsc" },
+  { name: "svelte-markdown", check: "svelte-check" },
+  { name: "svelte-scroll-follow", check: "svelte-check" },
+  { name: "svelte-segmented", check: "svelte-check" },
+  { name: "core-acp-chat", check: "tsc" },
 ];
 
 rmSync(out, { recursive: true, force: true });

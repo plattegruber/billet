@@ -394,6 +394,7 @@ export function createAcpChat(options: AcpChatOptions = {}): AcpChat {
 
   const forget = (): void => {
     echoes.clear();
+    pages.clear();
   };
 
   return {

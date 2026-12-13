@@ -31,6 +31,8 @@
     if (next === null) return;
     e.preventDefault();
     all[next].focus();
+    // focus alone leaves a tab that is half out of a scrolling list where it is
+    all[next].scrollIntoView?.({ block: "nearest", inline: "nearest" });
     tabs.select(all[next].dataset.tab!);
   }
 </script>

@@ -15,6 +15,11 @@ src/core/               framework-free TypeScript: ALL drawing, geometry, logic,
   ui/board.ts           kanban: board() draws, attachBoard() adds drag, touch and keyboard to the DOM, moveCard() updates
   ui/field.ts …         form recipes (inputClass, SELECT, CHECKBOX, FIELD), DIALOG, dataTable(), menu() + attachMenu(),
                         createToaster() + toastList()
+  ui/markdown.ts        markdown() for text you did not write: raw HTML is text, URLs go through safeHref / safeImageSrc
+  ui/follow.ts          attachFollow(): a scroll container that stays at its end while the reader is there
+  ui/schema-fields.ts   a JSON Schema's properties as form fields, and reading typed values back out of the controls
+  chat/                 agent chat: chat-model.ts (state and pure updates), chat-store.ts (createChat), acp.ts and
+                        acp-chat.ts (the Agent Client Protocol edge; no SDK import, the SDK is only used in tests)
   charts/               one pure function per chart: (props, env) => { svg, tip, table }
   iso/                  projection maths, scene, parts (isoBox, isoStation …), rover, crane, buildings, factoryFloor
 src/react/              React 19 shell, one file per component: renders core output, wires events and children

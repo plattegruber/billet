@@ -17,12 +17,13 @@
     label,
     onPinnedChange,
     threshold,
+    hold,
     element = $bindable(),
     class: className,
     children,
     ...rest
   }: Props = $props();
-  // The controller reads the props when it needs them, so a new callback or threshold does not start it over:
+  // The controller reads the props when it needs them, so a new callback, threshold or hold does not start it over:
   // attaching again would pull a reader who had scrolled up back to the end.
   $effect(() => {
     const node = element!;
@@ -32,6 +33,7 @@
           return threshold;
         },
         onPinnedChange: (pinned) => onPinnedChange?.(pinned),
+        hold: () => hold?.() === true,
       }),
     );
   });

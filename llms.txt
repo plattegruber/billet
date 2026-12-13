@@ -14,9 +14,9 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, Badge, Board, Button, Chart, Checkbox, CycleStrip, DataTable, Dialog, FactoryFloor, Field, FlowRibbon, Input, IsoScene, Kbd, LoadMatrix, LogStream, Menu, Meter, NumberTicker, Panel, Pipeline, RunTape, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, Badge, Board, Button, Chart, Checkbox, CycleStrip, DataTable, Dialog, FactoryFloor, Field, FlowRibbon, Input, IsoScene, Kbd, LoadMatrix, LogStream, Menu, Meter, NumberTicker, Panel, Pipeline, RunTape, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
 
 ## src/core/charts/cycle-strip.ts
 
@@ -267,6 +267,783 @@ export interface YieldGaugeProps {
   caption?: string;
   /** Width in px. Default 220. */
   size?: number;
+}
+```
+
+## src/core/chat/acp-chat.ts
+
+- `createAcpChat` — A chat store that speaks ACP: `createChat()` plus `start`, the four inbound handlers, `prompt` and `setOption`. - Session: once `start` named a session, an update for another one is ignored and a request for another one rejects (see `requestError`); traffic that names no session is accepted. `reset` forgets the session. - Questions: `requestPermission` and `elicit` resolve with the protocol response however the question ends. A withdrawn permission answers `cancelled`, a withdrawn elicitation `cancel`; neither ever rejects for that. - Echo: an agent may send the reader's prompt back as `user_message_chunk`s. They are matched against the message the turn already shows, as a growing prefix, until the agent's first output or question of that turn; a chunk that does not fit starts a new user message (with whatever was held back). - Options: an option made from the session's older `modes` is set with `session/set_mode`, any other with `session/set_config_option`.
+- `connectAcpChat` — Wires a chat to a connection: `port` is anything with `request` and `notify` (the SDK's `connection.agent`). `send` runs a turn over `session/prompt`. `stop` cancels the open questions (so every pending permission request is answered `cancelled`) and sends the `session/cancel` notification; the turn ends when the agent answers the prompt. `setOption` sets the option at once, sends `session/set_config_option` or `session/set_mode`, and takes the options the agent answers with; when the agent refuses, the old value comes back with a failed notice.
+
+```ts
+export interface AcpContext<Params> {
+  params: Params;
+  /** The JSON-RPC id of the request being handled, for `withdrawRequest`. */
+  requestId?: string | number | null;
+  /** Aborted when the agent cancels the request or the connection closes: the question is withdrawn. */
+  signal?: ChatAbortSignal | null;
+}
+
+export interface AcpSession extends AcpSessionStart {
+  sessionId: string;
+}
+
+export interface AcpConventions {
+  /** Fold a `<key>_custom` text field into its choice field as "Other" (the Claude adapter's questions). Default true. */
+  otherField?: boolean;
+}
+
+export interface AcpChatOptions {
+  /** A persisted state to start from (see `createChat`). */
+  initial?: ChatState;
+  conventions?: AcpConventions;
+  /**
+   * Builds what a refused request rejects with. Default: an `Error` carrying `code`, which the SDK reports to the
+   * agent as -32603. Pass `(code, message) => new RequestError(code, message)` from the SDK to send the code itself.
+   */
+  requestError?: (code: number, message: string) => unknown;
+}
+
+export type AcpSend = (blocks: AcpPromptBlock[]) => PromiseLike<AcpPromptResponse | null | undefined | void>;
+
+export interface AcpChat extends ChatStore {
+  /** The session `start` was given; undefined before that and after `reset`. */
+  sessionId: () => string | undefined;
+  /** Takes the session's id, options and the agent's name. From then on, traffic for another session is not accepted. */
+  start: (session: AcpSession, init?: AcpInitialize | null) => void;
+  /** The handler of `session/update`. An update for another session is ignored. */
+  sessionUpdate: (ctx: AcpContext<AcpSessionNotification> | AcpSessionNotification) => void;
+  /** The handler of `session/request_permission`: opens the question and resolves with the response to send. */
+  requestPermission: (ctx: AcpContext<AcpPermissionRequest> | AcpPermissionRequest) => Promise<AcpPermissionResponse>;
+  /** The handler of `elicitation/create`: opens the question and resolves with the response to send. */
+  elicit: (ctx: AcpContext<AcpElicitationRequest> | AcpElicitationRequest) => Promise<AcpElicitationResponse>;
+  /** The handler of `elicitation/complete`: the page of a URL question is finished. An unknown id does nothing. */
+  elicitationComplete: (ctx: AcpContext<AcpElicitationComplete> | AcpElicitationComplete) => void;
+  /** Withdraws the question of an in-flight request, by its JSON-RPC id (strictly equal: 1 is not "1"). For apps that handle `$/cancel_request` themselves. */
+  withdrawRequest: (requestId: string | number) => boolean;
+  /** One turn: shows what the reader sent, calls `send` with the blocks, and ends the turn with what it gave or threw. It never rejects. */
+  prompt: (text: string, send: AcpSend, attachments?: ChatPart[]) => Promise<void>;
+  /** Sets an option at once and returns the request that tells the agent, or null when there is nothing to send. */
+  setOption: (id: string, value: string | boolean) => AcpOptionRequest | null;
+}
+
+export interface AcpPort {
+  request(method: string, params?: unknown): Promise<unknown>;
+  notify(method: string, params?: unknown): Promise<void>;
+}
+
+export interface AcpChatLink {
+  /** Sends a prompt with `session/prompt` and runs the turn (see `AcpChat.prompt`). */
+  send: (text: string, attachments?: ChatPart[]) => Promise<void>;
+  /** The reader pressed Stop: cancels the open questions and sends `session/cancel`. */
+  stop: () => void;
+  /** Changes an option on the agent. A refusal puts the old value back and says so in a notice. */
+  setOption: (id: string, value: string | boolean) => Promise<void>;
+}
+```
+
+## src/core/chat/acp.ts
+
+- `acpPart` — One content block as a transcript part, or null for something that is not a block. Images become `data:` addresses (png, jpeg, gif and webp only); a `resource_link` becomes a link when it points somewhere a link may go (http, https, file, mailto) and a file name otherwise; an embedded `resource` becomes a file; audio and anything unknown become a word.
+- `acpChunk` — A chunk update, read; null for any other update. Used by `acpUpdate`, and by a store that must look at a chunk first.
+- `acpToolPatch` — A `tool_call`, `tool_call_update` or the `toolCall` of a permission request as a patch for `upsertTool`; null when it names no tool. Absent and `null` fields are left out (unchanged), and so is `content`, `locations`, input or output that says what the tool already holds, so a repeated update changes nothing.
+- `acpUpdate` — Applies one `session/update` notification to the state (the table of variants is at the top of this file). A variant this chat does not handle, an unknown one, or an update that says nothing new returns the SAME state object. It does not look at `sessionId`: filtering by session is the store's job. It never throws.
+- `acpOptions` — The session's options for `state.options`: each config option (`select` → a select option, `boolean` → a toggle; other types and repeated ids are left out), and, only when none of them has category `mode`, the older `modes` as one select option `{ id: "mode", category: "mode" }`.
+- `acpSession` — Takes what the session started with: the options from a `session/new`, `session/load` or `session/resume` response (a response with neither `modes` nor `configOptions` leaves the options alone) and the agent's display name from the `initialize` response. The same state object when nothing is new.
+- `acpSetOption` — The request that sets an option on the agent, or null when `value` is not something this option can take (or is what it already holds). `modes` says the option is the older `modes` of the session rather than a config option: those are set with `session/set_mode`.
+- `acpPermission` — A permission request as a question. The request's `toolCall` is a patch: it is merged into the transcript first (the tool is created when the request is the first the chat hears of it), and the question is titled with the tool's title after that. Options keep the agent's order; `allow_*` and `reject_*` give the intent, `*_always` is `lasting`, any other kind is neutral. An option without an id, or repeating one, is left out. With no options the question can only be dismissed.
+- `foldOther` — Folds a free-text companion into its choice field as "Other", under strict conditions: the companion's key is exactly `<key>_custom` and it comes directly after `<key>`; it is a plain string with no enum, format, pattern, lengths or default; neither key is required. The folded field gets `other: { key, label, detail }` from the companion's title and description ("Other" when it has no title) and the companion is removed. Pass the schema the fields came from so the companion's own definition is checked too. The same array when nothing folds.
+- `acpElicitation` — An elicitation as a question. `form` → a form ask from `schemaFields(requestedSchema)`, with `foldOther` unless `otherField` is false; a schema with no fields is a plain confirm. `url` → a url ask for an http(s) address, else unsupported. Any other mode → unsupported. The title is the schema's title, else the message; the message (when a title took its place) and the schema's description are the detail. A form with one untitled field labels that field with the message. `toolCallId` becomes `toolId` when the transcript has that tool.
+- `unfoldOther` — The `content` of an accepted form: the answered fields in the form's order, under their own keys. A field with "Other" answers under its companion key (`<key>_custom`) as well as, or instead of, its own, exactly as `readSchemaValues` returned it; blank Other text is not sent. Keys the form does not have are left out.
+- `acpAnswer` — The result to send for a question that ended, or null when `answer` is not an answer to that ask. `session/request_permission`: an offered option → `selected`; cancel (and a withdrawn question) → `cancelled`. `elicitation/create`: a form answer → `accept` with `content`; a page → `accept` without; decline → `decline`; cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled.
+- `acpEnd` — How a turn ended, from what `session/prompt` gave: its result (`{ stopReason }`) or `{ error }` holding whatever the request rejected with. The five known stop reasons pass through; any other is `{ reason: "other", raw }`. An error keeps its code and message (never its `data`): -32000 reads "Sign-in required", -32002 "Session not found", a rate limit "Rate limited" (and can be sent again), and -32800 (request cancelled) is a `cancelled` stop.
+- `acpPrompt` — The content blocks of a prompt. Text and links are what every agent takes; an image is sent only when the agent said it takes images, a file's text only when it takes embedded context, and otherwise the file goes as a link by its name. What cannot be sent at all (an image the agent does not take, content with no protocol form) is left out: compare the length with what you passed to tell the reader.
+- `acpClientCapabilities` — The client capabilities to advertise in `initialize`: form questions, pages (unless `url` is false) and notices.
+
+```ts
+export type AcpMeta = Record<string, unknown> | null;
+
+export interface AcpEmbeddedResource {
+  uri: string;
+  text?: string | null;
+  blob?: string | null;
+  mimeType?: string | null;
+}
+
+export interface AcpContentBlock {
+  type: string;
+  text?: string | null;
+  /** Base64, for `image` and `audio`. */
+  data?: string | null;
+  mimeType?: string | null;
+  uri?: string | null;
+  name?: string | null;
+  title?: string | null;
+  description?: string | null;
+  resource?: AcpEmbeddedResource | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpContentChunk {
+  content: AcpContentBlock;
+  messageId?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpToolCallContent {
+  type: string;
+  content?: AcpContentBlock | null;
+  path?: string | null;
+  oldText?: string | null;
+  newText?: string | null;
+  terminalId?: string | null;
+  sessionId?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpToolCallLocation {
+  path: string;
+  line?: number | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpToolCallUpdate {
+  toolCallId: string;
+  title?: string | null;
+  name?: string | null;
+  kind?: string | null;
+  /** `pending`, `in_progress`, `completed`, `failed`, or something newer. */
+  status?: string | null;
+  content?: AcpToolCallContent[] | null;
+  locations?: AcpToolCallLocation[] | null;
+  rawInput?: unknown;
+  rawOutput?: unknown;
+  _meta?: AcpMeta;
+}
+
+export interface AcpPlanEntry {
+  content: string;
+  priority?: string | null;
+  status?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpCommand {
+  name: string;
+  description?: string | null;
+  input?: { hint?: string | null } | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpConfigChoice {
+  value?: string | null;
+  name: string;
+  description?: string | null;
+  group?: string | null;
+  options?: AcpConfigChoice[] | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpConfigOption {
+  id: string;
+  name: string;
+  description?: string | null;
+  category?: string | null;
+  type: string;
+  currentValue?: string | boolean | null;
+  options?: AcpConfigChoice[] | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpSessionMode {
+  id: string;
+  name: string;
+  description?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpSessionModeState {
+  currentModeId: string;
+  availableModes: AcpSessionMode[];
+  _meta?: AcpMeta;
+}
+
+export interface AcpSessionUpdate {
+  sessionUpdate: string;
+  _meta?: AcpMeta;
+  [key: string]: unknown;
+}
+
+export interface AcpSessionNotification {
+  sessionId: string;
+  update: AcpSessionUpdate;
+  _meta?: AcpMeta;
+}
+
+export interface AcpSessionStart {
+  sessionId?: string | null;
+  modes?: AcpSessionModeState | null;
+  configOptions?: AcpConfigOption[] | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpPromptCapabilities {
+  image?: boolean | null;
+  audio?: boolean | null;
+  embeddedContext?: boolean | null;
+}
+
+export interface AcpInitialize {
+  agentInfo?: { name: string; title?: string | null; version?: string | null } | null;
+  agentCapabilities?: { promptCapabilities?: AcpPromptCapabilities | null } | null;
+}
+
+export interface AcpPermissionOption {
+  optionId: string;
+  name: string;
+  /** `allow_once`, `allow_always`, `reject_once`, `reject_always`, or something newer. */
+  kind?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpPermissionRequest {
+  sessionId: string;
+  toolCall: AcpToolCallUpdate;
+  options: AcpPermissionOption[];
+  _meta?: AcpMeta;
+}
+
+export interface AcpElicitationRequest {
+  mode: string;
+  message?: string | null;
+  /** Absent for an elicitation that belongs to a request rather than a session. */
+  sessionId?: string | null;
+  toolCallId?: string | null;
+  _meta?: AcpMeta;
+  [key: string]: unknown;
+}
+
+export interface AcpElicitationComplete {
+  elicitationId: string;
+  _meta?: AcpMeta;
+}
+
+export interface AcpPromptResponse {
+  stopReason?: string | null;
+  _meta?: AcpMeta;
+}
+
+export interface AcpPermissionSelected {
+  outcome: "selected";
+  optionId: string;
+}
+
+export interface AcpPermissionCancelled {
+  outcome: "cancelled";
+}
+
+export interface AcpPermissionResponse {
+  outcome: AcpPermissionSelected | AcpPermissionCancelled;
+}
+
+export type AcpContentValue = string | number | boolean | string[];
+
+export interface AcpElicitationAccept {
+  action: "accept";
+  /** Always present for a form (`{}` when nothing was filled in), absent for a page. */
+  content?: Record<string, AcpContentValue>;
+}
+
+export interface AcpElicitationDecline {
+  action: "decline";
+}
+
+export interface AcpElicitationCancel {
+  action: "cancel";
+}
+
+export type AcpElicitationResponse = AcpElicitationAccept | AcpElicitationDecline | AcpElicitationCancel;
+
+export interface AcpClientCapabilities {
+  elicitation: { form: Record<string, never>; url?: Record<string, never> };
+  session: { notices: Record<string, never> };
+}
+
+export interface AcpClientCapabilitiesOptions {
+  /** False for an app that cannot open a page in a browser. Default true. */
+  url?: boolean;
+}
+
+export interface AcpTextBlock {
+  type: "text";
+  text: string;
+}
+
+export interface AcpImageBlock {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
+export interface AcpResourceLinkBlock {
+  type: "resource_link";
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface AcpResourceBlock {
+  type: "resource";
+  resource: { uri: string; text: string; mimeType?: string };
+}
+
+export type AcpPromptBlock = AcpTextBlock | AcpImageBlock | AcpResourceLinkBlock | AcpResourceBlock;
+
+export interface AcpSetModeRequest {
+  method: "session/set_mode";
+  params: { sessionId: string; modeId: string };
+}
+
+export interface AcpSetSelectRequest {
+  method: "session/set_config_option";
+  params: { sessionId: string; configId: string; value: string };
+}
+
+export interface AcpSetToggleRequest {
+  method: "session/set_config_option";
+  params: { sessionId: string; configId: string; type: "boolean"; value: boolean };
+}
+
+export type AcpOptionRequest = AcpSetModeRequest | AcpSetSelectRequest | AcpSetToggleRequest;
+
+export interface AcpChunk {
+  kind: ChatChunkKind;
+  part: ChatPart;
+  messageId?: string;
+  /** The `toolCallId` of the tool this output belongs to (a subagent's), as the agent named it. */
+  parentToolCallId?: string;
+}
+
+export interface AcpAsked {
+  state: ChatState;
+  question: ChatQuestionInput;
+}
+
+export interface AcpElicitationOptions {
+  /** Fold a `<key>_custom` text field into its choice field as "Other" (see `foldOther`). Default true. */
+  otherField?: boolean;
+}
+```
+
+## src/core/chat/chat-model.ts
+
+- `QUESTION_STATUS` — The status a question shows, by where it stands. `status` on a question always comes from here.
+- `isOpenQuestion` — True for a question nobody has answered yet. An `awaiting` question is not open.
+- `openQuestions` — The questions waiting on the reader, oldest first.
+- `findTool` — The tool call with this protocol id, if the transcript has it.
+- `childrenOf` — The items drawn inside the tool with this generated id, in order.
+- `answerLabel` — What was chosen, as one line for the record of a settled question: the option's label; for a form the answered fields as "Label: value" joined with "; " (a one-field form gives the value alone), at most 120 characters; for a page the host. Undefined when there is nothing to say (declined, cancelled, an empty form).
+- `answerOutcome` — Where an answer takes a question, or null when it is not an answer to that ask: an option must be one that was offered, a form answer must fit the fields, a URL ask takes accept (→ `awaiting`), and a question that cannot be shown can only be cancelled.
+- `createChatState` — An empty conversation.
+- `appendChunk` — Adds one piece of streamed output. A chunk with a `messageId` continues the item of the same stream, id and parent as long as nothing else was appended after it in the same container (the two halves of one message, a thought and its answer, do not close each other); a chunk without an id continues the last item of its container when that is the same stream. Anything else starts a new item at the end; a `local` message is never continued. Adjacent text is concatenated; a thought takes text only. The item written to becomes the one live item while a turn is in flight (a user message is never live).
+- `upsertTool` — Creates or patches a tool call, found by `toolCallId`. A patch changes only the fields it carries (`content` and `locations` replace) and never moves the tool. A new tool with no status is `queued`, with no kind `other`, and is titled by its name, then "Tool call", until a title arrives. A status from the agent clears a "Stopped" note.
+- `setPlan` — Replaces the plan (`null` removes it). The same state when the entries say what the plan already says.
+- `openQuestion` — Opens a question at the end of the transcript (the new item is the last one). While it is open, the tool it names and every tool that one runs inside read `blocked`.
+- `settleQuestion` — Ends a question. The first settlement wins: a question that already has an outcome is left alone, except that an `awaiting` one can still end. `label` replaces the text `answerLabel` would give. Tools the question blocked go back to what the agent reported.
+- `addNotice` — Adds a line the reader should see (a turn that stopped early, something the agent reports).
+- `startTurn` — Starts a turn: `state.turn` is `running` while any turn is in flight. `parts` is what the reader sent; it is added as their message, marked `local` until the turn ends. A turn number that is already in flight changes nothing.
+- `endTurn` — Ends a turn that is in flight (any other number changes nothing). `end_turn` leaves no trace; the other stop reasons and an error leave a notice. `refusal` marks the turn's prompt and what followed as `dropped`. `cancelled` and an error turn tools that were still queued or running, and running plan entries, to `idle` ("Stopped"): the agent will not finish them, and if it does report again the note goes. Questions are not settled here: the store decides. `state.turn` is `failed` after an error once no other turn is in flight.
+- `stopWork` — Nobody will finish what was under way (the connection went away): tools still queued or running become idle and say "Stopped", running plan entries become idle, nothing is live. The same state when nothing was under way.
+- `chatRestore` — Makes a persisted state safe to show again: nobody is waiting behind it any more. Open and awaiting questions become cancelled, nothing is live or local, tools that were queued or running are idle ("Stopped"), no turn is in flight. It never throws: anything that is not a version 1 state gives an empty one, entries that are not items (or repeat an id) are left out, and `seq` is put past every id in use. The same object when nothing needed changing.
+
+```ts
+export interface ChatTextPart {
+  type: "text";
+  text: string;
+}
+
+export interface ChatImagePart {
+  type: "image";
+  /** Checked by the edge: something an `<img>` may load. */
+  src: string;
+  alt?: string;
+}
+
+export interface ChatLinkPart {
+  type: "link";
+  href: string;
+  label: string;
+  detail?: string;
+}
+
+export interface ChatFilePart {
+  type: "file";
+  name: string;
+  /** The file's text, when it was sent along. */
+  text?: string;
+  mime?: string;
+}
+
+export interface ChatOtherPart {
+  type: "other";
+  label: string;
+}
+
+export type ChatPart = ChatTextPart | ChatImagePart | ChatLinkPart | ChatFilePart | ChatOtherPart;
+
+export interface ChatMessage {
+  kind: "message";
+  /** Generated (`m12`), unique in the state, never a protocol id. */
+  id: string;
+  from: "user" | "agent";
+  parts: ChatPart[];
+  /** Text is still arriving here. At most one item is live at a time. */
+  live?: boolean;
+  /** Added by `startTurn` before the agent confirmed it. Cleared when that turn ends. */
+  local?: boolean;
+  /** Not kept in the conversation: the agent refused the turn this belongs to. */
+  dropped?: boolean;
+  /** The protocol's message id, when the agent sent one. */
+  messageId?: string;
+  /** The id of the tool this belongs to (a subagent's output). */
+  parentId?: string;
+  /** The turn this prompt started. Set by `startTurn` only. */
+  turn?: number;
+}
+
+export interface ChatThought {
+  kind: "thought";
+  /** Generated (`th13`). */
+  id: string;
+  text: string;
+  live?: boolean;
+  dropped?: boolean;
+  messageId?: string;
+  parentId?: string;
+}
+
+export interface ChatToolParts {
+  type: "parts";
+  parts: ChatPart[];
+}
+
+export interface ChatToolDiff {
+  type: "diff";
+  path: string;
+  /** `null` for a file that did not exist. */
+  oldText: string | null;
+  newText: string;
+}
+
+export type ChatToolContent = ChatToolParts | ChatToolDiff;
+
+export interface ChatToolLocation {
+  path: string;
+  line?: number;
+}
+
+export interface ChatTool {
+  kind: "tool";
+  /** Generated (`t7`). `parentId` and `toolId` of other items point at this, not at `toolCallId`. */
+  id: string;
+  /** The protocol's id for this call. */
+  toolCallId: string;
+  title: string;
+  /** An open word from the agent: `read`, `edit`, `execute`, … `other`. */
+  toolKind: string;
+  /** What is shown: `blocked` while this tool or one inside it has an open question, else `reported`. */
+  status: Status;
+  /** What the agent last said. */
+  reported: Status;
+  content: ChatToolContent[];
+  locations: ChatToolLocation[];
+  input?: unknown;
+  output?: unknown;
+  /** The id of the tool this one runs inside (a subagent's call). */
+  parentId?: string;
+  /** Replaces the status word, for example "Stopped". Cleared when the agent reports a status again. */
+  note?: string;
+  dropped?: boolean;
+}
+
+export interface ChatToolPatch {
+  toolCallId: string;
+  title?: string | null;
+  /** The tool's programmatic name: used as the title until a title arrives. */
+  name?: string | null;
+  toolKind?: string | null;
+  status?: Status | null;
+  content?: ChatToolContent[] | null;
+  locations?: ChatToolLocation[] | null;
+  input?: unknown;
+  output?: unknown;
+  /** The generated id of the parent tool. */
+  parentId?: string | null;
+}
+
+export interface ChatPlanEntry {
+  title: string;
+  status: Status;
+  priority?: "high" | "medium" | "low";
+}
+
+export interface ChatAskOption {
+  id: string;
+  label: string;
+  intent: "allow" | "reject" | "neutral";
+  /** The choice is remembered ("always"). */
+  lasting?: boolean;
+}
+
+export interface ChatOptionsAsk {
+  type: "options";
+  options: ChatAskOption[];
+}
+
+export interface ChatFormAsk {
+  type: "form";
+  fields: SchemaField[];
+}
+
+export interface ChatUrlAsk {
+  type: "url";
+  url: string;
+  host: string;
+}
+
+export interface ChatUnsupportedAsk {
+  type: "unsupported";
+  reason: string;
+}
+
+export type ChatAsk = ChatOptionsAsk | ChatFormAsk | ChatUrlAsk | ChatUnsupportedAsk;
+
+export interface ChatOptionAnswer {
+  type: "option";
+  optionId: string;
+}
+
+export interface ChatFormAnswer {
+  type: "form";
+  /** As `readSchemaValues` returns them: only the fields that were answered. */
+  values: Record<string, SchemaValue>;
+}
+
+export interface ChatAcceptAnswer {
+  type: "accept";
+}
+
+export interface ChatDeclineAnswer {
+  type: "decline";
+}
+
+export interface ChatCancelAnswer {
+  type: "cancel";
+}
+
+export type ChatAnswer = ChatOptionAnswer | ChatFormAnswer | ChatAcceptAnswer | ChatDeclineAnswer | ChatCancelAnswer;
+
+export type ChatOutcome = "answered" | "declined" | "cancelled" | "withdrawn" | "awaiting";
+
+export interface ChatQuestion {
+  kind: "question";
+  /** Generated (`q3`), never a protocol request id. */
+  id: string;
+  title: string;
+  detail?: string;
+  ask: ChatAsk;
+  /** The generated id of the tool this question is about. */
+  toolId?: string;
+  /** Derived from `QUESTION_STATUS`: `blocked` while open. */
+  status: Status;
+  /** Absent while the question is open. */
+  outcome?: ChatOutcome;
+  answer?: ChatAnswer;
+  /** What was chosen, as one line of text. */
+  answerLabel?: string;
+  /** The turn in flight when it opened. Absent: asked outside a turn. */
+  turn?: number;
+}
+
+export interface ChatQuestionInput {
+  title: string;
+  detail?: string;
+  ask: ChatAsk;
+  toolId?: string;
+  turn?: number;
+}
+
+export interface ChatNotice {
+  kind: "notice";
+  /** Generated (`n4`). */
+  id: string;
+  status: Status;
+  title: string;
+  detail?: string;
+  /** Why a turn ended: the stop reason (`max_tokens`, `refusal`, …) or `error`. */
+  reason?: string;
+  /** The error code of a failed turn, when there was one. */
+  code?: number;
+  /** A failed turn can be sent again. */
+  retryable?: boolean;
+}
+
+export type ChatNoticeInput = Omit<ChatNotice, "kind" | "id">;
+
+export type ChatItem = ChatMessage | ChatThought | ChatTool | ChatQuestion | ChatNotice;
+
+export interface ChatOptionChoice {
+  value: string;
+  label: string;
+  detail?: string;
+  group?: string;
+}
+
+export interface ChatSelectOption {
+  id: string;
+  label: string;
+  detail?: string;
+  /** An open word: `mode`, `model`, … */
+  category?: string;
+  kind: "select";
+  value: string;
+  choices: ChatOptionChoice[];
+}
+
+export interface ChatToggleOption {
+  id: string;
+  label: string;
+  detail?: string;
+  category?: string;
+  kind: "toggle";
+  value: boolean;
+}
+
+export type ChatOption = ChatSelectOption | ChatToggleOption;
+
+export interface ChatCommand {
+  name: string;
+  detail?: string;
+  /** What to type after the command. */
+  hint?: string;
+}
+
+export interface ChatUsage {
+  /** Tokens in the context now. */
+  used: number;
+  /** The context's size. 0 when unknown. */
+  size: number;
+  /** Already formatted, for example "$0.42". */
+  cost?: string;
+}
+
+export interface ChatState {
+  version: 1;
+  /** The counter behind every generated id. Only grows. */
+  seq: number;
+  items: ChatItem[];
+  /** `running` while a turn is in flight, `failed` after one ended in an error (until the next turn), else `idle`. */
+  turn: Status;
+  /** The turns in flight, oldest first. */
+  turns: number[];
+  plan: ChatPlanEntry[] | null;
+  title?: string;
+  agent?: { name: string };
+  options: ChatOption[];
+  commands: ChatCommand[];
+  usage?: ChatUsage;
+  /** History is being replayed: nothing that arrives is new to the reader. */
+  loading?: boolean;
+}
+
+export type ChatChunkKind = "user" | "agent" | "thought";
+
+export interface ChatChunkOptions {
+  /** The protocol's message id. `null` and `""` mean none. */
+  messageId?: string | null;
+  /** The generated id of the tool this output belongs to. */
+  parentId?: string | null;
+}
+
+export interface ChatStopEnd {
+  kind: "stop";
+  /** `end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled`, or anything else. */
+  reason: string;
+  /** The agent's own word for a reason this model does not know. */
+  raw?: string;
+}
+
+export interface ChatErrorEnd {
+  kind: "error";
+  message: string;
+  code?: number;
+  retryable?: boolean;
+}
+
+export type ChatEnd = ChatStopEnd | ChatErrorEnd;
+```
+
+## src/core/chat/chat-store.ts
+
+- `createChat` — A protocol-neutral chat store: the state, its subscribers, and the pending questions.
+
+```ts
+export interface ChatWithdrawn {
+  type: "withdrawn";
+}
+
+export type ChatAskResult = ChatAnswer | ChatWithdrawn;
+
+export interface ChatAbortSignal {
+  readonly aborted: boolean;
+  addEventListener(type: "abort", listener: () => void, options?: { once?: boolean }): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
+
+export interface ChatAskOptions {
+  /** Aborting it while the question is open withdraws the question. */
+  signal?: ChatAbortSignal | null;
+  /** The turn the question belongs to. Default: the oldest turn in flight. `null`: none, whatever is in flight. */
+  turn?: number | null;
+}
+
+export interface ChatAsked extends Promise<ChatAskResult> {
+  readonly id: string;
+}
+
+export interface ChatStoreOptions {
+  /** A persisted state to start from. It goes through `chatRestore`: nothing in it is waiting on anyone. */
+  initial?: ChatState;
+}
+
+export interface ChatStore {
+  /** The current state. The same object until something changes. */
+  get: () => ChatState;
+  /** Calls `listener` synchronously with the new state after every change, once per state. Returns the unsubscribe function. */
+  subscribe: (listener: (state: ChatState) => void) => () => void;
+  /** Applies a pure change, for example a helper of `chat-model`. Questions are opened with `ask`, not here. */
+  update: (fn: (state: ChatState) => ChatState) => void;
+  /** Opens a question and resolves when it ends. Asked in a turn the reader already stopped, it is cancelled at once. */
+  ask: (question: ChatQuestionInput, options?: ChatAskOptions) => ChatAsked;
+  /** The reader's answer. False (and nothing happens) when it does not fit the question or the question has ended. */
+  answer: (questionId: string, answer: ChatAnswer) => boolean;
+  /** The asker takes an open question back (what an aborted `signal` does). False when it is not open. */
+  withdraw: (questionId: string) => boolean;
+  /** The page of a URL question reported it is finished: the question becomes answered. */
+  complete: (questionId: string) => boolean;
+  /** Ends a URL question that is still waiting for its page, without a claim about what happened there. */
+  dismiss: (questionId: string) => boolean;
+  /** Starts a turn with what the reader sent and returns its number, unique for the life of the store. */
+  startTurn: (parts: ChatPart[]) => number;
+  /** Ends a turn. `cancelled` and an error also cancel the questions opened during that turn. */
+  endTurn: (turn: number, end: ChatEnd) => void;
+  /** The reader pressed Stop: cancels every open options question, and the other questions of turns in flight. */
+  stop: () => void;
+  /** The connection is gone: withdraws every open question, stops what was running and says so in a failed notice. */
+  close: (reason?: string) => void;
+  /** Starts over, from `initial` or empty. Pending questions are withdrawn first. */
+  reset: (initial?: ChatState) => void;
 }
 ```
 
@@ -845,7 +1622,7 @@ export interface BoardHandlers {
 
 ## src/core/ui/button.ts
 
-- `buttonClass` — Classes for a native `<button>`. A plate you press: the hard shadow is its travel and compresses on press.
+- `buttonClass` — Classes for a native `<button>` (or an `<a>` that should look like one). A plate you press: the hard shadow is its travel and compresses on press.
 - `BUTTON_PENDING_CLASS` — The moving-hatch overlay shown inside a pending button.
 - `BUTTON_CONTENT_CLASS`
 - `blockWhilePending` — What a pending button must do with a press: nothing, including the browser's own action. Cancelling the click is what stops a `type="submit"` button from submitting the form again. The button stays focusable (it is `aria-disabled`, not `disabled`), so focus is not thrown away while the work runs. Returns true if it blocked.
@@ -854,9 +1631,79 @@ export interface BoardHandlers {
 export interface ButtonOptions {
   /** `primary` = the one action that moves work forward. Use at most one per view. */
   variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "sm" | "md";
+  /** `icon` and `icon-sm` are square, for a single icon: such a button needs an `aria-label`. */
+  size?: "sm" | "md" | "icon" | "icon-sm";
   /** Shows a moving hatch (work in progress) and blocks presses. */
   pending?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/callout.ts
+
+- `CALLOUT` — Classes for the parts of a Callout. The shell uses them to add an `actions` slot after the text.
+- `calloutRole` — How a callout is announced: something that needs the reader now is an `alert`, anything else a `status`.
+- `calloutHead` — The drawing shared by an inline callout and a toast: an edge bar in the status tone, the status glyph, then the title (with the status name for screen readers, so colour is not the only signal) and the detail.
+- `callout` — A message that stays in the page: what happened, in the status vocabulary. For one that floats and leaves, use a toast.
+
+```ts
+export interface CalloutProps {
+  /** Sets the glyph, the edge colour and how urgently it is announced: `failed` and `blocked` are alerts. */
+  status: Status;
+  title: string;
+  detail?: string;
+  /** `false` writes no `role`: for a callout inside a region whose changes are announced elsewhere. Default true. */
+  live?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/choice.ts
+
+- `CHOICE` — Classes for an option card: a whole bordered row you can press, built on `<label>` around a native radio or checkbox. Chosen is the drawn mark (the radio's square or the checkbox's tick) plus an ink border on a well.
+
+```ts
+export interface ChoiceOptions {
+  /** `radio` (default): one of the cards sharing a `name`. `checkbox`: any number of them. */
+  type?: "radio" | "checkbox";
+  title: string;
+  /** A line under the title saying what choosing this means. */
+  description?: string;
+  class?: string;
+}
+```
+
+## src/core/ui/code-block.ts
+
+- `CODE_INLINE_CLASS` — Classes for code inside a sentence: the mono face on a sunk chip.
+- `codeBlock` — A block of code or command output in a sunk well. It scrolls sideways, and takes focus so the keyboard can scroll it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code.
+- `attachCopy` — Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]` copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for a moment. Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest one answers the click and the others stay out of it. Returns a cleanup function.
+
+```ts
+export interface CodeBlockProps {
+  /** The text, shown exactly as given: nothing is highlighted, trimmed or parsed. */
+  code: string;
+  /** Shown in the header, usually a file path or a command name. */
+  title?: string;
+  /** Shown in the header as a tag: "ts", "bash". */
+  language?: string;
+  /** Accessible name of the code region. Defaults to `title`. */
+  label?: string;
+  /** Wrap long lines instead of scrolling sideways. */
+  wrap?: boolean;
+  /** Adds a copy button to the header. Call `attachCopy` on a parent element to make it work (the shells do). */
+  copy?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/cursor.ts
+
+- `CURSOR_CLASS` — Classes for the blinking block at the end of output that is still being produced. Hide it from assistive technology.
+- `cursor` — The cursor that follows streaming text. Motion means compute: draw it only while output is arriving.
+
+```ts
+export interface CursorProps {
   class?: string;
 }
 ```
@@ -909,16 +1756,130 @@ export interface DataTableProps {
 
 ## src/core/ui/dialog.ts
 
-- `DIALOG` — Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it).
+- `DIALOG` — Classes for a modal built on the native `<dialog>` element (focus trap, Escape and inertness come with it). The header and footer stay in view and the body scrolls. `root` takes `{ side, class }`, or a class string.
 - `isBackdropClick` — True when a click on the dialog element landed on its backdrop, not its content.
+
+```ts
+export type DialogSide = "center" | "right" | "bottom";
+
+export interface DialogOptions {
+  /** `right` = a full-height sheet (full width on a phone); `bottom` = a phone sheet. Default "center". */
+  side?: DialogSide;
+  class?: string;
+}
+```
+
+## src/core/ui/diff.ts
+
+- `diffLines` — Pure helper: the line-by-line difference between two texts, as hunks with `context` unchanged lines around each change (default 3). `null` old text means a new file: every line is an addition. Identical texts give `[]`. Line endings are not compared. A stretch that differs by more than 4,000 lines is reported as one replacement.
+- `diffStat` — Pure helper: how many lines a diff adds and removes.
+- `diff` — A unified diff. Added and removed lines differ by sign, by an edge bar and by a word for screen readers as well as by tone. Long lines scroll sideways inside the well, which takes focus so the keyboard can scroll it.
+
+```ts
+export interface DiffLine {
+  kind: "add" | "remove" | "same";
+  text: string;
+  /** 1-based line number in the old text. Absent on added lines. */
+  oldNo?: number;
+  /** 1-based line number in the new text. Absent on removed lines. */
+  newNo?: number;
+}
+
+export interface DiffHunk {
+  /** First old line the hunk covers; when it covers none (a pure insertion), the line it follows (0 at the top). */
+  oldStart: number;
+  oldLines: number;
+  /** First new line the hunk covers; when it covers none (a pure deletion), the line it follows (0 at the top). */
+  newStart: number;
+  newLines: number;
+  lines: DiffLine[];
+}
+
+export interface DiffProps {
+  /** File the change applies to, shown in the header. */
+  path?: string;
+  /** Ready-made hunks (from `diffLines`, or mapped from a patch). Wins over `oldText` / `newText`. */
+  hunks?: DiffHunk[];
+  /** The text before the change; `null` or omitted for a new file. Used with `newText` when `hunks` is not given. */
+  oldText?: string | null;
+  /** The text after the change. */
+  newText?: string;
+  /** Unchanged lines kept around each change when the diff is computed here. Default 3. */
+  context?: number;
+  /** Accessible name of the scrolling region. Defaults to "Changes to {path}". */
+  label?: string;
+  class?: string;
+}
+```
+
+## src/core/ui/disclosure.ts
+
+- `DISCLOSURE` — Classes for a section that opens and closes, on native `<details>` and `<summary>` (the browser provides the keyboard, the state and find-in-page). Put the `chevron` (the `chevron-right` icon) first inside the summary.
+- `disclosure` — A section that opens and closes, drawn by a view: native `<details>`, the chevron first in the summary, then the `summary` (`data-part="summary"`), then the children in the body (`data-part="body"`). `open: true` is a request, not a state: the renderers open the element when it appears and never close it, so a reader who opened or closed it keeps what they chose while the view is drawn again. For a disclosure an app controls, use the shell component. Restyle the parts from `class`: `[&_[data-part=body]]:pl-0`.
+- `isSummaryPress` — Whether a click that reached a `<summary>` is a press on the row itself. It is not when it landed on a control placed inside the summary (a link, a button), or when a handler has already cancelled it. A shell that answers the press itself, instead of leaving it to the browser, asks this first.
+
+```ts
+export interface DisclosureOptions {
+  /** Whether it is open. Pass it with `onToggle` to control it; leave it out and the element keeps its own state. */
+  open?: boolean;
+  /** Open at first, then left to the reader. Ignored when `open` is set. */
+  defaultOpen?: boolean;
+  class?: string;
+}
+
+export interface DisclosureProps {
+  /** The row that is always visible: text, or drawn content. */
+  summary: VInput;
+  /** Open it now. Left out, the element keeps the state the reader gave it: nothing here ever closes it. */
+  open?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/divider.ts
+
+- `dividerClass` — Classes for a plain hairline rule on a native `<hr>`.
+- `DIVIDER` — Classes for a rule with a caption in the middle ("Today", "Earlier"): an element with `role="separator"`.
+
+```ts
+export interface DividerOptions {
+  class?: string;
+}
+```
+
+## src/core/ui/empty-state.ts
+
+- `EMPTY_STATE` — Classes for the parts of an EmptyState: a dotted field (dots = waiting / capacity) with the text on chips of the ground colour so it stays readable. Standing on a well, pass `bg-sunk`: the chips follow.
+- `emptyStateHead` — The title and detail of an empty state. The shell appends an `actions` slot after them.
+- `emptyState` — What a region shows when it has nothing to show yet. Static: waiting is not work, so nothing moves.
+
+```ts
+export interface EmptyStateProps {
+  /** What is missing, in a few words: "No runs yet". */
+  title: string;
+  /** One sentence on why, or what to do next. */
+  detail?: string;
+  class?: string;
+}
+```
 
 ## src/core/ui/field.ts
 
-- `inputClass` — Classes for a native `<input>`.
-- `textareaClass` — Classes for a native `<textarea>`.
+- `CONTROL_FRAME` — The frame every text control draws: radius, hairline, surface, and the hairline answering the pointer.
+- `CONTROL_BARE` — What the element you type in needs once something else draws its frame: no outline of its own, a muted placeholder.
+- `CONTROL_AUTOSIZE` — A text area that sizes itself to its content, up to a limit. Where `field-sizing` is not supported it stays at its `rows`.
+- `controlBorder` — The hairline's tone. A failing control keeps the fail tone under the pointer: hovering must not take the one mark of the failure away.
+- `inputClass` — Classes for a native `<input>`. A `readonly` one sits in a well: you can copy from it, not type in it.
+- `textareaClass` — Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to.
 - `SELECT` — Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it.
 - `CHECKBOX` — Classes for a checkbox built on `<label><input type="checkbox">`. The mark is a drawn tick, not a colour change alone.
-- `FIELD` — Classes for a labelled form row: label, control, then a hint or an error.
+- `FIELD` — Classes for a labelled form row: label, one control, then a hint or an error. A single Checkbox or Switch carries its own label and does not need a Field; a set of them, or of radios, goes in a `Fieldset`.
+- `requiredMark` — The mark after the label of a required field: an asterisk to the eye, the word to a screen reader.
+- `fieldIds` — The ids a field's parts use, from one unique base (React `useId()`, Svelte `$props.id()`).
+- `fieldNoteId` — The id of the message a field shows, to describe its control with: the error replaces the hint.
+- `joinIds` — Join ids into one `aria-describedby` value, skipping the missing ones; `undefined` when none is left.
+- `fieldControl` — The control a field labels: the first input, select, text area or switch inside `root`, else the first button. A `<label>` names only a native control, so a switch built on a `<div>` still needs its own `aria-labelledby`.
+- `wireField` — Connect a field's label and message to the control inside `root`, whoever rendered it: the control gets an `id` if it has none, the field's own `<label>` (a direct child of `root`) points at it, and the hint or error id is added to its `aria-describedby` next to what is already there. Follows the control when it is replaced. The cleanup takes out only what this added.
 
 ```ts
 export interface InputOptions {
@@ -927,15 +1888,175 @@ export interface InputOptions {
   size?: "sm" | "md";
   class?: string;
 }
+
+export interface TextareaOptions extends Omit<InputOptions, "size"> {
+  /** Grows with its text, from one line (the height of an Input) to about nine, then scrolls. No drag handle. */
+  autosize?: boolean;
+}
+
+export interface FieldOptions {
+  label: string;
+  /** Helper text under the control. It describes the control (`aria-describedby`); it is not part of its name. */
+  hint?: string;
+  /** Validation message; replaces the hint and is announced. Also set `invalid` on the control. */
+  error?: string;
+  /** Shows the required mark after the label. It does not set `required` on the control: do that yourself. */
+  required?: boolean;
+  class?: string;
+}
+
+export interface FieldIds {
+  control: string;
+  hint: string;
+  error: string;
+}
+
+export interface FieldNotes {
+  hasHint?: boolean;
+  hasError?: boolean;
+}
+```
+
+## src/core/ui/fieldset.ts
+
+- `onFormReset` — Run `onReset` when the form that owns `fieldset` is reset and nothing cancelled it. Native controls go back to their defaults by themselves; this is for a shell that also holds the chosen value in state, which the browser does not know about. Returns a cleanup.
+- `FIELDSET` — Classes for a labelled set of controls on a native `<fieldset>`: radios, checkboxes, option cards. It looks like a Field (same label, hint and error) because it is the same idea for more than one control.
+
+```ts
+export type FieldsetOrientation = "vertical" | "horizontal";
+
+export interface FieldsetOptions {
+  /** The group's name, in its `<legend>`. */
+  label: string;
+  /** Helper text under the group. It describes the group (`aria-describedby`). */
+  hint?: string;
+  /** Validation message; replaces the hint and is announced. */
+  error?: string;
+  /** Shows the required mark after the label. It does not make any control inside required. */
+  required?: boolean;
+  /** Disables every control inside, natively. */
+  disabled?: boolean;
+  /** `vertical` (default) stacks the controls; `horizontal` puts them in a row that wraps. */
+  orientation?: FieldsetOrientation;
+  class?: string;
+}
+```
+
+## src/core/ui/follow.ts
+
+- `followClass` — Classes for a scroll container that follows its end (`attachFollow`): focusable, so the keyboard can scroll it.
+- `scrollToEnd` — Scroll a container to its end. `smooth` glides there, unless the reader asked for reduced motion. A container that `attachFollow` looks after is pinned again at once, so it keeps following while it glides.
+- `scrollIntoViewWithin` — Bring `target` into view inside the scroll container `el` with the least movement: nothing moves if it is already in view, and something taller than the container shows its start. It never glides. A container that `attachFollow` looks after stops following if this leaves its end, so new output does not pull the reader away.
+- `attachFollow` — Keep a scroll container at its end while the reader is at the end: a transcript or a log that follows new output. It starts pinned and scrolled to the end, and follows new children, text that grows inside an existing child and late layout changes (an image loading). A reader who scrolls up is left alone until they return to the end, the content shrinks back to where they are, or `scrollToEnd` is called. A reader who opens or closes a disclosure (`<details>`) inside it is not carried to the end of what they opened. Returns a cleanup function.
+
+```ts
+export interface FollowOptions {
+  /** Called when the reader leaves the end (false) or comes back to it (true). Not called for the initial state. */
+  onPinnedChange?: (pinned: boolean) => void;
+  /** How many pixels from the end still count as "at the end". Default 24, at least 1. Read at every check, so it may be a getter. */
+  threshold?: number;
+  /** While this returns true, new content does not move the reader (they are answering a question, say). Following resumes at the next change after it returns false. */
+  hold?: () => boolean;
+}
+```
+
+## src/core/ui/frame.ts
+
+- `FRAME` — Classes for a full-height app layout in which exactly one region scrolls: a bar on top, an optional aside, and a main column made of a scrolling region with a dock pinned under it (a transcript above a composer). The safe-area paddings take effect when the page's viewport meta tag has `viewport-fit=cover`.
+
+```ts
+export type FrameSide = "left" | "right";
+
+export type FrameContainer = "prose" | "page";
+```
+
+## src/core/ui/icon.ts
+
+- `ICONS` — Path data for every icon, drawn by hand for a 12×12 viewBox: one stroke of 1.5 in `currentColor`, square caps, mitred joins, no fills. Draw one with `icon()`; add to the set by adding a name to `IconName` and a path here.
+- `icon` — One icon from `ICONS`, in the current text colour. Next to text it is decoration; alone it needs a `label`.
+
+```ts
+export type IconName = "check" | "close" | "chevron-down" | "chevron-right" | "chevron-up" | "arrow-up" | "arrow-down" | "send" | "stop" | "plus" | "minus" | "copy" | "attach" | "search" | "more" | "external" | "warning" | "info" | "file" | "folder" | "terminal" | "edit" | "refresh" | "question";
+
+export interface IconProps {
+  name: IconName;
+  /** Accessible name. Without one the icon is decoration and hidden from assistive technology. */
+  label?: string;
+  /** Side of the square in pixels. Default 12, the size the paths are drawn for. */
+  size?: 12 | 14 | 16;
+  class?: string;
+}
 ```
 
 ## src/core/ui/identity-plate.ts
 
-- `identityPlate` — A 4×4 punched plate derived from a name, so workers are recognisable without avatars.
+- `identityPlate` — A 4×4 punched plate derived from a name, so workers are recognisable without avatars. Decoration: show the name too.
+
+```ts
+export interface IdentityPlateProps {
+  /** Seeds the pattern: the same name always draws the same plate. */
+  name: string;
+  /** Working right now: the plate turns signal. */
+  active?: boolean;
+  /** `md` (32 px) stands beside a name and role; `sm` (14 px) sits inline with small text. Default `md`. */
+  size?: "sm" | "md";
+  class?: string;
+}
+```
+
+## src/core/ui/input-group.ts
+
+- `inputGroupControlClass` — Classes for the control inside an input group: a bare `<input>` or `<textarea>` with no frame of its own, because the group draws it. `<input className={inputGroupControlClass()} />`.
+- `pressInputGroup` — Send a press on the frame or on a plain addon (an icon, a unit) to the control, as a press on the padding of a real input puts the caret in it. Something in an addon that takes a press itself (a button, a link) is left alone, and so is a press a handler before this one has cancelled. The shells call it from the root's `mousedown`.
+- `INPUT_GROUP` — Classes for an input group: one frame around a bare control and the things attached to it (a leading icon, a unit, a trailing button). The frame takes the focus ring when the control has focus, dims when the control is disabled and turns into a well when it is `readonly`; a button in an addon keeps its own ring and disabled look. A press anywhere else in the frame goes to the control (`pressInputGroup`).
+
+```ts
+export interface InputGroupOptions {
+  /** Draws the frame in the fail tone. Also set `aria-invalid` on the control inside. */
+  invalid?: boolean;
+  size?: "sm" | "md";
+  class?: string;
+}
+
+export interface InputGroupControlOptions {
+  /** For a `<textarea>`: one line tall, growing with its text to about nine lines, then scrolling. */
+  multiline?: boolean;
+  class?: string;
+}
+
+export interface InputGroupPress {
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
+  button: number;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+}
+```
 
 ## src/core/ui/kbd.ts
 
 - `KBD_CLASS` — Classes for a keyboard key.
+
+## src/core/ui/key-values.ts
+
+- `keyValues` — A list of facts as a native `<dl>`: run metadata, tool arguments, a spec sheet.
+
+```ts
+export interface KeyValueItem {
+  label: string;
+  /** Already formatted. */
+  value: string;
+  /** Sets the value in the tabular mono face: numbers, ids, paths. */
+  numeric?: boolean;
+}
+
+export interface KeyValuesProps {
+  items: KeyValueItem[];
+  /** `rows` (default) = one pair per line, value at the right; `inline` = pairs side by side, label above value. */
+  layout?: "rows" | "inline";
+  class?: string;
+}
+```
 
 ## src/core/ui/log-stream.ts
 
@@ -963,6 +2084,122 @@ export interface LogStreamProps {
 }
 ```
 
+## src/core/ui/markdown.ts
+
+- `safeHref` — The link target to use for `url`, or `null` when it must not become a link. Allowed: `http:`, `https:`, `mailto:` (in any letter case) and relative or fragment targets. Refused: every other scheme (`javascript:`, `data:`, `vbscript:`, `file:` …), anything containing a control character, and a relative target whose first segment holds a colon. Surrounding whitespace is dropped and spaces are percent-encoded.
+- `safeImageSrc` — The image source to use for `url`, or `null` when it must not be loaded. Allowed: `http:`, `https:` and `data:image/png|jpeg|gif|webp`. Everything else, relative paths and SVG data included, is refused.
+- `parseMarkdown` — Read Markdown into a tree of blocks. Understands paragraphs, `#` headings, fenced and indented code, block quotes, ordered, unordered and task lists, thematic breaks and GFM tables; inside them code spans, emphasis, strong, `~~strikethrough~~`, links, autolinks, bare URLs, images, backslash escapes, the common entities and hard line breaks. Raw HTML is text. Link and image targets are already vetted (`safeHref`, `safeImageSrc`). The text may stop anywhere: an unclosed fence is an open code block, an unclosed emphasis or link is the characters as typed, and a table without its delimiter row is a paragraph. Never throws.
+- `markdownParser` — A parser that remembers. Hand it a text, then the same text with more at the end (a message that is arriving), and it reads only the end again: the blocks that can no longer change are the very same objects as last time, so whatever was drawn for them can be kept. Any other text is read from the start. Same result as `parseMarkdown`.
+- `markdown` — Markdown as long-form text: a `prose` block of paragraphs, headings, lists, quotes, tables and code. Built for agent output, so the text is untrusted and may be half-arrived: raw HTML is shown as text, only `http:`, `https:`, `mailto:` and relative links become links, and every prefix of a message draws. Headings are `role="heading"` paragraphs starting at `level`, never fixed `h1`…`h6`. Fenced code is a `codeBlock`. A text that continues one drawn before (a message arriving) is read from where it last settled, and its settled blocks are the same VNodes.
+
+```ts
+export interface MdText {
+  kind: "text";
+  text: string;
+}
+
+export interface MdCode {
+  kind: "code";
+  text: string;
+}
+
+export interface MdEmphasis {
+  kind: "em" | "strong" | "del";
+  children: MdInline[];
+}
+
+export interface MdLink {
+  kind: "link";
+  /** Already vetted by `safeHref`: a link with any other target is never made. */
+  href: string;
+  title?: string;
+  children: MdInline[];
+}
+
+export interface MdImage {
+  kind: "image";
+  /** Already vetted by `safeImageSrc`: an image with any other source becomes its `alt` text. */
+  src: string;
+  alt: string;
+  title?: string;
+}
+
+export interface MdBreak {
+  kind: "break";
+}
+
+export type MdInline = MdText | MdCode | MdEmphasis | MdLink | MdImage | MdBreak;
+
+export interface MdParagraph {
+  kind: "paragraph";
+  children: MdInline[];
+}
+
+export interface MdHeading {
+  kind: "heading";
+  /** Number of `#`, 1–4; deeper headings are read as 4. */
+  depth: number;
+  children: MdInline[];
+}
+
+export interface MdCodeBlock {
+  kind: "code";
+  code: string;
+  /** First word after the opening fence: "ts", "bash". */
+  language?: string;
+  /** The closing fence has not arrived: the block runs to the end of the text. */
+  open?: boolean;
+}
+
+export interface MdQuote {
+  kind: "quote";
+  children: MdBlock[];
+}
+
+export interface MdItem {
+  /** Set on a task-list item: `[x]` is true, `[ ]` is false. */
+  checked?: boolean;
+  children: MdBlock[];
+}
+
+export interface MdList {
+  kind: "list";
+  ordered: boolean;
+  /** Number of the first item of an ordered list. */
+  start?: number;
+  /** No blank lines between or inside the items: their paragraphs are drawn without paragraph spacing. */
+  tight: boolean;
+  items: MdItem[];
+}
+
+export interface MdRule {
+  kind: "rule";
+}
+
+export type MdAlign = "left" | "center" | "right" | null;
+
+export interface MdTable {
+  kind: "table";
+  /** One entry per column. */
+  align: MdAlign[];
+  head: MdInline[][];
+  /** Every row has exactly as many cells as `head`. */
+  rows: MdInline[][][];
+}
+
+export type MdBlock = MdParagraph | MdHeading | MdCodeBlock | MdQuote | MdList | MdRule | MdTable;
+
+export interface MarkdownProps {
+  /** Markdown source. It may stop anywhere: an unfinished fence, link or table is a normal input. */
+  text: string;
+  /** Heading level a `#` heading gets; `##` is one deeper, and so on. Default 3. */
+  level?: number;
+  /** More text is on its way: draws the blinking cursor at the end of the last block. */
+  live?: boolean;
+  class?: string;
+}
+```
+
 ## src/core/ui/menu.ts
 
 - `menu` — A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work.
@@ -978,6 +2215,10 @@ export interface MenuItem {
   /** A destructive action: fail tone. */
   danger?: boolean;
   disabled?: boolean;
+  /** A choice rather than an action (the current mode or model): true draws a tick, false keeps its place empty. */
+  checked?: boolean;
+  /** Start a new group: a rule is drawn before this item. */
+  separator?: boolean;
 }
 
 export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
@@ -986,6 +2227,8 @@ export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
   items: MenuItem[];
   /** Which edge of the trigger the menu lines up with. Default "start". */
   align?: "start" | "end";
+  /** Which way the menu opens. Use "top" when the trigger sits in a bottom dock. Default "bottom". */
+  side?: "bottom" | "top";
   class?: string;
 }
 ```
@@ -1030,6 +2273,20 @@ export interface NumberTickerProps {
 
 - `PANEL` — Classes for the parts of a Panel: a hairline sheet with registration ticks in the corners.
 
+```ts
+export interface PanelOptions {
+  /** Remove body padding (for tables, logs and full-bleed charts). */
+  flush?: boolean;
+  /** Adds paper grain to the surface. */
+  grain?: boolean;
+  /** The body takes the height the header and footer leave, so a panel stretched by a grid has no dead space. */
+  fill?: boolean;
+  /** The body scrolls and the header and footer stay put. Give the panel a height (`class="h-64"`). Implies `fill`. */
+  scroll?: boolean;
+  class?: string;
+}
+```
+
 ## src/core/ui/pipeline.ts
 
 - `pipeline` — The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.
@@ -1046,6 +2303,186 @@ export interface PipelineStage {
 export interface PipelineProps {
   stages: PipelineStage[];
   size?: "sm" | "md";
+  class?: string;
+}
+```
+
+## src/core/ui/prose.ts
+
+- `PROSE_CLASS` — Class for long-form text such as rendered Markdown: 14 px sans on a 24 px line with a steady vertical rhythm. It styles descendants by element (`p`, `ul` / `ol` / `li` including nested and task-list items, `blockquote`, `a`, `strong`, `em`, `del`, inline `code`, `hr`, `img`, `table` / `th` / `td`) and headings by attribute (`data-heading="1"` … `"4"` on any element, so a heading level is never hard-coded). Every rule has zero specificity: a utility class on an element inside always wins. Defined in `billet.css`.
+- `LINK_CLASS` — Classes for a text link outside `prose`: ink with a hairline underline that darkens on hover.
+
+## src/core/ui/radio.ts
+
+- `RADIO` — Classes for a radio built on `<label><input type="radio">`. The frame is square like the checkbox (nothing in Billet is round); what tells them apart is the mark: an inner square here, a tick there.
+
+```ts
+export interface RadioOption {
+  /** What the form submits and `onChange` reports. */
+  value: string;
+  label: string;
+  /** A second, quieter line under the label. */
+  detail?: string;
+  disabled?: boolean;
+}
+
+export interface RadioGroupOptions extends FieldsetOptions {
+  /** The form field name the radios share; it is also what makes them one group for the arrow keys. */
+  name: string;
+  options: RadioOption[];
+  /** The chosen value. Leave it out and the group keeps its own state, starting from `defaultValue`. */
+  value?: string;
+  defaultValue?: string;
+}
+```
+
+## src/core/ui/schema-fields.ts
+
+- `schemaFields` — Turns the form schema an agent sends (an object schema with flat, primitive `properties`) into fields, in the schema's key order. It never throws: anything that is not such a schema gives `[]`, and a property it cannot draw becomes an `unsupported` field that says why.
+- `readSchemaValue` — Reads one field: what goes into the answer under which key, or why it cannot be sent. Every rule of the field is checked here and nowhere else. An empty optional field gives no key at all; a boolean always gives its key.
+- `readSchemaValues` — Reads a whole form. A field with no entry in `raw` is read as an empty control.
+
+```ts
+export interface SchemaChoice {
+  value: string;
+  label: string;
+  detail?: string;
+}
+
+export interface SchemaOther {
+  key: string;
+  label: string;
+  detail?: string;
+}
+
+export type SchemaFormat = "email" | "uri" | "date" | "date-time";
+
+export interface TextField {
+  type: "text";
+  key: string;
+  /** The field's title, or its key when the schema gave none. */
+  label: string;
+  detail?: string;
+  required: boolean;
+  format?: SchemaFormat;
+  /** Counted in characters as a person sees them (code points). */
+  minLength?: number;
+  maxLength?: number;
+  /** A JSON-Schema pattern: an unanchored search, not the whole value. */
+  pattern?: string;
+  default?: string;
+}
+
+export interface NumberField {
+  type: "number";
+  key: string;
+  label: string;
+  detail?: string;
+  required: boolean;
+  /** Whole numbers only. */
+  integer: boolean;
+  /** Inclusive. */
+  min?: number;
+  /** Inclusive. */
+  max?: number;
+  default?: number;
+}
+
+export interface BooleanField {
+  type: "boolean";
+  key: string;
+  label: string;
+  detail?: string;
+  /** A boolean is always answered (true or false), so this only says the key must be present. */
+  required: boolean;
+  default?: boolean;
+}
+
+export interface SelectField {
+  type: "select";
+  key: string;
+  label: string;
+  detail?: string;
+  required: boolean;
+  options: SchemaChoice[];
+  default?: string;
+  /** Set when the form offers "Other" with free text next to the options. */
+  other?: SchemaOther;
+}
+
+export interface MultiselectField {
+  type: "multiselect";
+  key: string;
+  label: string;
+  detail?: string;
+  required: boolean;
+  options: SchemaChoice[];
+  /** Fewest choices allowed; a chosen Other counts as one. */
+  minItems?: number;
+  /** Most choices allowed; a chosen Other counts as one. */
+  maxItems?: number;
+  default?: string[];
+  other?: SchemaOther;
+}
+
+export interface UnsupportedField {
+  type: "unsupported";
+  key: string;
+  label: string;
+  required: boolean;
+  /** Why, in words a person can read. */
+  reason: string;
+}
+
+export type SchemaField = TextField | NumberField | BooleanField | SelectField | MultiselectField | UnsupportedField;
+
+export type SchemaValue = string | number | boolean | string[];
+
+export interface SchemaRaw {
+  value: string | boolean | string[];
+  /** The text typed next to "Other". Ignored unless `otherChosen`. */
+  other?: string;
+  /** True when "Other" is the chosen radio, or a ticked checkbox. */
+  otherChosen?: boolean;
+}
+
+export interface SchemaRead {
+  values: Record<string, SchemaValue>;
+  /** Why the field cannot be sent as it is; absent when it is fine. */
+  error?: string;
+}
+
+export interface SchemaReadAll {
+  values: Record<string, SchemaValue>;
+  valid: boolean;
+  errors: Record<string, string>;
+}
+```
+
+## src/core/ui/segmented.ts
+
+- `SEGMENTED` — Classes for a segmented control: native radios in a `<fieldset>`, drawn as joined hairline cells. The chosen cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal. A forced-colours mode repaints every cell alike, so there the chosen one is underlined.
+
+```ts
+export interface SegmentedOption {
+  /** What the form submits and `onChange` reports. */
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface SegmentedOptions {
+  /** Names the group for screen readers; it is not shown. */
+  label: string;
+  /** The form field name the cells share. */
+  name: string;
+  options: SegmentedOption[];
+  /** The chosen value. Leave it out and the control keeps its own state, starting from `defaultValue`. */
+  value?: string;
+  defaultValue?: string;
+  size?: "sm" | "md";
+  /** Disables every cell, natively. */
+  disabled?: boolean;
   class?: string;
 }
 ```
@@ -1109,7 +2546,7 @@ export interface StatusLampProps {
 
 ## src/core/ui/tabs.ts
 
-- `TABS` — Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre.
+- `TABS` — Classes for tabs. The selected tab carries `data-selected`; its marker grows from the centre. A list wider than its container scrolls sideways, so the rule under it is drawn inside the list and the focus ring inside the tab: neither can be clipped by the scroll box.
 - `nextTabIndex` — Roving-focus arithmetic for a tab list: which index a key press moves to (or null to ignore the key).
 - `resolveTab` — Which tab is current: the wanted one if it exists and is enabled, otherwise the first enabled tab, so the list always has a keyboard entry point. `undefined` only when every tab is disabled or there are none.
 
@@ -1124,7 +2561,7 @@ export type TextureKind = "hatch" | "hatch-dense" | "cross" | "dots" | "grid";
 ## src/core/ui/toast.ts
 
 - `createToaster` — A framework-free store for notifications. Create one per app, call `push` from anywhere, render it with the shell's `Toaster`. `max` (at least 1, default 4) is how many show at once; the oldest makes way.
-- `toastList` — The stack of toasts. Each has a dismiss button carrying `data-dismiss`; the shell wires the click.
+- `toastList` — The stack of toasts: callouts that float and leave. Each has a dismiss button carrying `data-dismiss`; the shell wires the click.
 
 ```ts
 export interface Toast {

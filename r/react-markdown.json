@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-markdown",
+  "type": "registry:item",
+  "title": "react-markdown",
+  "description": "markdown for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-markdown",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/markdown.tsx",
+      "type": "registry:file",
+      "target": "billet/react/markdown.tsx",
+      "content": "import { markdown, type MarkdownProps as CoreMarkdownProps } from \"../core/ui/markdown\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type MarkdownProps = ReactProps<CoreMarkdownProps>;\nexport const Markdown = ({ className, ...p }: MarkdownProps) => render(markdown({ ...p, class: className }));\n"
+    }
+  ]
+}

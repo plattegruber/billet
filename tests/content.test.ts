@@ -3,14 +3,14 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STATUSES } from "../src/core/status";
-import { toHtml, type VNode } from "../src/core/vnode";
+import { h, toHtml, type VNode } from "../src/core/vnode";
 import { agentCard } from "../src/core/ui/agent-card";
 import { buttonClass } from "../src/core/ui/button";
 import { CALLOUT, callout, calloutRole } from "../src/core/ui/callout";
 import { attachCopy, CODE_INLINE_CLASS, codeBlock } from "../src/core/ui/code-block";
 import { cursor, CURSOR_CLASS } from "../src/core/ui/cursor";
 import { diff, diffLines, diffStat, type DiffHunk } from "../src/core/ui/diff";
-import { DISCLOSURE, isSummaryPress } from "../src/core/ui/disclosure";
+import { DISCLOSURE, disclosure, isSummaryPress } from "../src/core/ui/disclosure";
 import { DIVIDER, dividerClass } from "../src/core/ui/divider";
 import { EMPTY_STATE, emptyState } from "../src/core/ui/empty-state";
 import { icon, ICONS, type IconName } from "../src/core/ui/icon";
@@ -231,6 +231,19 @@ describe("callout", () => {
   });
   it("leaves the detail out when there is none", () => {
     expect(mount(callout({ status: "done", title: "Saved" })).querySelector('[data-part="detail"]')).toBeNull();
+  });
+  it("`live: false` writes no role at all (the region around it does the announcing); anything else keeps it", () => {
+    for (const status of ["failed", "blocked", "running", "done"] as const) {
+      const quiet = callout({ status, title: "T", live: false });
+      expect("role" in quiet.attrs && quiet.attrs.role !== undefined, status).toBe(false);
+      expect(toHtml(quiet), status).not.toContain("role=");
+      expect(callout({ status, title: "T", live: true }).attrs.role, status).toBe(calloutRole(status));
+    }
+    // and nothing else about it changes
+    const strip = (html: string) => html.replace(/ role="[a-z]+"/, "");
+    expect(toHtml(callout({ status: "failed", title: "T", detail: "D", live: false }))).toBe(
+      strip(toHtml(callout({ status: "failed", title: "T", detail: "D" }))),
+    );
   });
 });
 
@@ -968,6 +981,35 @@ describe("recipes", () => {
     expect(DISCLOSURE.chevron).toContain("[details[open]>summary>&]:rotate-90");
     expect(DISCLOSURE.chevron).toContain("duration-150");
     expect(DISCLOSURE.root("mt-2")).toContain("mt-2");
+  });
+  it("disclosure(): native details, chevron first, the summary and the body as parts, and `open` only as a request", () => {
+    const root = mount(disclosure({ summary: "Raw input", class: "mt-2" }, h("p", null, "one"), "two"));
+    const el = root.firstElementChild as HTMLDetailsElement;
+    expect(el.tagName).toBe("DETAILS");
+    expect(el.open).toBe(false);
+    expect(el.hasAttribute("open")).toBe(false);
+    expect(classes(el)).toContain("mt-2");
+    const summary = el.firstElementChild!;
+    expect(summary.tagName).toBe("SUMMARY");
+    expect(summary.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(summary.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+    expect(summary.querySelector('[data-part="summary"]')?.textContent).toBe("Raw input");
+    expect(summary.textContent).toBe("Raw input");
+    const body = el.querySelector(':scope > [data-part="body"]')!;
+    expect(body.textContent).toBe("onetwo");
+    expect(body.previousElementSibling).toBe(summary);
+
+    expect("open" in disclosure({ summary: "S", open: true }).attrs).toBe(true);
+    expect("open" in disclosure({ summary: "S", open: false }).attrs).toBe(false);
+    expect("open" in disclosure({ summary: "S" }).attrs).toBe(false);
+    expect(toHtml(disclosure({ summary: "S", open: true }))).toMatch(/^<details [^>]*\bopen\b/);
+    // false is "no request", the same as leaving it out: nothing here closes a disclosure
+    expect(toHtml(disclosure({ summary: "S", open: false }))).toBe(toHtml(disclosure({ summary: "S" })));
+  });
+  it("disclosure(): the summary may be drawn content, and an empty body is still a body", () => {
+    const root = mount(disclosure({ summary: [h("b", null, "Read"), " src/app.ts"] }));
+    expect(root.querySelector('[data-part="summary"]')?.innerHTML).toBe("<b>Read</b> src/app.ts");
+    expect(root.querySelector('[data-part="body"]')?.childNodes.length).toBe(0);
   });
   it("disclosure: a press on the summary row is the row's; a press on a control inside it is the control's", () => {
     const root = document.createElement("div");

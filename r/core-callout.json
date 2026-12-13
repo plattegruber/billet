@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-callout",
+  "type": "registry:item",
+  "title": "core-callout",
+  "description": "Framework-free drawing and logic for callout.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core",
+    "@billet/core-status-lamp"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/callout.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/callout.ts",
+      "content": "import { cn } from \"../cn\";\nimport { STATUS_META, TONE_TEXT, type Status } from \"../status\";\nimport { h, type VNode } from \"../vnode\";\nimport { statusGlyph } from \"./status-lamp\";\n\nexport interface CalloutProps {\n  /** Sets the glyph, the edge colour and how urgently it is announced: `failed` and `blocked` are alerts. */\n  status: Status;\n  title: string;\n  detail?: string;\n  /** `false` writes no `role`: for a callout inside a region whose changes are announced elsewhere. Default true. */\n  live?: boolean;\n  class?: string;\n}\n\n/** Exceptions get a border in their tone; healthy states keep the hairline. */\nconst CALLOUT_BORDER: Partial<Record<Status, string>> = { failed: \"border-fail\", blocked: \"border-warn\" };\n\n/** Classes for the parts of a Callout. The shell uses them to add an `actions` slot after the text. */\nexport const CALLOUT = {\n  root: (status: Status, className?: string) =>\n    cn(\n      \"relative flex items-start gap-2.5 rounded-sm border bg-surface py-2.5 pr-3 pl-3.5\",\n      CALLOUT_BORDER[status] ?? \"border-line\",\n      className,\n    ),\n  bar: \"absolute inset-y-0 left-0 w-1 bg-current\",\n  glyph: \"mt-1 size-3 shrink-0\",\n  body: \"min-w-0 flex-1\",\n  title: \"text-sm leading-5 font-medium text-ink\",\n  detail: \"text-xs leading-5 text-ink-2\",\n  actions: \"flex shrink-0 flex-wrap items-center gap-2 self-center\",\n};\n\n/** How a callout is announced: something that needs the reader now is an `alert`, anything else a `status`. */\nexport function calloutRole(status: Status): \"alert\" | \"status\" {\n  return status === \"failed\" || status === \"blocked\" ? \"alert\" : \"status\";\n}\n\n/**\n * The drawing shared by an inline callout and a toast: an edge bar in the status tone, the status glyph, then the\n * title (with the status name for screen readers, so colour is not the only signal) and the detail.\n */\nexport function calloutHead({ status, title, detail }: Omit<CalloutProps, \"class\" | \"live\">): VNode[] {\n  const meta = STATUS_META[status];\n  const tone = TONE_TEXT[meta.tone === \"neutral\" ? \"info\" : meta.tone];\n  return [\n    h(\"span\", { \"aria-hidden\": \"true\", class: cn(CALLOUT.bar, tone) }),\n    h(\"svg\", { viewBox: \"0 0 12 12\", \"aria-hidden\": \"true\", class: cn(CALLOUT.glyph, tone) }, statusGlyph(status)),\n    h(\n      \"div\",\n      { class: CALLOUT.body },\n      h(\n        \"div\",\n        { \"data-part\": \"title\", class: CALLOUT.title },\n        h(\"span\", { class: \"sr-only\" }, `${meta.label}: `),\n        title,\n      ),\n      detail && h(\"div\", { key: \"detail\", \"data-part\": \"detail\", class: CALLOUT.detail }, detail),\n    ),\n  ];\n}\n\n/** A message that stays in the page: what happened, in the status vocabulary. For one that floats and leaves, use a toast. */\nexport function callout({ class: className, live = true, ...props }: CalloutProps): VNode {\n  return h(\n    \"div\",\n    { role: live ? calloutRole(props.status) : undefined, class: CALLOUT.root(props.status, className) },\n    calloutHead(props),\n  );\n}\n"
+    }
+  ]
+}

@@ -9,12 +9,12 @@ export interface ScrollFollowProps extends FollowOptions, ComponentProps<"div"> 
  * A scroll container that stays at its end while the reader is there: a transcript, a feed. Give it a height, or
  * put it in an `AppFrame` with `scroll={false}`. Pass the element (`ref`) to `scrollToEnd` to bring the reader back.
  */
-export function ScrollFollow({ label, onPinnedChange, threshold, className, ref, ...props }: ScrollFollowProps) {
+export function ScrollFollow({ label, onPinnedChange, threshold, hold, className, ref, ...props }: ScrollFollowProps) {
   const el = useRef<HTMLDivElement | null>(null);
-  // The controller reads these when it needs them, so a new callback or threshold does not start it over:
+  // The controller reads these when it needs them, so a new callback, threshold or hold does not start it over:
   // attaching again would pull a reader who had scrolled up back to the end.
   const latest = useRef<FollowOptions>({});
-  latest.current = { onPinnedChange, threshold };
+  latest.current = { onPinnedChange, threshold, hold };
   useEffect(
     () =>
       attachFollow(el.current!, {
@@ -22,6 +22,7 @@ export function ScrollFollow({ label, onPinnedChange, threshold, className, ref,
           return latest.current.threshold;
         },
         onPinnedChange: (pinned) => latest.current.onPinnedChange?.(pinned),
+        hold: () => latest.current.hold?.() === true,
       }),
     [],
   );

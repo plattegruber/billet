@@ -169,6 +169,21 @@ describe("svelte Tabs", () => {
     flushSync();
     expect(panel(el)).toBe("Panel a");
   });
+  it("an arrow key brings the tab it moves to into view, for a list that scrolls sideways", () => {
+    const { el } = svelte(TabsFixture);
+    const [a, b] = el.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    // jsdom has no layout, so the call is what can be seen: on the tab that took focus, and only as far as needed
+    const revealed: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      revealed.push([this, options]);
+    };
+    cleanups.push(() => delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView);
+    a.focus();
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flushSync();
+    expect(document.activeElement).toBe(b);
+    expect(revealed).toEqual([[b, { block: "nearest", inline: "nearest" }]]);
+  });
 });
 
 describe("svelte Tooltip", () => {

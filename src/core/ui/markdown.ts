@@ -773,12 +773,23 @@ interface Budget {
   padding: number;
 }
 
-/** `last`: the final line of `lines` is the final line of the whole text, so more may be on its way. */
+/** Where each block of a parse began and what was left of the budget there: enough to read on from that block later. */
+interface Marks {
+  start: number[];
+  padding: number[];
+}
+
+/**
+ * `last`: the final line of `lines` is the final line of the whole text, so more may be on its way.
+ * `marks` and `from` (top level only): note where each block begins, and begin reading at a line a block began on.
+ */
 function parseBlocks(
   lines: string[],
   depth: number,
   budget: Budget,
   last: boolean,
+  marks?: Marks,
+  from = 0,
 ): { blocks: MdBlock[]; spaced: boolean } {
   const blocks: MdBlock[] = [];
   const containers = depth < MAX_DEPTH;
@@ -786,7 +797,7 @@ function parseBlocks(
   let spaced = false;
   let gap = false;
   const n = lines.length;
-  let i = 0;
+  let i = from;
   while (i < n) {
     const line = lines[i];
     if (isBlank(line)) {
@@ -796,6 +807,10 @@ function parseBlocks(
     }
     if (gap) spaced = true;
     gap = false;
+    if (marks) {
+      marks.start[blocks.length] = i;
+      marks.padding[blocks.length] = budget.padding;
+    }
 
     if (indentOf(line) >= 4) {
       let end = i + 1;
@@ -956,6 +971,108 @@ export function parseMarkdown(text: string): MdBlock[] {
   return parseBlocks(lines, 0, { padding: MAX_PADDING }, true).blocks;
 }
 
+/** What a growing parser keeps between calls. `lines` is its own and grows in place. */
+interface Grown {
+  text: string;
+  lines: string[];
+  blocks: MdBlock[];
+  marks: Marks;
+}
+
+/**
+ * How many whole lines must lie between the start of the block after this one and the line that may still grow,
+ * before a block counts as settled. A block ends at a line that says so, and the paragraph and table rules read one
+ * line further (the row under a table head); a margin of three leaves every line they read complete.
+ */
+const SETTLED_MARGIN = 3;
+
+/**
+ * A parser that remembers. Hand it a text, then the same text with more at the end (a message that is arriving),
+ * and it reads only the end again: the blocks that can no longer change are the very same objects as last time, so
+ * whatever was drawn for them can be kept. Any other text is read from the start. Same result as `parseMarkdown`.
+ */
+export function markdownParser(): (text: string) => MdBlock[] {
+  let prev: Grown | null = null;
+  const whole = (text: string): MdBlock[] => {
+    const lines = text
+      .replace(/^\ufeff/, "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\0/g, "\ufffd")
+      .split("\n");
+    const marks: Marks = { start: [], padding: [] };
+    const blocks = parseBlocks(lines, 0, { padding: MAX_PADDING }, true, marks).blocks;
+    prev = { text, lines, blocks, marks };
+    return blocks;
+  };
+  return (text) => {
+    if (typeof text !== "string" || text === "") {
+      prev = null;
+      return [];
+    }
+    if (!prev || text.length < prev.text.length || !text.startsWith(prev.text)) return whole(text);
+    if (text.length === prev.text.length) return prev.blocks;
+
+    const { lines, marks } = prev;
+    const before = lines.length;
+    let more = text.slice(prev.text.length);
+    // a line break split over two arrivals ("\r", then "\n") was already counted when its first half came
+    if (prev.text.endsWith("\r") && more.startsWith("\n")) more = more.slice(1);
+    const added = more.replace(/\r\n?/g, "\n").replace(/\0/g, "\ufffd").split("\n");
+    lines[before - 1] += added[0];
+    for (let k = 1; k < added.length; k++) lines.push(added[k]);
+
+    // blocks that ended well before the line that could still grow are settled: read on from the first that is not
+    let keep = 0;
+    while (keep + 1 < prev.blocks.length && marks.start[keep + 1] <= before - 1 - SETTLED_MARGIN) keep++;
+    while (keep > 0 && typeof marks.start[keep] !== "number") keep--;
+    if (keep === 0) {
+      prev = null;
+      const again: Marks = { start: [], padding: [] };
+      const blocks = parseBlocks(lines, 0, { padding: MAX_PADDING }, true, again).blocks;
+      prev = { text, lines, blocks, marks: again };
+      return blocks;
+    }
+    const tail: Marks = { start: [], padding: [] };
+    const rest = parseBlocks(lines, 0, { padding: marks.padding[keep] }, true, tail, marks.start[keep]).blocks;
+    const blocks = prev.blocks.slice(0, keep).concat(rest);
+    prev = {
+      text,
+      lines,
+      blocks,
+      marks: {
+        start: marks.start.slice(0, keep).concat(tail.start),
+        padding: marks.padding.slice(0, keep).concat(tail.padding),
+      },
+    };
+    return blocks;
+  };
+}
+
+/** The messages being drawn now, most recent first: `markdown()` finds the one a text continues. */
+const growing: { text: string; parse: (text: string) => MdBlock[] }[] = [];
+const MAX_GROWING = 16;
+
+/** Parse for drawing: a text that continues one drawn before is read from where that one settled. */
+function parseGrowing(text: string): MdBlock[] {
+  if (typeof text !== "string" || text === "") return [];
+  let found = -1;
+  for (let k = 0; k < growing.length; k++) {
+    const known = growing[k].text;
+    if (
+      known.length <= text.length &&
+      (found < 0 || known.length > growing[found].text.length) &&
+      text.startsWith(known)
+    )
+      found = k;
+  }
+  const entry = found < 0 ? { text, parse: markdownParser() } : growing.splice(found, 1)[0];
+  const blocks = entry.parse(text);
+  entry.text = text;
+  growing.unshift(entry);
+  if (growing.length > MAX_GROWING) growing.pop();
+  return blocks;
+}
+
 // ── Drawing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface MarkdownProps {
@@ -964,7 +1081,7 @@ export interface MarkdownProps {
   /** Heading level a `#` heading gets; `##` is one deeper, and so on. Default 3. */
   level?: number;
   /** More text is on its way: draws the blinking cursor at the end of the last block. */
-  streaming?: boolean;
+  live?: boolean;
   class?: string;
 }
 
@@ -1136,20 +1253,34 @@ function block(node: MdBlock, index: number, level: number, tail: boolean): VInp
   }
 }
 
+/** What was drawn for a block, so a block that did not change is the same VNode and costs the renderers nothing. */
+const drawings = new WeakMap<MdBlock, { index: number; level: number; node: VInput }>();
+
+function drawn(node: MdBlock, index: number, level: number, tail: boolean): VInput {
+  // the block that carries the cursor is drawn each time: it is the one that is changing
+  if (tail) return block(node, index, level, true);
+  const made = drawings.get(node);
+  if (made && made.index === index && made.level === level) return made.node;
+  const fresh = block(node, index, level, false);
+  drawings.set(node, { index, level, node: fresh });
+  return fresh;
+}
+
 /**
  * Markdown as long-form text: a `prose` block of paragraphs, headings, lists, quotes, tables and code. Built for agent
  * output, so the text is untrusted and may be half-arrived: raw HTML is shown as text, only `http:`, `https:`,
  * `mailto:` and relative links become links, and every prefix of a message draws. Headings are `role="heading"`
- * paragraphs starting at `level`, never fixed `h1`…`h6`. Fenced code is a `codeBlock`.
+ * paragraphs starting at `level`, never fixed `h1`…`h6`. Fenced code is a `codeBlock`. A text that continues one
+ * drawn before (a message arriving) is read from where it last settled, and its settled blocks are the same VNodes.
  */
-export function markdown({ text, level = 3, streaming, class: className }: MarkdownProps): VNode {
-  const blocks = parseMarkdown(text);
+export function markdown({ text, level = 3, live, class: className }: MarkdownProps): VNode {
+  const blocks = parseGrowing(text);
   const base = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 3;
   return h(
     "div",
     { "data-part": "prose", class: cn(PROSE_CLASS, className) },
-    blocks.map((node, i) => block(node, i, base, !!streaming && i === blocks.length - 1)),
+    blocks.map((node, i) => drawn(node, i, base, !!live && i === blocks.length - 1)),
     // nothing has arrived yet: the cursor waits where the first paragraph will be
-    streaming && blocks.length === 0 && h("p", { key: "0:paragraph" }, cursor()),
+    live && blocks.length === 0 && h("p", { key: "0:paragraph" }, cursor()),
   );
 }

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-segmented",
+  "type": "registry:item",
+  "title": "core-segmented",
+  "description": "Framework-free drawing and logic for segmented.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/segmented.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/segmented.ts",
+      "content": "import { cn } from \"../cn\";\n\nexport interface SegmentedOption {\n  /** What the form submits and `onChange` reports. */\n  value: string;\n  label: string;\n  disabled?: boolean;\n}\n\nexport interface SegmentedOptions {\n  /** Names the group for screen readers; it is not shown. */\n  label: string;\n  /** The form field name the cells share. */\n  name: string;\n  options: SegmentedOption[];\n  /** The chosen value. Leave it out and the control keeps its own state, starting from `defaultValue`. */\n  value?: string;\n  defaultValue?: string;\n  size?: \"sm\" | \"md\";\n  /** Disables every cell, natively. */\n  disabled?: boolean;\n  class?: string;\n}\n\n/**\n * Classes for a segmented control: native radios in a `<fieldset>`, drawn as joined hairline cells. The chosen\n * cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal.\n * A forced-colours mode repaints every cell alike, so there the chosen one is underlined.\n */\nexport const SEGMENTED = {\n  root: (className?: string) => cn(\"inline-flex\", className),\n  /** One cell: a `<label>` around its radio. Neighbours share a hairline; a cell never shrinks under its text. */\n  item: (size: \"sm\" | \"md\" = \"md\") =>\n    cn(\n      \"label relative -ml-px inline-flex shrink-0 cursor-default items-center justify-center border border-line bg-surface whitespace-nowrap text-ink-2 transition-colors duration-150 select-none\",\n      \"first-of-type:ml-0 first-of-type:rounded-l-sm last-of-type:rounded-r-sm has-enabled:not-has-checked:hover:text-ink\",\n      \"has-checked:z-10 has-checked:border-ink has-checked:bg-ink has-checked:text-surface has-focus-visible:z-20 has-focus-visible:focus-ring has-disabled:opacity-45\",\n      \"forced-colors:has-checked:underline forced-colors:has-checked:underline-offset-4\",\n      size === \"sm\" ? \"h-7 px-2.5\" : \"h-9 px-3\",\n    ),\n  input: \"sr-only\",\n  legend: \"sr-only\",\n};\n"
+    }
+  ]
+}

@@ -205,6 +205,39 @@ Sorting, like card moves, is reported rather than performed: the table tells you
 A `pending` button stays focusable and announces itself as busy, but ignores presses, including the form
 submission a `type="submit"` button would cause. `disabled` is the native attribute and is yours alone.
 
+### More form controls, content and layout
+
+The rest of what an app's plain screens need, on the same rules. Every one is in both shells and on both docs pages
+(sections Forms, Content and Layout).
+
+- **Forms**: `Fieldset` (a group with one legend, hint and error), `Radio` / `RadioGroup`, `Choice` (a radio or
+  checkbox drawn as a card with a description), `Segmented` (a few exclusive options in a row), `InputGroup` (an
+  input with an icon, a prefix, a unit or a button inside its border), and `Textarea` with `autosize`.
+- **Content**: `Icon` (24 drawn icons), `Callout` (a message in the status vocabulary, with actions), `Disclosure`
+  (native `<details>`), `CodeBlock` with a copy button, `Diff`, `KeyValues`, `EmptyState`, `Divider`,
+  `IdentityPlate`, and `Markdown`.
+- **Layout**: `AppFrame` (a bar, an aside and a dock around one region that scrolls), `ScrollFollow` (a container that stays at its
+  end while the reader is there, and leaves them alone when they scroll up), `Panel` with `footer`, `fill` and
+  `scroll`, `Dialog` as a sheet (`side="right"` or `"bottom"`), and `Menu` that opens upwards and can tick items.
+
+```tsx
+<AppFrame bar={<Toolbar />} dock={<Composer />} scroll={false}>
+  <ScrollFollow label="Transcript" onPinnedChange={setAtEnd}>
+    <Markdown text={reply} live={stillArriving} />
+  </ScrollFollow>
+</AppFrame>
+```
+
+`Markdown` is for text you did not write, such as an agent's reply. Raw HTML in it is shown as text, links and
+images go through an allowlist of URL schemes (`safeHref`, `safeImageSrc`), and every prefix of a reply draws, so it
+can be rendered while it arrives: pass `live` and the text ends in a cursor. A text that only grew is not parsed
+again from the start; blocks that were already complete keep their elements. It covers CommonMark's everyday
+subset plus tables, task lists and strikethrough. There is no syntax highlighting, and no setext headings,
+reference links or footnotes.
+
+A chat for agent sessions is being built on these: its state model, store and the Agent Client Protocol edge
+(`src/core/chat/`) are in and tested, including against the real ACP SDK; the views are not in yet.
+
 ### Charts with nothing to show
 
 Every chart accepts an empty array, and the number charts skip values that are not finite. An empty chart is a
@@ -232,11 +265,11 @@ You own the files, so anything can be edited. Short of that: every component tak
 - **Checked by a script** (`npm run rules`): no raw colours outside `billet.css`, no palette classes, no
   string-built class names, no blur or pills, no framework imports in the core, no barrel or alias imports in
   library files, no one-shot transition or animation longer than 700 ms (loops that show work are exempt).
-- **Checked by compiling** (`npm run registry:consumer`): five registry items are resolved through their
+- **Checked by compiling** (`npm run registry:consumer`): eleven registry items are resolved through their
   `registryDependencies` into an empty folder and type-checked there, so a missing dependency fails the build.
   This does not run the shadcn CLI itself.
 - **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on all three pages in
-  both themes, with the menu, dialog and a toast open. Contrast is judged twice (as drawn, and with decorative
+  both themes, with the menu, dialog, both sheets and a toast open. Contrast is judged twice (as drawn, and with decorative
   pseudo-elements removed so more text can be measured) and failures from either pass count. About a quarter of
   text nodes still cannot be judged automatically.
 - **Not checked**: nobody has used this with a screen reader yet; touch dragging has only been run in an emulated

@@ -8,6 +8,8 @@ export interface CalloutProps {
   status: Status;
   title: string;
   detail?: string;
+  /** `false` writes no `role`: for a callout inside a region whose changes are announced elsewhere. Default true. */
+  live?: boolean;
   class?: string;
 }
 
@@ -39,7 +41,7 @@ export function calloutRole(status: Status): "alert" | "status" {
  * The drawing shared by an inline callout and a toast: an edge bar in the status tone, the status glyph, then the
  * title (with the status name for screen readers, so colour is not the only signal) and the detail.
  */
-export function calloutHead({ status, title, detail }: Omit<CalloutProps, "class">): VNode[] {
+export function calloutHead({ status, title, detail }: Omit<CalloutProps, "class" | "live">): VNode[] {
   const meta = STATUS_META[status];
   const tone = TONE_TEXT[meta.tone === "neutral" ? "info" : meta.tone];
   return [
@@ -60,10 +62,10 @@ export function calloutHead({ status, title, detail }: Omit<CalloutProps, "class
 }
 
 /** A message that stays in the page: what happened, in the status vocabulary. For one that floats and leaves, use a toast. */
-export function callout({ class: className, ...props }: CalloutProps): VNode {
+export function callout({ class: className, live = true, ...props }: CalloutProps): VNode {
   return h(
     "div",
-    { role: calloutRole(props.status), class: CALLOUT.root(props.status, className) },
+    { role: live ? calloutRole(props.status) : undefined, class: CALLOUT.root(props.status, className) },
     calloutHead(props),
   );
 }

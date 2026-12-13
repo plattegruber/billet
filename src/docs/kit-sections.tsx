@@ -404,7 +404,7 @@ export function ContentSection() {
             <Markdown className="min-w-0 md:col-span-2" level={3} text={MARKDOWN_REPLY} />
             <div className="flex min-w-0 flex-col gap-2 border-line max-md:border-t max-md:pt-4 md:border-l md:pl-6">
               <Caption>Streaming · the text stops mid-sentence</Caption>
-              <Markdown level={3} streaming text={MARKDOWN_STREAM} />
+              <Markdown level={3} live text={MARKDOWN_STREAM} />
               <p className="mt-2 border-t border-line pt-3 text-xs leading-5 text-ink-3">
                 The text is untrusted and may be half-arrived: raw HTML is shown as text, and every prefix of a reply
                 draws. A link outside <span className="num text-ink-2">prose</span> takes{" "}
