@@ -314,6 +314,7 @@ export function createAcpChat(options: AcpChatOptions = {}): AcpChat {
     const question = acpElicitation(store.get(), params, { otherField });
     const asked = store.ask(question, inSession ? { signal } : { signal, turn: null });
     const page = question.ask.type === "url" ? words(given.elicitationId) : undefined;
+    if (page !== undefined) pages.set(page, asked.id);
     return respond<AcpElicitationResponse>(
       ELICITATION,
       question,
@@ -393,7 +394,6 @@ export function createAcpChat(options: AcpChatOptions = {}): AcpChat {
 
   const forget = (): void => {
     echoes.clear();
-    pages.clear();
   };
 
   return {
