@@ -29,6 +29,11 @@ const PLAN_TEXT: Record<Status, string> = {
 const PLAN =
   "[&>summary]:px-3 [&>summary]:py-1.5 [&>[data-part=body]]:px-3 [&>[data-part=body]]:pt-0 [&>[data-part=body]]:pb-2";
 
+/** The entries that are entries: a plan read back from storage may hold anything. */
+const entriesOf = (entries: unknown): ChatPlanEntry[] =>
+  Array.isArray(entries) ? entries.filter((entry) => typeof entry === "object" && entry !== null) : [];
+const titleOf = (entry: ChatPlanEntry): string => (typeof entry.title === "string" ? entry.title : "");
+
 const isStatus = (value: unknown): value is Status => typeof value === "string" && Object.hasOwn(STATUS_META, value);
 
 function glyph(status: Status, className: string): VNode {
@@ -45,7 +50,7 @@ function glyph(status: Status, className: string): VNode {
 
 /** Pure helper: how far a plan has come, and the entry to show for it (the one running, else the next unfinished). */
 export function planProgress(entries: ChatPlanEntry[]): { done: number; total: number; current: ChatPlanEntry | null } {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = entriesOf(entries);
   return {
     done: list.filter((entry) => entry.status === "done").length,
     total: list.length,
@@ -59,7 +64,7 @@ export function planProgress(entries: ChatPlanEntry[]): { done: number; total: n
  * `aria-current="step"`, finished ones step back to the third ink. Nothing moves. `null` for an empty plan.
  */
 export function chatPlan({ entries, class: className }: ChatPlanProps): VNode | null {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = entriesOf(entries);
   if (list.length === 0) return null;
   const { done, total, current } = planProgress(list);
   const statusOf = (entry: ChatPlanEntry): Status => (isStatus(entry.status) ? entry.status : "idle");
@@ -74,7 +79,7 @@ export function chatPlan({ entries, class: className }: ChatPlanProps): VNode | 
           "span",
           { "data-part": "current", class: "min-w-0 flex-1 truncate text-sm text-ink" },
           h("span", { class: "sr-only" }, `${STATUS_META[current ? statusOf(current) : "done"].label}: `),
-          current ? current.title : "All steps done",
+          current ? titleOf(current) : "All steps done",
         ),
         h(
           "span",
@@ -107,7 +112,7 @@ export function chatPlan({ entries, class: className }: ChatPlanProps): VNode | 
             "span",
             { "data-part": "title", class: cn("min-w-0 flex-1 break-words", PLAN_TEXT[status]) },
             h("span", { class: "sr-only" }, `${STATUS_META[status].label}: `),
-            entry.title,
+            titleOf(entry),
           ),
           entry.priority === "high" &&
             h(

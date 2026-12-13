@@ -52,7 +52,13 @@ const TOOL_DETAIL =
   "[&>summary]:items-start [&>summary]:px-3 [&>summary]:py-2 [&>summary>svg]:mt-1 [&>[data-part=body]]:flex [&>[data-part=body]]:flex-col [&>[data-part=body]]:gap-3 [&>[data-part=body]]:border-t [&>[data-part=body]]:border-line [&>[data-part=body]]:p-3";
 /** Inside another tool there is no frame: the row and its evidence stand directly in the parent's column. */
 const TOOL_DETAIL_NESTED =
-  "[&>summary]:items-start [&>summary>svg]:mt-1 [&>[data-part=body]]:flex [&>[data-part=body]]:flex-col [&>[data-part=body]]:gap-3 [&>[data-part=body]]:pt-1.5 [&>[data-part=body]]:pb-2";
+  "[&>summary]:items-start [&>summary>svg]:mt-1 [&>[data-part=body]]:flex [&>[data-part=body]]:flex-col [&>[data-part=body]]:gap-3 [&>[data-part=body]]:pt-1.5 [&>[data-part=body]]:pb-2 [[data-part=children]_[data-part=children]_[data-part=children]_&>[data-part=body]]:pl-0";
+/**
+ * What is nested stands behind a hairline, one step in. Three steps is as far as it goes: a chain of subagents any
+ * deeper stays in that column, so the text keeps a width it can be read in on a narrow screen.
+ */
+const TOOL_CHILDREN =
+  "ml-1.5 flex min-w-0 flex-col gap-3 border-l border-line pl-3 [[data-part=children]_[data-part=children]_[data-part=children]_&]:ml-0 [[data-part=children]_[data-part=children]_[data-part=children]_&]:border-l-0 [[data-part=children]_[data-part=children]_[data-part=children]_&]:pl-0";
 /** The one moving mark of a running tool: the flowing link of `pipeline`, laid along the bottom edge. */
 const TOOL_BELT =
   "absolute inset-x-0 bottom-0 h-0.5 animate-belt bg-[linear-gradient(90deg,var(--color-signal)_0_6px,transparent_6px_12px)] bg-size-[12px_2px]";
@@ -281,18 +287,19 @@ const attention = new WeakMap<ChatItem[], Set<string>>();
 
 /** The ids of every tool that needs the reader's eye, itself or through something inside it. One pass per list. */
 function needsAttention(items: ChatItem[]): Set<string> {
+  if (!Array.isArray(items)) return new Set();
   const known = attention.get(items);
   if (known) return known;
   const ids = new Set<string>();
   const parents = new Map<string, string | undefined>();
-  for (const item of items) if (item.kind === "tool") parents.set(item.id, item.parentId);
+  for (const item of items) if (item?.kind === "tool") parents.set(item.id, item.parentId);
   // stops at a tool already marked: everything above it is marked too, and a chain that loops ends there
   const mark = (id: string | undefined) => {
     for (; id !== undefined && parents.has(id) && !ids.has(id); id = parents.get(id)) ids.add(id);
   };
   for (const item of items) {
-    if (item.kind === "tool" && (item.status === "blocked" || item.status === "failed")) mark(item.id);
-    else if (item.kind === "question" && item.toolId !== undefined) mark(item.toolId);
+    if (item?.kind === "tool" && (item.status === "blocked" || item.status === "failed")) mark(item.id);
+    else if (item?.kind === "question" && item.toolId !== undefined) mark(item.toolId);
   }
   attention.set(items, ids);
   return ids;
@@ -340,9 +347,11 @@ function flat(input: VInput, out: VChild[] = []): VChild[] {
 
 /**
  * One tool call. The row reads: status glyph, kind icon, title, where, and a word for the status when it needs
- * saying (a `note` such as "Stopped" replaces it). A running tool has one moving mark, the belt along its bottom
- * edge. With evidence to show, the row is the summary of a `<details>`; that detail is asked open while the tool is
- * blocked or failed, has a question, or `slots.open`, and is never closed from here. Questions come after it.
+ * saying (a `note` such as "Stopped" replaces it). The title shows three lines, and all of itself while the tool
+ * waits on the reader; a command (`execute`) keeps its line breaks. A running tool has one moving mark, the belt
+ * along its bottom edge; a `dropped` tool has none. With evidence to show, the row is the summary of a `<details>`;
+ * that detail is asked open while the tool is blocked or failed, has a question, or `slots.open`, and is never
+ * closed from here. Questions come after it.
  */
 export function chatTool(
   { tool, nested = false, expanded = false, level, class: className }: ChatToolProps,
@@ -353,7 +362,8 @@ export function chatTool(
   const dropped = tool.dropped === true;
   const note = typeof tool.note === "string" && tool.note !== "" ? tool.note : dropped ? "Not kept" : undefined;
   const kind = typeof tool.toolKind === "string" ? tool.toolKind : "other";
-  const title = typeof tool.title === "string" ? tool.title : "";
+  // a row always says something: the model's own word for a call that has no title
+  const title = typeof tool.title === "string" && tool.title.trim() !== "" ? tool.title : "Tool call";
   const where = Array.isArray(tool.locations) ? tool.locations[0] : undefined;
   // a title that already names the file ("Read src/a.ts") needs no second copy of it beside it
   const place = where && typeof where.path === "string" && where.path !== "" && !title.includes(baseName(where.path));
@@ -378,8 +388,11 @@ export function chatTool(
       {
         "data-part": "title",
         class: cn(
-          "line-clamp-3 min-w-0 flex-1 break-words",
-          kind === "execute" && "num",
+          "min-w-0 flex-1 break-words",
+          // three lines say what a tool is; while it waits on the reader, all of it is there to be read
+          status !== "blocked" && "line-clamp-3",
+          // a command keeps its line breaks: run together, the second line would read as words of the first
+          kind === "execute" && "num whitespace-pre-wrap",
           dropped ? "text-ink-3" : status === "done" ? "text-ink-2" : "text-ink",
         ),
       },
@@ -399,7 +412,11 @@ export function chatTool(
       "span",
       {
         "data-part": "status",
-        class: note !== undefined || TOOL_WORD[status].shown ? "label shrink-0 leading-5 text-ink-2" : "sr-only",
+        // one line, and never so wide that the title has nowhere to go
+        class:
+          note !== undefined || TOOL_WORD[status].shown
+            ? "label max-w-[40%] shrink-0 truncate leading-5 text-ink-2"
+            : "sr-only",
       },
       note ?? TOOL_WORD[status].word,
     ),
@@ -409,17 +426,7 @@ export function chatTool(
   const questions = flat(slots.questions);
   const body = evidence(tool, level, expanded);
   if (children.length > 0)
-    body.push(
-      h(
-        "div",
-        {
-          key: "children",
-          "data-part": "children",
-          class: "ml-1.5 flex min-w-0 flex-col gap-3 border-l border-line pl-3",
-        },
-        children,
-      ),
-    );
+    body.push(h("div", { key: "children", "data-part": "children", class: TOOL_CHILDREN }, children));
   const open = status === "blocked" || status === "failed" || questions.length > 0 || slots.open === true;
 
   return h(
@@ -431,6 +438,8 @@ export function chatTool(
         "relative min-w-0",
         !nested && "rounded-sm border bg-surface",
         !nested && (TOOL_FRAME[status] ?? "border-line"),
+        // without a frame nothing keeps the row clear of the crossed edge
+        nested && dropped && "pl-3",
         className,
       ),
     },
@@ -448,7 +457,9 @@ export function chatTool(
           row,
         ),
     questions.length > 0 && h("div", { key: "questions", "data-part": "questions", class: "min-w-0" }, questions),
+    // nothing moves for work that was not kept: the turn it belonged to is over
     meta.active &&
+      !dropped &&
       h("span", { key: "belt", "aria-hidden": "true", class: TOOL_BELT, style: { "--bl-belt-shift": "12px" } }),
   );
 }

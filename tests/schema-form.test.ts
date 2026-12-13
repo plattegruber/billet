@@ -143,7 +143,7 @@ describe("schemaForm: the frame", () => {
     expect(block(4).querySelector("legend")?.textContent).toBe("Checks");
   });
 
-  it("gives every control the field's key as its name, an id from the prefix and the field's number", () => {
+  it("gives every control an id from the prefix and the field's number, and a name that is the field's own", () => {
     const { all } = mount([
       text(),
       number(),
@@ -154,20 +154,66 @@ describe("schemaForm: the frame", () => {
     ]);
     const facts = all("[data-field]").map((el) => [el.localName, el.getAttribute("name"), el.id, el.dataset.field]);
     expect(facts).toEqual([
-      ["input", "t", "q-0", "0"],
-      ["input", "n", "q-1", "1"],
-      ["input", "b", "q-2", "2"],
-      ["select", "s", "q-3", "3"],
-      ["input", "r", "q-4-none", "4"],
-      ["input", "r", "q-4-0", "4"],
-      ["input", "r", "q-4-1", "4"],
-      ["input", "r", "q-4-2", "4"],
-      ["input", "m", "q-5-0", "5"],
-      ["input", "m", "q-5-1", "5"],
-      ["input", "m", "q-5-2", "5"],
+      ["input", "q:0:text:t", "q-0", "0"],
+      ["input", "q:0:number:n", "q-1", "1"],
+      ["input", "q:0:boolean:b", "q-2", "2"],
+      ["select", "q:0:select:s", "q-3", "3"],
+      ["input", "q:0:select:r", "q-4-none", "4"],
+      ["input", "q:0:select:r", "q-4-0", "4"],
+      ["input", "q:0:select:r", "q-4-1", "4"],
+      ["input", "q:0:select:r", "q-4-2", "4"],
+      ["input", "q:0:multiselect:m", "q-5-0", "5"],
+      ["input", "q:0:multiselect:m", "q-5-1", "5"],
+      ["input", "q:0:multiselect:m", "q-5-2", "5"],
     ]);
     // a group's own id is on its fieldset
     expect(document.getElementById("q-4")?.localName).toBe("fieldset");
+  });
+
+  it("never makes a bare key a name: a form answers to its controls' names, over its own properties", () => {
+    // In a browser `form.parentNode` IS the control named "parentNode": React then walks in a circle and the page
+    // hangs; "setAttribute" breaks its mount, "remove" Svelte's unmount, "querySelectorAll" the reader. (jsdom does
+    // not let a name shadow a built-in, so this pins the rule; scripts/e2e should mount such a form in Chromium.)
+    const keys = ["parentNode", "setAttribute", "appendChild", "remove", "querySelectorAll", "id", "name", "action"];
+    const fields: SchemaField[] = [
+      ...keys.map((key) => text({ key })),
+      select({ key: "submit", other: { ...OTHER, key: "reset" } }),
+      select({ key: "children", options: choices(9) }),
+      multi({ key: "elements", other: { ...OTHER, key: "length" } }),
+      boolean({ key: "nodeType" }),
+      number({ key: "tagName" }),
+    ];
+    const { form, all, read } = mount(fields);
+    const names = all("input, select, textarea").map((el) => el.getAttribute("name"));
+    expect(names.every((name) => /^q:0:(?:text|number|boolean|select|multiselect):/.test(name ?? ""))).toBe(true);
+    for (const field of fields) expect(names).not.toContain(field.key);
+    for (const key of ["reset", "length"]) expect(names).not.toContain(key);
+    for (const name of names) expect(name! in HTMLFormElement.prototype).toBe(false);
+    // and the form is still a form
+    expect(form.parentNode).toBe(document.body);
+    expect(typeof form.querySelectorAll).toBe("function");
+    expect(read().valid).toBe(true);
+  });
+
+  it("makes each group of radios one choice of its own, whatever the keys are", () => {
+    // an empty name is no group at all to a browser; the same key twice would be one group across two questions
+    const fields = [select({ key: "" }), select({ key: "s" }), select({ key: "s" }), select({ key: " " })];
+    const { controls, read } = mount(fields);
+    for (let n = 0; n < fields.length; n++) {
+      controls(n)[1].click();
+      controls(n)[3].click();
+    }
+    for (let n = 0; n < fields.length; n++)
+      expect(controls(n).map((radio) => radio.checked)).toEqual([false, false, false, true]);
+    expect(read().values).toEqual({ "": "v2", s: "v2", " ": "v2" });
+    expect(new Set(fields.map((_, n) => controls(n)[0].name)).size).toBe(4);
+    expect(fields.every((_, n) => controls(n).every((radio) => radio.name === controls(n)[0].name))).toBe(true);
+    expect(controls(0)[0].name).not.toBe("");
+  });
+
+  it("breaks a word that is too long for its line: every label, hint, title and error is an agent's text", () => {
+    expect(SCHEMA_FORM.root().split(" ")).toContain("wrap-anywhere");
+    expect(mount([text()]).root.classList.contains("wrap-anywhere")).toBe(true);
   });
 
   it("draws nothing but the root for no fields", () => {
@@ -191,7 +237,16 @@ describe("schemaForm: the frame", () => {
     const elements = (n: VNode) => n.children.filter((c): c is VNode => typeof c !== "string");
     for (const node of [schemaForm({ fields, idPrefix: "q" }), schemaForm({ fields, idPrefix: "q", errors })]) {
       const blocks = elements(node);
-      expect(blocks.map((b) => b.key)).toEqual(["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"]);
+      expect(blocks.map((b) => b.key)).toEqual([
+        "q:0:text:t",
+        "q:0:text:t2",
+        "q:0:number:n",
+        "q:0:boolean:b",
+        "q:0:select:s",
+        "q:0:select:s2",
+        "q:0:multiselect:m",
+        "q:0:unsupported:u",
+      ]);
       for (const block of blocks) {
         const inside = elements(block);
         expect(inside.every((child) => child.key !== undefined)).toBe(true);
@@ -207,6 +262,46 @@ describe("schemaForm: the frame", () => {
       elements(elements(schemaForm({ fields: [text()], idPrefix: "q", ...props }))[0]).map((c) => c.key);
     expect(keysOf({})).toEqual(["label", "control"]);
     expect(keysOf({ errors: { t: "Wrong" } })).toEqual(["label", "control", "error"]);
+  });
+
+  it("keys a block by its field and an option by its value, and never the same key twice", () => {
+    const elements = (n: VNode) => n.children.filter((c): c is VNode => typeof c !== "string");
+    const blockKeys = (fields: SchemaField[]) => elements(schemaForm({ fields, idPrefix: "q" })).map((b) => b.key);
+    // the block follows its field to another place; a field of another kind under the same key is another block
+    expect(blockKeys([text({ key: "a" }), text({ key: "b" })])).toEqual(["q:0:text:a", "q:0:text:b"]);
+    expect(blockKeys([text({ key: "b" }), text({ key: "a" })])).toEqual(["q:0:text:b", "q:0:text:a"]);
+    expect(blockKeys([number({ key: "a" })])).toEqual(["q:0:number:a"]);
+    // and the same field of another form (another `idPrefix`) is another block
+    expect(elements(schemaForm({ fields: [text({ key: "a" })], idPrefix: "q2" }))[0].key).toBe("q2:0:text:a");
+    // keys an agent could pick to look like another block's, and a hand-built list that repeats one
+    const odd = ["a", "a", "0:text:a", "1:text:a", "", "", "__proto__", "constructor", "a:b", "A"];
+    const keys = blockKeys(odd.map((key) => text({ key })));
+    expect(new Set(keys).size).toBe(odd.length);
+    expect(keys.slice(0, 2)).toEqual(["q:0:text:a", "q:1:text:a"]);
+    // option cards and the options of a native select: by value, next to the fixed cards
+    const options = [
+      { value: "none", label: "None" },
+      { value: "other", label: "Other" },
+      { value: "a", label: "A" },
+      { value: "a", label: "A again" },
+      { value: "0:a", label: "Odd" },
+    ];
+    const cards = (field: SchemaField) => {
+      const block = elements(schemaForm({ fields: [field], idPrefix: "q" }))[0];
+      const body = elements(block).find((child) => child.attrs["data-part"] === "body");
+      return elements(body ?? elements(elements(block)[1])[0]).map((c) => c.key);
+    };
+    const expected = ["o:0:none", "o:0:other", "o:0:a", "o:1:a", "o:0:0:a"];
+    expect(cards(select({ options, other: OTHER }))).toEqual(["none", ...expected, "other", "other-text"]);
+    expect(cards(multi({ options, other: OTHER }))).toEqual([...expected, "other", "other-text"]);
+    expect(cards(select({ options: [...options, ...choices(4)] }))).toEqual([
+      "none",
+      ...expected,
+      "o:0:v0",
+      "o:0:v1",
+      "o:0:v2",
+      "o:0:v3",
+    ]);
   });
 });
 
@@ -494,9 +589,9 @@ describe("schemaForm: a single choice", () => {
     expect(described(fieldset)).toEqual(["Where to merge"]);
     const radios = controls();
     expect(radios.map((r) => [r.type, r.name, r.value, r.required, r.checked])).toEqual([
-      ["radio", "s", "v0", true, false],
-      ["radio", "s", "v1", true, false],
-      ["radio", "s", "v2", true, false],
+      ["radio", "q:0:select:s", "v0", true, false],
+      ["radio", "q:0:select:s", "v1", true, false],
+      ["radio", "q:0:select:s", "v2", true, false],
     ]);
     const card = radios[0].closest("label")!;
     expect(tokens(card)).toEqual(CHOICE.root().split(" "));
@@ -618,9 +713,9 @@ describe("schemaForm: a multiple choice", () => {
     expect(described(block())).toEqual(["Any number"]);
     const boxes = controls();
     expect(boxes.map((b) => [b.type, b.name, b.value, b.required])).toEqual([
-      ["checkbox", "m", "v0", false],
-      ["checkbox", "m", "v1", false],
-      ["checkbox", "m", "v2", false],
+      ["checkbox", "q:0:multiselect:m", "v0", false],
+      ["checkbox", "q:0:multiselect:m", "v1", false],
+      ["checkbox", "q:0:multiselect:m", "v2", false],
     ]);
     const card = boxes[0].closest("label")!;
     expect(tokens(card)).toEqual(CHOICE.root().split(" "));
@@ -664,7 +759,13 @@ describe("schemaForm: 'Other' with free text", () => {
     expect(titles(block())).toEqual(["No answer", "Choice 0", "Choice 1", "Choice 2", "Other"]);
     const radio = controls().at(-1)!;
     const card = radio.closest("label")!;
-    expect([radio.type, radio.name, radio.value, radio.hasAttribute("data-other")]).toEqual(["radio", "s", "", true]);
+    expect([radio.type, radio.name, radio.value, radio.hasAttribute("data-other")]).toEqual([
+      "radio",
+      "q:0:select:s",
+      "",
+      true,
+    ]);
+    expect(radio.required).toBe(false);
     expect(card.querySelector('[data-part="description"]')?.textContent).toBe("Type your own answer");
     const box = otherText();
     expect(card.nextElementSibling).toBe(box);
@@ -681,10 +782,19 @@ describe("schemaForm: 'Other' with free text", () => {
   it("names the text box, sends it under the companion key, and puts no rule or lock on it", () => {
     const box = mount([select({ other: OTHER, required: true })]).otherText();
     expect(box.type).toBe("text");
-    expect(box.name).toBe("s_custom");
+    // its name is the group's with a word added: the companion key is where its text is sent, never a bare name
+    expect([box.id, box.name]).toEqual(["q-0-other-text", "q:0:select:s:other"]);
     expect(box.getAttribute("aria-label")).toBe("Other: Branch");
     for (const attribute of ["disabled", "required", "minlength", "maxlength", "pattern", "data-field"])
       expect(box.hasAttribute(attribute)).toBe(false);
+    // the Other radio is required like every radio of a required group; a checkbox never is
+    expect(
+      mount([select({ other: OTHER, required: true })])
+        .controls()
+        .map((radio) => radio.required),
+    ).toEqual([true, true, true, true]);
+    const boxes = mount([multi({ other: OTHER, required: true })]).controls();
+    expect(boxes.map((b) => b.required)).toEqual([false, false, false, false]);
     // the words are the agent's own (the companion field's title), not ours
     const renamed = mount([select({ other: { key: "s_custom", label: "Something else" } })]);
     expect(titles(renamed.block()).at(-1)).toBe("Something else");
@@ -924,6 +1034,30 @@ describe("schemaForm: disabled, and the one-field form", () => {
     expect(tokens(toggle.control().closest("label"))).not.toContain("sr-only");
   });
 
+  it("never leaves a control without a name: a field with no words is called 'Answer', or stands for the question", () => {
+    // a property called "" with no title is legal in a schema, and its label is then empty
+    const nameless: SchemaField[] = [
+      ...schemaFields({ properties: { "": { type: "string" }, " ": { type: "string", enum: ["a", "b"] } } }),
+      boolean({ label: " " }),
+    ];
+    expect(nameless.map((field) => field.label.trim())).toEqual(["", "", ""]);
+    const view = mount(nameless);
+    expect(view.control(0).labels?.[0].textContent).toBe("Answer");
+    expect(view.block(1).querySelector("legend")?.textContent).toBe("Answer");
+    expect(view.control(2).closest("label")?.textContent).toBe("Answer");
+    expect(view.all("label, legend").every((el) => el.textContent!.trim() !== "")).toBe(true);
+    // alone, it is the question
+    for (const field of [text({ key: "", label: "" }), text({ key: "branch", label: " " })]) {
+      const alone = mount([field], { label: "Which branch?" });
+      expect(alone.control().labels?.[0].textContent).toBe("Which branch?");
+    }
+    // a field that cannot be shown says why without an empty name in front
+    const odd = mount([unsupported({ key: "", label: "" })]);
+    expect(odd.block().querySelector('[data-part="detail"]')?.textContent).toBe(
+      'Fields of type "object" cannot be shown here.',
+    );
+  });
+
   it("keeps a field's own title, and every key in a form of several fields", () => {
     const titled = mount([text()], { label: "The question" });
     expect(titled.block().querySelector("label")?.textContent).toBe("Title");
@@ -958,10 +1092,10 @@ describe("readSchemaForm", () => {
       },
       required: ["name", "strategy"],
     });
-    const { form, read } = mount(fields);
-    const named = <T extends HTMLElement = HTMLInputElement>(name: string) => [
-      ...form.querySelectorAll<T>(`[name="${name}"]`),
-    ];
+    const { controls, read } = mount(fields);
+    /** The controls of the field with this key. */
+    const named = <T extends HTMLElement = HTMLInputElement>(key: string) =>
+      controls<T>(fields.findIndex((field) => field.key === key));
     type(named("name")[0], "Ada");
     type(named("email")[0], " ada@example.com ");
     type(named("ratio")[0], "0.25");
@@ -1030,9 +1164,9 @@ describe("readSchemaForm", () => {
       i % 2 === 0 ? text({ key, label: `Field ${i}`, required: true }) : multi({ key, label: `Field ${i}` }),
     );
     const { form, all, control, controls, read } = mount(fields);
-    // the key is the name, verbatim, and never part of an id
+    // the key is never part of an id, and never a name by itself
     expect(all("[data-field]").map((el) => el.getAttribute("name"))).toEqual(
-      keys.flatMap((key, i) => (i % 2 === 0 ? [key] : [key, key, key])),
+      keys.flatMap((key, i) => (i % 2 === 0 ? [`q:0:text:${key}`] : Array(3).fill(`q:0:multiselect:${key}`))),
     );
     expect(all("[id]").every((el) => /^q-\d+(-\d+)?$/.test(el.id))).toBe(true);
     expect(form.querySelector("img")).toBeNull();
@@ -1115,58 +1249,79 @@ describe("firstInvalid", () => {
     const { form, control, read } = mount(fields);
     const { errors } = read();
     expect(Object.keys(errors)).toEqual(["n", "s", "m", "u"]);
-    expect(firstInvalid(form, errors)).toBe(control(1));
+    expect(firstInvalid(form, fields, errors)).toBe(control(1));
     // whatever order the errors object is in
-    expect(firstInvalid(form, { m: "x", s: "y" })).toBe(control(2));
-    expect(firstInvalid(form, { m: "x" })).toBe(control(3));
+    expect(firstInvalid(form, fields, { m: "x", s: "y" })).toBe(control(2));
+    expect(firstInvalid(form, fields, { m: "x" })).toBe(control(3));
   });
 
   it("is null when nothing is wrong, or when what is wrong has no control", () => {
     const { form } = mount(fields);
-    expect(firstInvalid(form, {})).toBeNull();
-    expect(firstInvalid(form, { u: "This question cannot be answered here" })).toBeNull();
-    expect(firstInvalid(form, { nowhere: "?" })).toBeNull();
+    expect(firstInvalid(form, fields, {})).toBeNull();
+    expect(firstInvalid(form, fields, { u: "This question cannot be answered here" })).toBeNull();
+    expect(firstInvalid(form, fields, { nowhere: "?" })).toBeNull();
     // inherited names are not errors
-    expect(firstInvalid(mount([text({ key: "constructor" })]).form, {})).toBeNull();
+    expect(firstInvalid(mount([text({ key: "constructor" })]).form, [text({ key: "constructor" })], {})).toBeNull();
+    // and neither is anything schemaForm would not draw: an entry cleared to nothing, or one that is not text
+    const cleared = { t: "", n: undefined, s: null, m: 5 } as unknown as Record<string, string>;
+    expect(firstInvalid(form, fields, cleared)).toBeNull();
+    expect(mount(fields, { errors: cleared }).all('[data-part="error"]')).toHaveLength(0);
   });
 
   it("is the Other text box when Other is chosen and empty", () => {
     const { form, controls, otherText, read } = mount(fields);
-    type(form.querySelector<HTMLInputElement>('[name="n"]')!, "1");
+    type(controls(1)[0], "1");
     controls(2).at(-1)!.click();
     expect(read().errors.s).toBe("Type your own answer, or choose something else");
-    expect(firstInvalid(form, read().errors)).toBe(otherText(2));
+    expect(firstInvalid(form, fields, read().errors)).toBe(otherText(2));
     // with text in it, Other is not what is wrong: the group's chosen radio takes focus
     type(otherText(2), "mine");
-    expect(firstInvalid(form, { s: "Wrong" })).toBe(controls(2).at(-1));
+    expect(firstInvalid(form, fields, { s: "Wrong" })).toBe(controls(2).at(-1));
     // a multiple choice: the first box (wherever the ticks are), unless its Other is the empty one
-    expect(firstInvalid(form, { m: "Choose at least one" })).toBe(controls(3)[0]);
+    expect(firstInvalid(form, fields, { m: "Choose at least one" })).toBe(controls(3)[0]);
     controls(3)[1].click();
-    expect(firstInvalid(form, { m: "Choose at least 2" })).toBe(controls(3)[0]);
+    expect(firstInvalid(form, fields, { m: "Choose at least 2" })).toBe(controls(3)[0]);
     controls(3).at(-1)!.click();
-    expect(firstInvalid(form, { m: "x" })).toBe(otherText(3));
+    expect(firstInvalid(form, fields, { m: "x" })).toBe(otherText(3));
   });
 
   it("is the chosen radio of a group, which is where Tab would land", () => {
-    const { form, controls } = mount([select({ required: true })]);
-    expect(firstInvalid(form, { s: "x" })).toBe(controls()[0]);
+    const one = [select({ required: true })];
+    const { form, controls } = mount(one);
+    expect(firstInvalid(form, one, { s: "x" })).toBe(controls()[0]);
     controls()[2].click();
-    expect(firstInvalid(form, { s: "x" })).toBe(controls()[2]);
+    expect(firstInvalid(form, one, { s: "x" })).toBe(controls()[2]);
   });
 
   it("skips a field that cannot take focus", () => {
-    const { form, control } = mount([text({ required: true }), number({ required: true })]);
+    const two = [text({ required: true }), number({ required: true })];
+    const { form, control } = mount(two);
     control(0).disabled = true;
-    expect(firstInvalid(form, { t: "x", n: "y" })).toBe(control(1));
-    expect(firstInvalid(mount([text()], { disabled: true }).form, { t: "x" })).toBeNull();
+    expect(firstInvalid(form, two, { t: "x", n: "y" })).toBe(control(1));
+    expect(firstInvalid(mount([text()], { disabled: true }).form, [text()], { t: "x" })).toBeNull();
+    // a field whose controls are not in the page (yet) is passed over, not an error of its own
+    expect(firstInvalid(form, [...two, text({ key: "later" })], { later: "x" })).toBeNull();
   });
 
   it("can be focused: the element it returns is the live control", () => {
     const { form, read } = mount(fields);
-    const target = firstInvalid(form, read().errors)!;
+    const target = firstInvalid(form, fields, read().errors)!;
     target.focus();
     expect(document.activeElement).toBe(target);
-    expect(target.getAttribute("name")).toBe("n");
+    expect(target.getAttribute("data-field")).toBe("1");
+  });
+
+  it("goes by the fields, not by anything in the page: keys that are empty, repeated or a form's own words", () => {
+    const odd = [
+      text({ key: "ok" }),
+      text({ key: "" }),
+      select({ key: "parentNode", required: true }),
+      text({ key: "" }),
+    ];
+    const { form, control, controls } = mount(odd);
+    expect(firstInvalid(form, odd, { "": "x" })).toBe(control(1));
+    expect(firstInvalid(form, odd, { parentNode: "x" })).toBe(controls(2)[0]);
+    expect(firstInvalid(form, odd, { parentNode: "x", "": "x" })).toBe(control(1));
   });
 });
 

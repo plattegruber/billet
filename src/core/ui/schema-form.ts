@@ -32,7 +32,7 @@ export interface SchemaFormProps {
   fields: SchemaField[];
   /** Messages by field key, as `readSchemaForm` returns them: each is drawn under its field and describes it. */
   errors?: Record<string, string>;
-  /** A base unique in the page: field number `n` gets the id `${idPrefix}-${n}`. Ids never use a field's key. */
+  /** A base unique in the page: field number `n` gets the id `${idPrefix}-${n}`, and every `name` starts with it. */
   idPrefix: string;
   /** Disables every control. */
   disabled?: boolean;
@@ -48,7 +48,8 @@ export const SCHEMA_LONG_TEXT = 200;
 
 /** Classes for the parts a schema form adds to the form recipes. */
 export const SCHEMA_FORM = {
-  root: (className?: string) => cn("flex min-w-0 flex-col gap-4", className),
+  /** Every word in it is an agent's: one too long for the line (an address, a path, a key) breaks instead of running out. */
+  root: (className?: string) => cn("flex min-w-0 flex-col gap-4 wrap-anywhere", className),
   /** On the "Other" card, so the text box after it can follow its state. */
   otherCard: "peer/other",
   /** The text box of "Other": in the page only while its card is chosen, by CSS alone. */
@@ -65,6 +66,11 @@ const INPUT_TYPE: Record<SchemaFormat | "text", string> = {
 
 /** What one field block needs to know about its place in the form. */
 interface Place {
+  /**
+   * The field it draws, not where it stands: the form's id, then the field's kind and key. It is the block's key and
+   * the `name` of its controls, so a control and a group of radios stay what they are when fields around them move.
+   */
+  name: string;
   index: string;
   id: string;
   /** The name shown: the field's label, or the form's `label` standing in for a key. */
@@ -93,6 +99,29 @@ function wallTime(value: string): string | undefined {
   return `${day}T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
 }
 
+/**
+ * Keys for things named by text an agent chose: each name, numbered by how often it came before. No two are alike
+ * whatever the names are, so a list that repeats one (which only a hand-built one can) still draws.
+ */
+function keysOf(names: string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const count = seen.get(name) ?? 0;
+    seen.set(name, count + 1);
+    return `${count}:${name}`;
+  });
+}
+
+/** What a field with no words of its own is called. */
+const UNNAMED = "Answer";
+const blank = (text: unknown) => typeof text !== "string" || text.trim() === "";
+
+/** The message to draw for a field: its own entry in `errors`, when that is text. */
+function errorOf(errors: Record<string, string> | undefined, key: string): string | undefined {
+  const found: unknown = errors && Object.hasOwn(errors, key) ? errors[key] : undefined;
+  return typeof found === "string" && found !== "" ? found : undefined;
+}
+
 /** The required mark, keyed: it comes and goes without moving anything. */
 const mark = (required: boolean): VNode | false => required && { ...requiredMark(), key: "required" };
 
@@ -106,11 +135,15 @@ function notes(place: Place, detail: string | undefined, recipe: { hint: string;
   ];
 }
 
-/** What every single control carries: its id, the field it answers, and the notes that describe it. */
-const wiring = (place: Place, name: string) => ({
+/**
+ * What every single control carries: its id, the field it answers, and the notes that describe it. The `name` is
+ * never the field's bare key: a form hands out its controls by name (`form.parentNode` would be the control of a
+ * field called "parentNode"), and radios with an empty name are no group at all.
+ */
+const wiring = (place: Place) => ({
   key: "control",
   id: place.id,
-  name,
+  name: place.name,
   "data-field": place.index,
   disabled: place.disabled,
   "aria-describedby": joinIds(place.hintId, place.errorId),
@@ -121,7 +154,7 @@ const wiring = (place: Place, name: string) => ({
 function fieldBlock(place: Place, field: { detail?: string; required: boolean }, control: VNode): VNode {
   return h(
     "div",
-    { key: `f${place.index}`, class: FIELD.root() },
+    { key: place.name, class: FIELD.root() },
     h(
       "label",
       { key: "label", for: place.id, "data-part": "label", class: cn(FIELD.label, place.quiet && "sr-only") },
@@ -138,7 +171,7 @@ function textBlock(field: TextField, place: Place): VNode {
   const timed = field.format === "date" || field.format === "date-time";
   // the browser counts what is typed; for a date the rule is about the ISO text that is sent: checked on reading
   const lengths = timed ? {} : { minlength: field.minLength, maxlength: field.maxLength };
-  const shared = { ...wiring(place, field.key), required: field.required, ...lengths };
+  const shared = { ...wiring(place), required: field.required, ...lengths };
   if (field.format === undefined && (field.maxLength ?? 0) > SCHEMA_LONG_TEXT)
     return fieldBlock(
       place,
@@ -169,7 +202,7 @@ function numberBlock(field: NumberField, place: Place): VNode {
     field,
     h("input", {
       type: "number",
-      ...wiring(place, field.key),
+      ...wiring(place),
       required: field.required,
       step: field.integer ? 1 : "any",
       min: field.min,
@@ -183,10 +216,10 @@ function numberBlock(field: NumberField, place: Place): VNode {
 
 function booleanBlock(field: BooleanField, place: Place): VNode {
   // never `required`: to a checkbox that means "must be on", and a switch is answered either way
-  const wired = wiring(place, field.key);
+  const wired = wiring(place);
   return h(
     "div",
-    { key: `f${place.index}`, class: FIELD.root() },
+    { key: place.name, class: FIELD.root() },
     h(
       "label",
       { key: "label", class: SWITCH.root("self-start") },
@@ -240,7 +273,7 @@ function card({ key, type, title, description, class: className, input }: CardPr
  * card's live state, so it cannot fall out of step with it; it is never disabled and has no rules of its own (a
  * hidden control cannot report one): the reader checks it when the card is chosen.
  */
-function otherCards(type: "radio" | "checkbox", name: string, other: SchemaOther, place: Place): VNode[] {
+function otherCards(type: "radio" | "checkbox", required: boolean, other: SchemaOther, place: Place): VNode[] {
   return [
     card({
       key: "other",
@@ -248,13 +281,21 @@ function otherCards(type: "radio" | "checkbox", name: string, other: SchemaOther
       title: other.label,
       description: other.detail,
       class: SCHEMA_FORM.otherCard,
-      input: { id: `${place.id}-other`, name, value: "", "data-field": place.index, "data-other": true },
+      input: {
+        id: `${place.id}-other`,
+        name: place.name,
+        value: "",
+        "data-field": place.index,
+        "data-other": true,
+        // as on every radio of its group; a checkbox is never required itself
+        required: type === "radio" && required,
+      },
     }),
     h("input", {
       key: "other-text",
       type: "text",
       id: `${place.id}-other-text`,
-      name: other.key,
+      name: `${place.name}:other`,
       "data-field-other": place.index,
       "aria-label": `${other.label}: ${place.label}`,
       "aria-describedby": place.errorId,
@@ -268,7 +309,7 @@ function groupBlock(field: SelectField | MultiselectField, place: Place, cards: 
   return h(
     "fieldset",
     {
-      key: `f${place.index}`,
+      key: place.name,
       id: place.id,
       disabled: place.disabled,
       "aria-describedby": joinIds(place.hintId, place.errorId),
@@ -290,7 +331,12 @@ function groupBlock(field: SelectField | MultiselectField, place: Place, cards: 
 const asCards = (field: SelectField) =>
   field.options.length <= SCHEMA_CARDS_MAX || !!field.other || field.options.some((o) => !!o.detail);
 
+/** A key per option, from its value: a choice the reader made stays with what it means if the list changes. */
+const optionKeys = (field: SelectField | MultiselectField) =>
+  keysOf(field.options.map((o) => o.value)).map((k) => `o:${k}`);
+
 function selectBlock(field: SelectField, place: Place): VNode {
+  const keys = optionKeys(field);
   if (!asCards(field)) {
     const invalid = !!place.error;
     return fieldBlock(
@@ -301,11 +347,11 @@ function selectBlock(field: SelectField, place: Place): VNode {
         { key: "control", class: SELECT.root() },
         h(
           "select",
-          { ...wiring(place, field.key), key: undefined, required: field.required, class: SELECT.select({ invalid }) },
+          { ...wiring(place), key: undefined, required: field.required, class: SELECT.select({ invalid }) },
           // the first option is "nothing chosen": a select cannot be empty any other way
           h("option", { key: "none", value: "" }, field.required ? "Choose one" : "No answer"),
           field.options.map((o, n) =>
-            h("option", { key: `o${n}`, value: o.value, selected: o.value === field.default }, o.label),
+            h("option", { key: keys[n], value: o.value, selected: o.value === field.default }, o.label),
           ),
         ),
         h(
@@ -316,7 +362,7 @@ function selectBlock(field: SelectField, place: Place): VNode {
       ),
     );
   }
-  const shared = { name: field.key, "data-field": place.index, required: field.required };
+  const shared = { name: place.name, "data-field": place.index, required: field.required };
   return groupBlock(field, place, [
     // a radio, once chosen, cannot be cleared: an optional question gets a way to say nothing
     !field.required &&
@@ -328,35 +374,36 @@ function selectBlock(field: SelectField, place: Place): VNode {
       }),
     ...field.options.map((o, n) =>
       card({
-        key: `o${n}`,
+        key: keys[n],
         type: "radio",
         title: o.label,
         description: o.detail,
         input: { id: `${place.id}-${n}`, ...shared, value: o.value, checked: o.value === field.default },
       }),
     ),
-    ...(field.other ? otherCards("radio", field.key, field.other, place) : []),
+    ...(field.other ? otherCards("radio", field.required, field.other, place) : []),
   ]);
 }
 
 function multiselectBlock(field: MultiselectField, place: Place): VNode {
+  const keys = optionKeys(field);
   return groupBlock(field, place, [
     ...field.options.map((o, n) =>
       card({
-        key: `o${n}`,
+        key: keys[n],
         type: "checkbox",
         title: o.label,
         description: o.detail,
         input: {
           id: `${place.id}-${n}`,
-          name: field.key,
+          name: place.name,
           "data-field": place.index,
           value: o.value,
           checked: field.default?.includes(o.value) === true,
         },
       }),
     ),
-    ...(field.other ? otherCards("checkbox", field.key, field.other, place) : []),
+    ...(field.other ? otherCards("checkbox", field.required, field.other, place) : []),
   ]);
 }
 
@@ -365,12 +412,12 @@ function unsupportedBlock(field: UnsupportedField, place: Place): VNode {
     // without an answer to a required field the form cannot be sent: that is what blocks it
     status: field.required ? "blocked" : "idle",
     title: "This field cannot be shown here",
-    detail: `${field.label}: ${field.reason}`,
+    detail: blank(field.label) ? field.reason : `${field.label}: ${field.reason}`,
     live: false,
   });
   return h(
     "div",
-    { key: `f${place.index}`, class: FIELD.root() },
+    { key: place.name, class: FIELD.root() },
     { ...note, key: "control" },
     notes(place, undefined, FIELD),
   );
@@ -379,20 +426,28 @@ function unsupportedBlock(field: UnsupportedField, place: Place): VNode {
 /**
  * The fields of a form an agent asks for, as native controls: one block per field, in order. It draws no `<form>`:
  * put it in yours (with `novalidate`, so `submit` always fires), read it with `readSchemaForm`, and pass the
- * `errors` that gives back in here. Every control has `name` = the field's key, the id `${idPrefix}-${n}` and
- * `data-field="${n}"`. What a control holds belongs to the reader: drawing again never changes it.
+ * `errors` that gives back in here. Every control of field number `n` has `data-field="${n}"` and the id
+ * `${idPrefix}-${n}`. Its `name` is made of the form's id and the field (`q:0:text:email`), never the bare key,
+ * which is the agent's word (a form answers to the names of its controls): find a control by its field number,
+ * not by name. What a control holds belongs to the reader and stays with its field (the key and the kind of
+ * field): drawing again never changes it, and a field that is new starts from its own default. To show another
+ * question in the same place, give it another `idPrefix` (or remount it): keys alone can repeat.
  */
 export function schemaForm({ fields, errors, idPrefix, disabled, label, class: className }: SchemaFormProps): VNode {
   // a lone field with no title is the question itself: its key is not a name anyone should read
-  const stands = !!label && fields.length === 1 && fields[0].label === fields[0].key;
+  const stands = !!label && fields.length === 1 && (fields[0].label === fields[0].key || blank(fields[0].label));
+  // A block is its field, wherever it stands: what was typed never ends up under another field. Agents reuse keys
+  // from one question to the next ("question_0"), so the form's own id is part of it: a new `idPrefix` is a new form.
+  const keys = keysOf(fields.map((field) => `${field.type}:${field.key}`));
   const blocks = fields.map((field, n) => {
     const id = `${idPrefix}-${n}`;
-    const found = errors && Object.hasOwn(errors, field.key) ? errors[field.key] : undefined;
-    const error = typeof found === "string" && found !== "" ? found : undefined;
+    const error = errorOf(errors, field.key);
     const place: Place = {
+      name: `${idPrefix}:${keys[n]}`,
       index: String(n),
       id,
-      label: stands ? label : field.label,
+      // a property called "" with no title has no words at all: a control is never left without a name
+      label: stands ? label : blank(field.label) ? UNNAMED : field.label,
       quiet: stands,
       error,
       disabled,
@@ -480,16 +535,20 @@ export function readSchemaForm(form: HTMLElement, fields: SchemaField[]): Schema
 }
 
 /**
- * The control to move focus to after a failed read: of the first field in the page that has an error, the text box
- * of "Other" when that is chosen and empty, else the chosen radio, else its first control. `null` when no field
- * with an error has a control that can take focus.
+ * The control to move focus to after a failed read: of the first field that has an error (one `schemaForm` would
+ * draw), the text box of "Other" when that is chosen and empty, else the chosen radio, else its first control.
+ * `null` when no field with an error has a control that can take focus.
  */
-export function firstInvalid(root: HTMLElement, errors: Record<string, string>): HTMLElement | null {
+export function firstInvalid(
+  root: HTMLElement,
+  fields: SchemaField[],
+  errors: Record<string, string>,
+): HTMLElement | null {
   const { held, others } = controlsIn(root);
-  for (const [index, controls] of held) {
-    const name = controls[0].getAttribute("name");
-    if (name === null || !Object.hasOwn(errors, name)) continue;
-    const usable = (controls as Control[]).filter((control) => !control.matches(":disabled"));
+  for (let n = 0; n < fields.length; n++) {
+    if (errorOf(errors, fields[n].key) === undefined) continue;
+    const index = String(n);
+    const usable = ((held.get(index) ?? []) as Control[]).filter((control) => !control.matches(":disabled"));
     if (usable.length === 0) continue;
     const boxes = usable.filter(isBox);
     const text = others.get(index) as Control | undefined;

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 // The parts of a transcript: messages, thoughts, tool blocks and the plan strip. Pure views, read as VNodes or HTML.
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync, mount as mountSvelte, unmount } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { STATUSES, STATUS_META, TONE_TEXT, type Status } from "../src/core/status";
 import { h, toHtml, type VChild, type VNode } from "../src/core/vnode";
 import { ICONS, type IconName } from "../src/core/ui/icon";
@@ -25,6 +28,9 @@ import type {
 import { chatPlan, planProgress } from "../src/core/chat/chat-plan";
 import { chatTool, TOOL_ICON, toolNeedsAttention } from "../src/core/chat/chat-tool";
 import { statusGlyph } from "../src/core/ui/status-lamp";
+import { render } from "../src/react/view";
+import View from "../src/svelte/View.svelte";
+import { reactive } from "./fixtures/props.svelte";
 
 /* ── reading a VNode tree ── */
 
@@ -1334,5 +1340,462 @@ describe("transcript parts together", () => {
     const after = chatTool({ tool: tool({ id: "t5", input: { a: 1 } }) });
     expect(before.children.map((child) => (child as VNode).key)).toEqual(["detail", "belt"]);
     expect(after.children.map((child) => (child as VNode).key)).toEqual(["detail"]);
+  });
+});
+
+/* ── what an agent, a tool or a stored transcript can send ── */
+
+/** Everything in a tree that a renderer cannot take: a child that is not text or a node, an attribute that is not text. */
+function unfit(node: VChild, path = "root"): string[] {
+  if (typeof node === "string") return [];
+  if (node === null || typeof node !== "object" || typeof node.tag !== "string" || !Array.isArray(node.children))
+    return [`${path}: not a node`];
+  const out: string[] = [];
+  for (const [name, value] of Object.entries(node.attrs))
+    if (typeof value !== "string" && !(typeof value === "number" && Number.isFinite(value)))
+      out.push(`${path}@${name}: ${typeof value}`);
+  node.children.forEach((child, i) => out.push(...unfit(child, `${path}/${node.tag}[${i}]`)));
+  return out;
+}
+
+describe("names are never empty", () => {
+  it("names a link by its address when it has no label, and by a word when it has neither", () => {
+    const link = one(
+      chatPart({ part: { type: "link", href: "https://example.com/a", label: "  " }, id: "m1" }),
+      tag("a"),
+    );
+    expect(text(link)).toBe("https://example.com/a");
+    const nothing = chatPart({ part: { type: "link", href: "", label: "" }, id: "m1" });
+    expect(all(nothing, tag("a"))).toHaveLength(0);
+    expect(text(nothing)).toBe("Link");
+  });
+
+  it("names a file without a name, in its row and on its code", () => {
+    expect(text(chatPart({ part: { type: "file", name: "" }, id: "m1" }))).toBe("File");
+    const opened = chatPart({ part: { type: "file", name: "", text: "abc" }, id: "m1" });
+    expect(text(one(opened, tag("summary")))).toBe("File");
+    expect(one(opened, tag("pre")).attrs["aria-label"]).toBe("File");
+  });
+
+  it("puts a word on the badge of something it cannot show even when none came", () => {
+    expect(text(chatPart({ part: { type: "other", label: "" }, id: "m1" }))).toBe("Unsupported content");
+  });
+
+  it("draws an image that has nothing to load as its words, not as an img", () => {
+    for (const src of ["", "   "]) {
+      const view = chatPart({ part: { type: "image", src, alt: "A chart" }, id: "m1" });
+      expect(all(view, tag("img"))).toHaveLength(0);
+      expect(text(view)).toBe("A chart");
+    }
+    expect(text(chatPart({ part: { type: "image", src: "" }, id: "m1" }))).toBe("Image");
+  });
+
+  it("gives a tool without a title the model's word for one", () => {
+    for (const title of ["", "   "]) {
+      expect(text(one(chatTool({ tool: tool({ title }) }), part("title")))).toBe("Tool call");
+      const [row] = all(chatTool({ tool: tool({ title, input: { a: 1 } }) }), tag("summary"));
+      expect(text(row.node)).toContain("Tool call");
+    }
+  });
+});
+
+describe("fields that do not hold what the model promises", () => {
+  const bad = (value: unknown) => value as never;
+
+  it("draws a tree every renderer can take, and never throws", () => {
+    const views: [string, () => VNode | null][] = [
+      [
+        "user text null",
+        () => chatMessage({ message: message([{ type: "text", text: bad(null) }], { from: "user" }) }),
+      ],
+      [
+        "user text object",
+        () => chatMessage({ message: message([{ type: "text", text: bad({ a: 1 }) }], { from: "user" }) }),
+      ],
+      ["agent text number", () => chatMessage({ message: message([{ type: "text", text: bad(42) }]) })],
+      ["agent text object", () => chatMessage({ message: message([{ type: "text", text: bad({}) }]) })],
+      [
+        "link of nulls",
+        () =>
+          chatMessage({ message: message([{ type: "link", href: bad(null), label: bad(null), detail: bad(null) }]) }),
+      ],
+      [
+        "link of objects",
+        () =>
+          chatMessage({ message: message([{ type: "link", href: bad({}), label: bad({ x: 1 }), detail: bad([]) }]) }),
+      ],
+      ["image of nulls", () => chatMessage({ message: message([{ type: "image", src: bad(null), alt: bad(null) }]) })],
+      ["image of objects", () => chatMessage({ message: message([{ type: "image", src: bad({}), alt: bad({}) }]) })],
+      ["file of nulls", () => chatMessage({ message: message([{ type: "file", name: bad(null), text: bad(null) }]) })],
+      [
+        "file named by an object",
+        () => chatMessage({ message: message([{ type: "file", name: bad({}), text: "abc" }]) }),
+      ],
+      ["other labelled by an object", () => chatMessage({ message: message([{ type: "other", label: bad({}) }]) })],
+      ["parts that are not parts", () => chatMessage({ message: message(bad(["text", 7, null, true])) })],
+      ["parts that are text", () => chatMessage({ message: message(bad("just a string")) })],
+      ["thought text object", () => chatThought({ thought: thought({ text: bad({}) }) })],
+      [
+        "tool of nulls",
+        () =>
+          chatTool({
+            tool: tool({
+              title: bad(null),
+              toolKind: bad(null),
+              status: bad(null),
+              note: bad(null),
+              content: bad(null),
+              locations: bad(null),
+              input: null,
+              output: null,
+            }),
+          }),
+      ],
+      [
+        "tool of objects",
+        () =>
+          chatTool({
+            tool: tool({
+              title: bad({}),
+              toolKind: bad({}),
+              note: bad({}),
+              content: [
+                { type: "diff", path: bad(null), oldText: null, newText: bad(null) },
+                { type: "diff", path: bad({}), oldText: bad(5), newText: bad({}) },
+                {
+                  type: "parts",
+                  parts: [{ type: "text", text: bad({}) }, { type: "link", href: bad(1), label: bad(2) }, bad("x")],
+                },
+                bad(null),
+              ],
+              locations: [{ path: bad(null), line: bad("7") }, { path: bad({}), line: bad(null) }, bad("str"), bad(5)],
+              input: () => 1,
+              output: Symbol("x"),
+            }),
+          }),
+      ],
+      [
+        "plan with holes",
+        () =>
+          chatPlan({
+            entries: [
+              { title: bad(null), status: bad(null) },
+              bad(null),
+              bad("x"),
+              { title: bad({}), status: "running" },
+            ],
+          }),
+      ],
+      ["plan that is text", () => chatPlan({ entries: bad("nope") })],
+    ];
+    const problems: string[] = [];
+    for (const [name, make] of views) {
+      try {
+        const view = make();
+        if (view) problems.push(...unfit(view).map((problem) => `${name}: ${problem}`));
+      } catch (error) {
+        problems.push(`${name}: threw ${String(error)}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("shows nothing for text that is not text, and a number as written", () => {
+    const user = chatMessage({ message: message([{ type: "text", text: bad({ a: 1 }) }], { from: "user" }) });
+    expect(text(one(user, part("body")))).toBe("");
+    expect(text(chatPart({ part: { type: "text", text: bad(42) }, id: "m1" }))).toBe("42");
+    // a link whose address is not text is not a link
+    const link = chatPart({ part: { type: "link", href: bad(null), label: "Notes" }, id: "m1" });
+    expect(all(link, tag("a"))).toHaveLength(0);
+    expect(text(link)).toBe("Notes");
+  });
+
+  it("counts a plan and reads a transcript that hold something else", () => {
+    const progress = planProgress([
+      bad(null),
+      { title: "a", status: "done" },
+      bad(7),
+      { title: "b", status: "queued" },
+    ]);
+    expect(progress).toEqual({ done: 1, total: 2, current: { title: "b", status: "queued" } });
+    expect(planProgress(bad(undefined))).toEqual({ done: 0, total: 0, current: null });
+    const failed = tool({ id: "t1", status: "failed", reported: "failed" });
+    expect(toolNeedsAttention(failed, [bad(null), failed, bad(undefined)])).toBe(true);
+    expect(toolNeedsAttention(failed, bad(undefined))).toBe(false);
+    expect(toolNeedsAttention(failed, bad("items"))).toBe(false);
+  });
+});
+
+describe("text that would not fit", () => {
+  it("cuts a long note or status word short instead of pushing the title out of the row", () => {
+    const view = chatTool({ tool: tool({ status: "idle", reported: "idle", note: "x".repeat(5000) }) });
+    expect(classes(one(view, part("status")))).toEqual(expect.arrayContaining(["truncate", "max-w-[40%]", "shrink-0"]));
+    expect(classes(one(view, part("title")))).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+    // the hidden word of a quiet status is not laid out at all
+    expect(classes(one(chatTool({ tool: tool() }), part("status")))).toEqual(["sr-only"]);
+  });
+
+  it("cuts the word on a badge short on one line", () => {
+    const view = chatPart({ part: { type: "other", label: "x".repeat(5000) }, id: "m1" });
+    expect(classes(view)).toEqual(expect.arrayContaining(["max-w-full", "min-w-0"]));
+    expect(classes(view.children[0] as VNode)).toEqual(expect.arrayContaining(["block", "truncate"]));
+    expect(classes(view.children[0] as VNode)).not.toContain("inline-flex");
+  });
+
+  it("stops stepping in after three levels of nesting, so a deep chain keeps its width", () => {
+    const deep = "[[data-part=children]_[data-part=children]_[data-part=children]_&]";
+    const outer = chatTool(
+      { tool: tool() },
+      { children: [chatTool({ tool: tool({ input: { a: 1 } }), nested: true })] },
+    );
+    const [holder] = all(outer, part("children"));
+    expect(classes(holder.node)).toEqual(
+      expect.arrayContaining(["ml-1.5", "border-l", "pl-3", `${deep}:ml-0`, `${deep}:border-l-0`, `${deep}:pl-0`]),
+    );
+    // the evidence of a nested tool steps in under its row, and stops doing so at the same depth
+    const [inner] = all(holder.node, tag("details"));
+    expect(classes(inner.node)).toContain(
+      "[[data-part=children]_[data-part=children]_[data-part=children]_&>[data-part=body]]:pl-0",
+    );
+  });
+
+  it("wraps what comes with a link, and breaks a long location anywhere", () => {
+    const link = chatPart({
+      part: { type: "link", href: "https://example.com", label: "a", detail: "x".repeat(900) },
+      id: "m1",
+    });
+    const detail = all(link, (node) => text(node) === "x".repeat(900) && node.tag === "span").pop()!.node;
+    expect(classes(detail)).toEqual(expect.arrayContaining(["min-w-0", "break-words"]));
+  });
+});
+
+describe("a tool's title, read as carefully as it is acted on", () => {
+  it("keeps the line breaks of a command", () => {
+    const run = one(chatTool({ tool: tool({ toolKind: "execute", title: "echo hi\nrm -rf build" }) }), part("title"));
+    expect(text(run)).toBe("echo hi\nrm -rf build");
+    expect(classes(run)).toContain("whitespace-pre-wrap");
+    expect(classes(one(chatTool({ tool: tool() }), part("title")))).not.toContain("whitespace-pre-wrap");
+  });
+
+  it("shows three lines of a long title, and all of it while the tool waits on the reader", () => {
+    const long = "x ".repeat(2000);
+    for (const status of STATUSES) {
+      const title = one(chatTool({ tool: tool({ status, reported: status, title: long }) }), part("title"));
+      expect(text(title)).toBe(long);
+      expect(classes(title).includes("line-clamp-3"), status).toBe(status !== "blocked");
+    }
+  });
+});
+
+describe("what was not kept does not move", () => {
+  it("draws no belt on a dropped tool that still reads running", () => {
+    const view = chatTool({ tool: tool({ status: "running", reported: "running", dropped: true, input: { a: 1 } }) });
+    expect(moving(view)).toEqual([]);
+    expect(view.attrs["data-status"]).toBe("running");
+    expect(moving(chatTool({ tool: tool({ status: "running", reported: "running" }) }))).toEqual(["animate-belt"]);
+  });
+
+  it("keeps a nested dropped row clear of the crossed edge", () => {
+    const nested = chatTool({ tool: tool({ dropped: true }), nested: true });
+    expect(classes(nested)).toEqual(expect.arrayContaining(["relative", "pl-3"]));
+    expect(classes(chatTool({ tool: tool(), nested: true }))).not.toContain("pl-3");
+    // with a frame the row's own padding does it
+    expect(classes(chatTool({ tool: tool({ dropped: true }) }))).not.toContain("pl-3");
+  });
+});
+
+describe("where text and links point", () => {
+  it("lets each line of the reader's text take its own direction", () => {
+    const body = one(chatMessage({ message: message("مرحبا\nhello", { from: "user" }) }), part("body"));
+    expect(classes(body.children[0] as VNode)).toContain("[unicode-bidi:plaintext]");
+  });
+
+  it("opens a link to another site beside the app, whichever way the address names the site", () => {
+    const target = (href: string) =>
+      one(chatPart({ part: { type: "link", href, label: "x" }, id: "m1" }), tag("a")).attrs.target;
+    expect(target("https://example.com/a")).toBe("_blank");
+    expect(target("HTTP://example.com/a")).toBe("_blank");
+    expect(target("//example.com/a")).toBe("_blank");
+    expect(target("/docs/a")).toBeUndefined();
+    expect(target("#top")).toBeUndefined();
+    expect(target("mailto:a@example.com")).toBeUndefined();
+  });
+});
+
+/* ── through the renderers ── */
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe.each(["react", "svelte"] as const)("mounted through the %s renderer", (shell) => {
+  const cleanups: (() => void)[] = [];
+  let errors: MockInstance<typeof console.error>;
+  let warnings: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    document.body.innerHTML = "";
+    const said = [...errors.mock.calls, ...warnings.mock.calls].map((call) => String(call[0]).slice(0, 200));
+    errors.mockRestore();
+    warnings.mockRestore();
+    expect(said).toEqual([]);
+  });
+
+  function show(node: VNode) {
+    const el = document.body.appendChild(document.createElement("div"));
+    if (shell === "react") {
+      let root!: Root;
+      act(() => {
+        root = createRoot(el);
+        root.render(render(node));
+      });
+      cleanups.push(() => act(() => root.unmount()));
+      return { el, draw: (next: VNode) => act(() => root.render(render(next))) };
+    }
+    const props = reactive({ node });
+    const instance = mountSvelte(View, { target: el, props });
+    flushSync();
+    cleanups.push(() => void unmount(instance));
+    return {
+      el,
+      draw: (next: VNode) => {
+        props.node = next;
+        flushSync();
+      },
+    };
+  }
+
+  /** The same tool, built afresh for every draw as a thread would after each update. */
+  const edit = (status: Status, more: Partial<ChatTool> = {}, asked = false) =>
+    h(
+      "ol",
+      null,
+      h(
+        "li",
+        { key: "t1" },
+        chatTool(
+          {
+            tool: tool({
+              id: "t1",
+              toolKind: "edit",
+              title: "Edit src/a.ts",
+              status,
+              reported: status,
+              content: [{ type: "diff", path: "src/a.ts", oldText: "a\n", newText: "b\n" }],
+              input: { path: "src/a.ts" },
+              ...more,
+            }),
+          },
+          { questions: asked ? [card()] : [] },
+        ),
+      ),
+    );
+
+  it("keeps a tool's detail, and what the reader did with it, through every status", () => {
+    const { el, draw } = show(edit("queued"));
+    const details = el.querySelector<HTMLDetailsElement>("[data-tool=t1] > details")!;
+    const input = details.querySelector<HTMLDetailsElement>("details")!;
+    expect(details.open).toBe(false);
+    // the reader opens the tool and its raw input
+    details.open = true;
+    input.open = true;
+    for (const status of ["running", "blocked", "running", "failed", "idle", "done", "queued"] as const) {
+      draw(edit(status));
+      expect(el.querySelector("[data-tool=t1] > details"), status).toBe(details);
+      expect(details.querySelector("details"), status).toBe(input);
+      expect([details.open, input.open], status).toEqual([true, true]);
+      expect(el.querySelectorAll(".animate-belt"), status).toHaveLength(status === "running" ? 1 : 0);
+      expect(el.querySelector("[data-tool=t1]")!.getAttribute("data-status")).toBe(status);
+    }
+  });
+
+  it("opens the detail when the tool comes to need the reader, and leaves it as the reader then sets it", () => {
+    const { el, draw } = show(edit("running"));
+    const details = el.querySelector<HTMLDetailsElement>("[data-tool=t1] > details")!;
+    expect(details.open).toBe(false);
+    draw(edit("blocked", {}, true));
+    expect(details.open).toBe(true);
+    expect(details.querySelector<HTMLDetailsElement>("details")!.open).toBe(false);
+    // the question stands after the detail, never inside it
+    const asked = el.querySelector("[data-question=q1]")!;
+    expect(asked.closest("details")).toBeNull();
+    expect(details.compareDocumentPosition(asked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // answered: the tool runs again and stays open; the card is the same node
+    draw(edit("running", {}, true));
+    expect(details.open).toBe(true);
+    expect(el.querySelector("[data-question=q1]")).toBe(asked);
+    // the reader closes it: no later draw opens it again while the same request stands
+    details.open = false;
+    draw(edit("running", { title: "Edit src/a.ts (again)" }, true));
+    draw(edit("done", {}, true));
+    expect(details.open).toBe(false);
+    expect(el.querySelector("[data-tool=t1] > details")).toBe(details);
+  });
+
+  it("turns a bare row into a detail when evidence arrives, on the same block", () => {
+    const bare = (status: Status, more: Partial<ChatTool> = {}) =>
+      h("ol", null, h("li", { key: "t1" }, chatTool({ tool: tool({ id: "t1", status, reported: status, ...more }) })));
+    const { el, draw } = show(bare("queued"));
+    const block = el.querySelector("[data-tool=t1]")!;
+    expect(el.querySelector("details")).toBeNull();
+    draw(bare("running", { input: { command: "ls" } }));
+    expect(el.querySelector("[data-tool=t1]")).toBe(block);
+    const details = el.querySelector<HTMLDetailsElement>("[data-tool=t1] > details")!;
+    expect(details.open).toBe(false);
+    draw(bare("failed", { input: { command: "ls" }, output: "ls: no such file" }));
+    expect(el.querySelector("[data-tool=t1] > details")).toBe(details);
+    expect(details.open).toBe(true);
+    expect(details.querySelector("pre")!.textContent).toBe("ls: no such file");
+  });
+
+  it("keeps a thought and the plan strip open while they change under the reader", () => {
+    const both = (live: boolean, words: string, entries: ChatPlanEntry[]) =>
+      h(
+        "div",
+        null,
+        h("div", { key: "thought" }, chatThought({ thought: thought({ text: words, live }) })),
+        h("div", { key: "plan" }, chatPlan({ entries })!),
+      );
+    const { el, draw } = show(both(true, "Look", [{ title: "One", status: "running" }]));
+    const [thinking, strip] = Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
+    expect(el.querySelectorAll(".animate-blink")).toHaveLength(1);
+    thinking.open = true;
+    strip.open = true;
+    draw(
+      both(false, "Look at the tests first.", [
+        { title: "One", status: "done" },
+        { title: "Two", status: "running", priority: "high" },
+      ]),
+    );
+    expect(Array.from(el.querySelectorAll("details"))).toEqual([thinking, strip]);
+    expect([thinking.open, strip.open]).toEqual([true, true]);
+    expect(el.querySelectorAll(".animate-blink")).toHaveLength(0);
+    expect(thinking.querySelector("[data-part=label]")!.textContent).toBe("Thought");
+    expect(strip.querySelector("[aria-current=step]")!.textContent).toContain("Two");
+  });
+
+  it("mounts thirty tools inside one another, each detail open down to the one that failed", () => {
+    let inner: VNode | null = null;
+    for (let depth = 30; depth >= 1; depth--)
+      inner = chatTool(
+        {
+          tool: tool({
+            id: `d${depth}`,
+            status: depth === 30 ? "failed" : "running",
+            reported: "running",
+            output: depth === 30 ? "boom" : undefined,
+          }),
+          nested: depth > 1,
+        },
+        { children: inner ? [{ ...inner, key: `d${depth + 1}` }] : [], open: true },
+      );
+    const { el } = show(inner!);
+    expect(el.querySelectorAll("[data-tool]")).toHaveLength(30);
+    const details = Array.from(el.querySelectorAll<HTMLDetailsElement>("[data-tool] > details"));
+    expect(details).toHaveLength(30);
+    expect(details.every((one) => one.open)).toBe(true);
+    expect(el.querySelector("[data-tool=d30] pre")!.textContent).toBe("boom");
   });
 });

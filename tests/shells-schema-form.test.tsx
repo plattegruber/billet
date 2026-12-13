@@ -101,12 +101,25 @@ function show(shell: Shell, initial: Props) {
       : svelte(SchemaFormHost, initial);
   const form = mounted.el.querySelector("form")!;
   const all = <T extends HTMLElement = HTMLInputElement>(selector: string) => [...form.querySelectorAll<T>(selector)];
+  let fields = initial.fields;
   return {
     ...mounted,
+    set: (next: Partial<Props>) => {
+      if (next.fields) fields = next.fields;
+      mounted.set(next);
+    },
     form,
     root: form.querySelector<HTMLElement>("[data-schema-form]")!,
     all,
-    named: <T extends HTMLElement = HTMLInputElement>(name: string) => all<T>(`[name="${name}"]`),
+    /** The controls that answer under this key, found as the reader does (by field number): a field's, or the text box of its "Other". */
+    named: <T extends HTMLElement = HTMLInputElement>(key: string) =>
+      fields.flatMap((field, n) =>
+        field.key === key
+          ? all<T>(`[data-field="${n}"]`)
+          : "other" in field && field.other?.key === key
+            ? all<T>(`[data-field-other="${n}"]`)
+            : [],
+      ),
     submit: () => {
       act(() => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
       flushSync();
@@ -408,6 +421,131 @@ describe.each(SHELLS)("%s SchemaForm", (shell) => {
     expect(input.value).toBe("ｎｉ");
   });
 
+  it("keeps what was typed with its field: another question's field starts from its own default", () => {
+    // the same component is handed the next question's fields: nothing of the last answer may be sent as this one's
+    const confirm = [text({ key: "confirm", label: "Type DELETE to confirm", required: true })];
+    const branch = [text({ key: "branch", label: "Branch", required: true, default: "main" })];
+    const view = show(shell, { fields: confirm, idPrefix: "q" });
+    const first = view.named("confirm")[0];
+    type(first, "DELETE");
+    view.set({ fields: branch });
+    expect(view.named("branch")[0]).not.toBe(first);
+    expect(view.named("branch")[0].value).toBe("main");
+    expect(readSchemaForm(view.form, branch).values).toEqual({ branch: "main" });
+    // a field of another kind under the same key is another control too
+    view.set({ fields: [number({ key: "branch", label: "Branch" })] });
+    expect(view.named("branch")[0].value).toBe("");
+    expect(readSchemaForm(view.form, [number({ key: "branch" })]).values).toEqual({});
+  });
+
+  it("starts over under another idPrefix: agents reuse keys from one question to the next", () => {
+    // every question of the Claude adapter calls its fields question_0, question_1 …
+    const first = [
+      text({ key: "question_1", label: "Why?" }),
+      select({ key: "question_0", label: "Delete the branch?", options: choices(2) }),
+    ];
+    const second = [
+      text({ key: "question_1", label: "Anything to add?" }),
+      select({ key: "question_0", label: "Force-push to main?", options: choices(2), default: "v1" }),
+    ];
+    const view = show(shell, { fields: first, idPrefix: "q1" });
+    type(view.named("question_1")[0], "it is merged");
+    click(view.named("question_0")[1]);
+    expect(readSchemaForm(view.form, first).values).toEqual({ question_1: "it is merged", question_0: "v0" });
+    view.set({ fields: second, idPrefix: "q2" });
+    expect(readSchemaForm(view.form, second).values).toEqual({ question_0: "v1" });
+    expect(view.named("question_1")[0].id).toBe("q2-0");
+  });
+
+  it("moves a control with its field when fields are added, removed or put in another order", () => {
+    const name = () => text({ key: "name", label: "Name" });
+    const mail = () => text({ key: "mail", label: "Mail", format: "email" });
+    const pick = () => select({ key: "pick" });
+    const view = show(shell, { fields: [name(), pick()], idPrefix: "q" });
+    const input = view.named("name")[0];
+    input.focus();
+    type(input, "Ada");
+    click(view.named("pick")[2]);
+    const radios = view.named("pick");
+    // a field arrives in front: every number changes, nothing the reader did moves to another field
+    view.set({ fields: [mail(), name(), pick()] });
+    expect(view.named("name")[0]).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect([input.id, input.name, input.dataset.field]).toEqual(["q-1", "q:0:text:name", "1"]);
+    expect(input.labels?.[0].textContent).toBe("Name");
+    expect(view.named("mail")[0].value).toBe("");
+    expect(view.named("pick")).toEqual(radios);
+    expect(radios.every((radio) => radio.name === "q:0:select:pick")).toBe(true);
+    expect(readSchemaForm(view.form, [mail(), name(), pick()]).values).toEqual({ name: "Ada", pick: "v1" });
+    // another order, then one taken away
+    view.set({ fields: [pick(), name(), mail()] });
+    expect(view.named("name")[0]).toBe(input);
+    expect(readSchemaForm(view.form, [pick(), name(), mail()]).values).toEqual({ name: "Ada", pick: "v1" });
+    view.set({ fields: [pick()] });
+    expect(readSchemaForm(view.form, [pick()]).values).toEqual({ pick: "v1" });
+    // and what comes back is new: it does not remember
+    view.set({ fields: [name(), pick()] });
+    expect(readSchemaForm(view.form, [name(), pick()]).values).toEqual({ pick: "v1" });
+  });
+
+  it("keeps every group's choice when the fields around it move", () => {
+    // A radio that takes the name of another group clears that group's choice, even for an instant during an
+    // update: a group's name must not depend on where its field stands.
+    const groups = () => [select({ key: "a" }), select({ key: "b" }), select({ key: "c", required: true })];
+    const view = show(shell, { fields: groups(), idPrefix: "q" });
+    click(view.named("a")[1]);
+    click(view.named("b")[2]);
+    click(view.named("c")[2]);
+    const names = ["a", "b", "c"].map((key) => view.named(key)[0].name);
+    const answer = { a: "v0", b: "v1", c: "v2" };
+    expect(readSchemaForm(view.form, groups()).values).toEqual(answer);
+    for (const fields of [
+      [text(), ...groups()],
+      [...groups(), text()],
+      [...groups()].reverse(),
+      [text(), text({ key: "t2" }), ...groups()],
+      groups(),
+    ]) {
+      view.set({ fields });
+      expect(readSchemaForm(view.form, fields).values).toEqual(answer);
+      expect(["a", "b", "c"].map((key) => view.named(key)[0].name)).toEqual(names);
+    }
+  });
+
+  it("keeps a choice with its value when the list of options changes", () => {
+    const options = (values: string[]): SchemaChoice[] => values.map((value) => ({ value, label: `Choice ${value}` }));
+    const cards = (values: string[]) => [select({ options: options(values) }), multi({ options: options(values) })];
+    const view = show(shell, { fields: cards(["a", "b", "c"]), idPrefix: "q" });
+    click(view.named("s")[2]); // b
+    click(view.named("m")[1]); // b
+    view.set({ fields: cards(["x", "a", "b"]) });
+    expect(readSchemaForm(view.form, cards(["x", "a", "b"])).values).toEqual({ s: "b", m: ["b"] });
+    // the option that was chosen is gone: nothing else is chosen in its place
+    view.set({ fields: cards(["x", "a"]) });
+    expect(readSchemaForm(view.form, cards(["x", "a"])).values).toEqual({});
+    // a native select: the same
+    const long = (values: string[]) => [select({ options: options(values) })];
+    const before = ["1", "2", "3", "4", "5", "6", "7"];
+    const after = ["0", "1", "2", "3", "4", "5", "6", "7"];
+    const list = show(shell, { fields: long(before), idPrefix: "n" });
+    pick(list.named<HTMLSelectElement>("s")[0], "3");
+    list.set({ fields: long(after) });
+    expect(readSchemaForm(list.form, long(after)).values).toEqual({ s: "3" });
+  });
+
+  it("draws a hand-built list that repeats a key, each field with controls of its own", () => {
+    const fields = [select(), select(), text(), text()];
+    const view = show(shell, { fields, idPrefix: "q" });
+    expect(view.all("fieldset")).toHaveLength(2);
+    click(view.all('[data-field="0"]')[1]);
+    click(view.all('[data-field="1"]')[2]);
+    // two groups: choosing in one does not clear the other
+    expect(view.all('[data-field="0"]').map((radio) => radio.checked)).toEqual([false, true, false, false]);
+    expect(view.all('[data-field="1"]').map((radio) => radio.checked)).toEqual([false, false, true, false]);
+    view.set({ fields: [select(), select(), text(), text()], errors: { s: "Choose one" } });
+    expect(view.all('[data-part="error"]')).toHaveLength(2);
+  });
+
   it("answers a submit: errors come back as data, focus goes to the first invalid control, then the answer is read", () => {
     const fields = [
       text({ required: true, minLength: 2 }),
@@ -422,7 +560,7 @@ describe.each(SHELLS)("%s SchemaForm", (shell) => {
       const result = readSchemaForm(form, fields);
       view.set({ errors: result.errors });
       if (result.valid) answers.push(result.values);
-      else firstInvalid(form, result.errors)?.focus();
+      else firstInvalid(form, fields, result.errors)?.focus();
     });
     type(named("n")[0], "0");
     click(named("s").at(-1)!); // Other, left empty

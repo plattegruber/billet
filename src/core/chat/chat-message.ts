@@ -163,6 +163,22 @@ export function chatMore({ id, label, detail, class: className }: ChatMoreProps)
 
 const keyed = (node: VNode, key: string): VNode => ({ ...node, key });
 
+/**
+ * Text from the model as text. A transcript restored from storage is only checked item by item, so a field can hold
+ * anything: what is not text is drawn as nothing, never handed on as a child a renderer cannot take.
+ */
+const words = (value: unknown): string =>
+  typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+
+/** A word on a badge, for what cannot be shown. It is cut short on one line and never widens its column. */
+function tag(label: string, className?: string): VNode {
+  return h(
+    "span",
+    { class: cn(badgeClass(), "max-w-full min-w-0 self-start", className) },
+    h("span", { class: cn(badgeTextClass(), "block truncate") }, label),
+  );
+}
+
 /** One row of mono text behind a small icon: a file name, a link. */
 const FACT = "num flex min-w-0 items-start gap-2 text-xs leading-5";
 
@@ -179,22 +195,35 @@ export interface ChatPartProps {
 /**
  * One piece of a message or of a tool's output. Text is drawn exactly as written (for Markdown, call `markdown()`).
  * A link is a link only where a link may go (`safeHref`); anything else is shown as its name. A file with text opens
- * to show it, the first 200 lines until `expanded`.
+ * to show it, the first 200 lines until `expanded`. Nothing is left without a name: a link falls back to its
+ * address, a file to "File", an image with nothing to load to its words on a badge.
  */
 export function chatPart({ part, id, expanded, class: className }: ChatPartProps): VNode {
   switch (part.type) {
     case "text":
-      return h("div", { class: cn("min-w-0 break-words whitespace-pre-wrap", className) }, part.text);
-    case "image":
+      // each line takes its direction from its own first letter, so right-to-left text starts at the right
+      return h(
+        "div",
+        { class: cn("min-w-0 [unicode-bidi:plaintext] break-words whitespace-pre-wrap", className) },
+        words(part.text),
+      );
+    case "image": {
+      const src = words(part.src).trim();
+      const alt = words(part.alt).trim() || "Image";
+      // nothing to load: an `<img>` without a source would fetch the page itself
+      if (src === "") return tag(alt, className);
       return h("img", {
-        src: part.src,
-        alt: part.alt || "Image",
+        src,
+        alt,
         loading: "lazy",
         class: cn("max-h-64 max-w-full self-start rounded-sm border border-line", className),
       });
+    }
     case "link": {
-      const href = safeHref(part.href);
-      const label = h("span", { class: "min-w-0 break-words" }, part.label);
+      const target = words(part.href).trim();
+      const href = target === "" ? null : safeHref(target);
+      // a link is never without a name: its address stands in, then a word
+      const label = h("span", { class: "min-w-0 break-words" }, words(part.label).trim() || target || "Link");
       return h(
         "div",
         { class: cn("flex min-w-0 flex-wrap items-start gap-x-2", className) },
@@ -205,19 +234,21 @@ export function chatPart({ part, id, expanded, class: className }: ChatPartProps
                 key: "link",
                 href,
                 rel: "noreferrer",
-                // only a link that leaves the app opens beside it
-                target: /^https?:/i.test(href) ? "_blank" : undefined,
+                // only a link that leaves the app opens beside it (`//host/…` names another site too)
+                target: /^(?:https?:|\/\/)/i.test(href) ? "_blank" : undefined,
                 class: cn(FACT, LINK_CLASS),
               },
               icon({ name: "external", class: "mt-1 text-ink-3" }),
               label,
             )
           : h("span", { key: "name", class: cn(FACT, "text-ink-2") }, icon({ name: "file", class: "mt-1" }), label),
-        part.detail && h("span", { key: "detail", class: "min-w-0 text-xs leading-5 text-ink-3" }, part.detail),
+        words(part.detail) !== "" &&
+          h("span", { key: "detail", class: "min-w-0 text-xs leading-5 break-words text-ink-3" }, words(part.detail)),
       );
     }
     case "file": {
-      const name = h("span", { class: "min-w-0 break-words" }, part.name);
+      const title = words(part.name).trim() || "File";
+      const name = h("span", { class: "min-w-0 break-words" }, title);
       if (typeof part.text !== "string" || part.text === "")
         return h(
           "div",
@@ -234,17 +265,13 @@ export function chatPart({ part, id, expanded, class: className }: ChatPartProps
         h(
           "div",
           { class: "flex min-w-0 flex-col gap-2" },
-          codeBlock({ code: shown.text, label: part.name, copy: shown.hidden === 0 }),
+          codeBlock({ code: shown.text, label: title, copy: shown.hidden === 0 }),
           shown.hidden > 0 && keyed(chatMore({ id, label: linesLabel(shown.hidden) }), "more"),
         ),
       );
     }
     default:
-      return h(
-        "span",
-        { class: cn(badgeClass(), "self-start", className) },
-        h("span", { class: badgeTextClass() }, String(part.label ?? "")),
-      );
+      return tag(words((part as { label?: unknown }).label).trim() || "Unsupported content", className);
   }
 }
 
@@ -274,7 +301,9 @@ export interface ChatMessageProps {
 export function chatMessage({ message, level, expanded, class: className }: ChatMessageProps): VNode {
   const user = message.from === "user";
   const dropped = message.dropped === true;
-  const parts = Array.isArray(message.parts) ? message.parts.filter(Boolean) : [];
+  const parts = Array.isArray(message.parts)
+    ? message.parts.filter((part): part is ChatPart => typeof part === "object" && part !== null)
+    : [];
   const last = parts.length - 1;
   const live = message.live === true && !user;
   // the cursor rides at the end of the last text; a message that ends in something else gets it on a line of its own
@@ -304,7 +333,7 @@ export function chatMessage({ message, level, expanded, class: className }: Chat
         if (part.type === "text" && !user)
           return keyed(
             markdown({
-              text: part.text,
+              text: words(part.text),
               level,
               live: liveText && i === last,
               class: dropped ? "text-ink-3" : undefined,
@@ -354,6 +383,6 @@ export function chatThought({ thought, level, class: className }: ChatThoughtPro
       ],
       class: cn(THOUGHT, className),
     },
-    markdown({ text: typeof thought.text === "string" ? thought.text : "", level, class: "text-ink-2" }),
+    markdown({ text: words(thought.text), level, class: "text-ink-2" }),
   );
 }
