@@ -12,6 +12,12 @@ const PAGES = [
   { path: "/svelte.html", overlays: true, tabs: false },
   { path: "/app.html", overlays: false, tabs: true },
   { path: "/factory.html", overlays: false, tabs: true, review: true },
+  { path: "/setups.html", overlays: false, tabs: false, chat: true },
+  { path: "/setups.html#pocket", overlays: false, tabs: false, chat: true },
+  { path: "/setups.html#terminal", overlays: false, tabs: false, chat: true },
+  { path: "/setups.html#studio", overlays: false, tabs: true, chat: true },
+  { path: "/setups.html#crew", overlays: false, tabs: false, chat: true },
+  { path: "/setups.html#digest", overlays: false, tabs: false, chat: true },
 ];
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 // axe gives up on contrast wherever a pseudo-element overlaps the text (paper grain, panel ticks, card edges), which
@@ -65,7 +71,7 @@ async function audit(page, name) {
   return violations.reduce((n, v) => n + v.nodes.length, 0);
 }
 
-for (const { path, overlays, tabs, review } of PAGES) {
+for (const { path, overlays, tabs, review, chat } of PAGES) {
   for (const colorScheme of ["light", "dark"]) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
@@ -74,9 +80,11 @@ for (const { path, overlays, tabs, review } of PAGES) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:5311${path}`);
-    // ready = the app has rendered its heading and a scene, and the fonts that decide text size have loaded
+    // ready = the app has rendered its heading and a scene (or its chat), and the fonts that decide text size have loaded
     await page.locator("h1").first().waitFor();
-    await page.locator('svg[role="img"]').first().waitFor();
+    // the chat setups have no scene: give the foreman's opening message (and Digest's questions) time to arrive
+    if (chat) await page.waitForTimeout(1500);
+    else await page.locator('svg[role="img"]').first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     const name = `${path} [${colorScheme}]`;
     let found = await audit(page, name);

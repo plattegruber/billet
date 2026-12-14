@@ -30,7 +30,7 @@ jobs:
       - name: Make The Shed the front page
         run: |
           mv dist/index.html dist/docs.html
-          cp dist/factory.html dist/index.html
+          cp dist/setups.html dist/index.html
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
