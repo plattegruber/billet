@@ -9,6 +9,7 @@ import type { Status } from "../status";
 import { buttonClass } from "../ui/button";
 import type { IconName } from "../ui/icon";
 import { inputGroupControlClass } from "../ui/input-group";
+import { showMarks } from "../ui/marks";
 
 /* ── what the button is ── */
 
@@ -45,6 +46,20 @@ export function composerState({ turn, questions = 0 }: ComposerStateOptions): Co
     label: "Send",
     icon: "send",
   };
+}
+
+/** The longest an agent's name is written out in the box's own name, in characters. */
+const NAME_MAX = 40;
+
+/**
+ * The name of a chat's message box, for its `label` and its `placeholder`: "Message Claude", or "Message" when the
+ * agent has no name. The name is the agent's own word: it is kept to one short line, with direction marks written out.
+ */
+export function composerLabel(agent?: { name?: unknown } | null): string {
+  const name = typeof agent?.name === "string" ? showMarks(agent.name).replace(/\s+/g, " ").trim() : "";
+  if (name === "") return "Message";
+  const letters = [...name];
+  return `Message ${letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX).join("").trimEnd()}…` : name}`;
 }
 
 /* ── classes ── */

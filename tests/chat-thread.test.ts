@@ -32,6 +32,11 @@ import {
   openErrors,
   questionCard,
   questionControl,
+  heldEdited,
+  heldExpanded,
+  heldInvalid,
+  questionErrors,
+  threadHeld,
   withErrors,
   withoutError,
   type ChatErrors,
@@ -1250,6 +1255,105 @@ describe("the mistakes a thread holds", () => {
     expect(openErrors(kept, items)).toBe(kept);
     const none: ChatErrors = {};
     expect(openErrors(none, items)).toBe(none);
+  });
+});
+
+describe("questionErrors", () => {
+  it("finds one question's messages, and nothing under a name every object has", () => {
+    const errors: ChatErrors = { q1: { a: "Enter an answer" } };
+    expect(questionErrors(errors, "q1")).toBe(errors.q1);
+    expect(questionErrors(errors, "q2")).toBeUndefined();
+    expect(questionErrors(errors, "toString")).toBeUndefined();
+    expect(questionErrors(errors, "__proto__")).toBeUndefined();
+    expect(questionErrors(undefined, "q1")).toBeUndefined();
+  });
+});
+
+describe("threadHeld", () => {
+  it("starts with nothing held", () => {
+    const items = [message("m1", "Hi")];
+    const held = threadHeld(undefined, items);
+    expect(held).toEqual({ items, errors: {}, expanded: new Set(), epoch: 0 });
+    expect(held.items).toBe(items);
+  });
+
+  it("is the same object for the same items, so asking again draws nothing", () => {
+    const items = [message("m1", "Hi")];
+    const held = threadHeld(undefined, items);
+    expect(threadHeld(held, items)).toBe(held);
+  });
+
+  it("keeps what the reader did while the transcript continues, and lets go of ended questions' mistakes", () => {
+    const first = [message("m1", "Hi"), question("q2"), question("q3")];
+    const start = {
+      ...threadHeld(undefined, first),
+      errors: { q2: { a: "Enter an answer" }, q3: { a: "Choose one" } },
+      expanded: new Set(["m1"]),
+    };
+    // a longer transcript: the same epoch, the same set, the same mistakes
+    const longer = [...first, message("m4", "More")];
+    const next = threadHeld(start, longer);
+    expect(next.items).toBe(longer);
+    expect(next.epoch).toBe(0);
+    expect(next.expanded).toBe(start.expanded);
+    expect(next.errors).toBe(start.errors);
+    // one question answered: its mistakes go, the other's stay
+    const answered = [first[0], question("q2", { status: "done", outcome: "answered" }), first[2], longer[3]];
+    const after = threadHeld(next, answered);
+    expect(after.epoch).toBe(0);
+    expect(after.errors).toEqual({ q3: { a: "Choose one" } });
+    expect(after.errors.q3).toBe(start.errors.q3);
+    expect(after.expanded).toBe(start.expanded);
+    // nothing was changed in place
+    expect(start.errors).toEqual({ q2: { a: "Enter an answer" }, q3: { a: "Choose one" } });
+  });
+
+  it("starts over, one epoch on, when another transcript stands in its place", () => {
+    const first = [message("m1", "Hi"), question("q2")];
+    const start = { ...threadHeld(undefined, first), errors: { q2: { a: "x" } }, expanded: new Set(["m1"]) };
+    // the same ids, another session: nothing may be carried over
+    const other = [message("x1", "Hello"), question("q2")];
+    expect(chatContinues(first, other)).toBe(false);
+    const next = threadHeld(start, other);
+    expect(next).toEqual({ items: other, errors: {}, expanded: new Set(), epoch: 1 });
+    // and again: every transcript has its own number
+    expect(threadHeld(next, [message("y1", "Third")]).epoch).toBe(2);
+  });
+
+  it("takes what the reader did: mistakes reported, a field changed, a limit lifted", () => {
+    const items = [message("m1", "Hi"), question("q2"), question("q3")];
+    const start = threadHeld(undefined, items);
+    const wrong = heldInvalid(start, "q2", { a: "Enter an answer", b: "Choose one" });
+    expect(wrong).toEqual({ ...start, errors: { q2: { a: "Enter an answer", b: "Choose one" } } });
+    expect(start.errors).toEqual({});
+    // a second try replaces the first; one without mistakes leaves the question out
+    expect(heldInvalid(wrong, "q2", { b: "Choose one" }).errors).toEqual({ q2: { b: "Choose one" } });
+    expect(heldInvalid(wrong, "q2", {}).errors).toEqual({});
+    const edited = heldEdited(wrong, "q2", "a");
+    expect(edited.errors).toEqual({ q2: { b: "Choose one" } });
+    expect(edited.items).toBe(items);
+    // a field that had no message: the same object, so nothing is drawn again for a keystroke
+    expect(heldEdited(edited, "q2", "a")).toBe(edited);
+    expect(heldEdited(edited, "q3", "a")).toBe(edited);
+    expect(heldEdited(start, "q2", "a")).toBe(start);
+    const lifted = heldExpanded(edited, "m1");
+    expect([...lifted.expanded]).toEqual(["m1"]);
+    expect(lifted.errors).toBe(edited.errors);
+    expect(edited.expanded.size).toBe(0);
+    expect(heldExpanded(lifted, "m1")).toBe(lifted);
+    expect([...heldExpanded(lifted, "t9").expanded]).toEqual(["m1", "t9"]);
+    // all of it stays while the transcript continues
+    expect(threadHeld(lifted, [...items, message("m4", "More")])).toMatchObject({
+      errors: lifted.errors,
+      expanded: lifted.expanded,
+      epoch: 0,
+    });
+  });
+
+  it("lives with items that are not a list", () => {
+    const start = threadHeld(undefined, [message("m1", "Hi")]);
+    expect(() => threadHeld(start, undefined as unknown as ChatItem[])).not.toThrow();
+    expect(() => threadHeld(undefined, null as unknown as ChatItem[])).not.toThrow();
   });
 });
 

@@ -9,6 +9,7 @@ import {
   CHAT_COMPOSER,
   composerEnterKey,
   composerHint,
+  composerLabel,
   composerState,
   fitComposer,
   isAppleKeyboard,
@@ -166,6 +167,27 @@ describe("which key sends", () => {
     expect(isAppleKeyboard()).toBe(true);
     vi.stubGlobal("navigator", undefined);
     expect(isAppleKeyboard()).toBe(false);
+  });
+});
+
+describe("composerLabel", () => {
+  it("names the box after the agent, or just says what it is for", () => {
+    expect(composerLabel({ name: "Claude" })).toBe("Message Claude");
+    expect(composerLabel()).toBe("Message");
+    expect(composerLabel(null)).toBe("Message");
+    expect(composerLabel({})).toBe("Message");
+    expect(composerLabel({ name: "   " })).toBe("Message");
+    expect(composerLabel({ name: 7 })).toBe("Message");
+  });
+
+  it("keeps the agent's own word to one short line, with direction marks written out", () => {
+    expect(composerLabel({ name: "  Build\n  agent\t2 " })).toBe("Message Build agent 2");
+    expect(composerLabel({ name: "Cl\u202Eaude" })).toBe("Message Cl<U+202E>aude");
+    const long = composerLabel({ name: "x".repeat(41) });
+    expect(long).toBe(`Message ${"x".repeat(40)}…`);
+    expect(composerLabel({ name: "y".repeat(40) })).toBe(`Message ${"y".repeat(40)}`);
+    // cut between characters, never inside one
+    expect(composerLabel({ name: "😀".repeat(41) })).toBe(`Message ${"😀".repeat(40)}…`);
   });
 });
 

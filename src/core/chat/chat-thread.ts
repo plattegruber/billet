@@ -318,8 +318,7 @@ function toolDeps(at: Drawing, tool: ChatTool, out: unknown[]): unknown[] {
 }
 
 /** A question's own mistakes. Ids are the transcript's: one that names something every object has finds nothing. */
-const errorsOf = (at: Drawing, id: string): Record<string, string> | undefined =>
-  at.props.errors && Object.hasOwn(at.props.errors, id) ? at.props.errors[id] : undefined;
+const errorsOf = (at: Drawing, id: string): Record<string, string> | undefined => questionErrors(at.props.errors, id);
 
 function drawQuestion(at: Drawing, question: ChatQuestion, tool?: ChatTool): VNode {
   return chatQuestion({
@@ -796,4 +795,61 @@ export function openErrors(errors: ChatErrors, items: ChatItem[]): ChatErrors {
   for (const item of items) if (isOpenQuestion(item)) open.add(item.id);
   if (ids.every((id) => open.has(id))) return errors;
   return Object.fromEntries(ids.filter((id) => open.has(id)).map((id) => [id, errors[id]]));
+}
+
+/** Pure helper: one question's messages out of `errors`, for a card drawn on its own (`chatQuestion`'s `errors`). Undefined when it has none. */
+export function questionErrors(errors: ChatErrors | undefined, questionId: string): Record<string, string> | undefined {
+  // ids are the transcript's: one that names something every object has finds nothing
+  return errors && Object.hasOwn(errors, questionId) ? errors[questionId] : undefined;
+}
+
+/* ── what a mounted thread holds ── */
+
+/** What a shell keeps for one mounted thread, beside its cache. Start it and follow the transcript with `threadHeld`. */
+export interface ChatThreadHeld {
+  /** The transcript it was last drawn from. */
+  items: ChatItem[];
+  /** Form mistakes of the questions that are still open: `chatThread`'s `errors`. */
+  errors: ChatErrors;
+  /** The items whose limits the reader lifted: `chatThread`'s `expanded`. */
+  expanded: ReadonlySet<string>;
+  /** How many transcripts have stood here before this one. Make it part of `idPrefix` and of the thread's key. */
+  epoch: number;
+}
+
+const NOTHING_EXPANDED: ReadonlySet<string> = new Set();
+
+/**
+ * Pure helper: what a mounted thread holds, for the transcript it is about to draw. Call it with what was held last
+ * time (nothing, the first time) and the items now. The same items give the same object. While the transcript
+ * continues (`chatContinues`), the mistakes of questions that have ended are let go (`openErrors`). When another
+ * transcript stands in its place, nothing is carried over and `epoch` goes up by one: draw the thread under an
+ * `idPrefix` and a key that include it, so no field, no id and no open disclosure of the old one is reused.
+ */
+export function threadHeld(held: ChatThreadHeld | undefined, items: ChatItem[]): ChatThreadHeld {
+  if (!held) return { items, errors: {}, expanded: NOTHING_EXPANDED, epoch: 0 };
+  if (held.items === items) return held;
+  if (!chatContinues(held.items, items))
+    return { items, errors: {}, expanded: NOTHING_EXPANDED, epoch: held.epoch + 1 };
+  return { ...held, items, errors: openErrors(held.errors, Array.isArray(items) ? items : []) };
+}
+
+/** Pure helper: what is held after a form was sent with mistakes (`onInvalid`): that question's messages are replaced. */
+export function heldInvalid(
+  held: ChatThreadHeld,
+  questionId: string,
+  messages: Record<string, string>,
+): ChatThreadHeld {
+  return { ...held, errors: withErrors(held.errors, questionId, messages) };
+}
+
+/** Pure helper: what is held after the reader changed a field (`onEdit`). The same object when that field had no message. */
+export function heldEdited(held: ChatThreadHeld, questionId: string, fieldKey: string): ChatThreadHeld {
+  const errors = withoutError(held.errors, questionId, fieldKey);
+  return errors === held.errors ? held : { ...held, errors };
+}
+
+/** Pure helper: what is held after "Show all" on an item (`onExpand`). The same object when its limits were lifted already. */
+export function heldExpanded(held: ChatThreadHeld, itemId: string): ChatThreadHeld {
+  return held.expanded.has(itemId) ? held : { ...held, expanded: new Set([...held.expanded, itemId]) };
 }

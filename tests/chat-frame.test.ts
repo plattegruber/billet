@@ -12,13 +12,18 @@ import {
   attachJump,
   chatAnnouncements,
   chatAttention,
+  chatFrames,
   chatHeader,
   chatHold,
   chatJump,
+  chatOpened,
   chatOptionMenus,
   chatSummary,
+  followQuestion,
+  HIDDEN_FRAME_MS,
   questionInView,
   type ChatAnnouncement,
+  type ChatSource,
 } from "../src/core/chat/chat";
 import { createAcpChat } from "../src/core/chat/acp-chat";
 import {
@@ -35,6 +40,7 @@ import {
   type ChatState,
 } from "../src/core/chat/chat-model";
 import { chatThread, questionCard, questionControl } from "../src/core/chat/chat-thread";
+import { attachFollow } from "../src/core/ui/follow";
 import type { SchemaField } from "../src/core/ui/schema-fields";
 import { h, toHtml, type VChild, type VNode } from "../src/core/vnode";
 import { render } from "../src/react/view";
@@ -763,6 +769,104 @@ describe("on a page", () => {
     });
   });
 
+  describe("followQuestion", () => {
+    /** A frame whose scroller is followed, with the view 100 px tall at the end of a transcript of 1,000. */
+    function followed(first: ChatState) {
+      const at = frame("react", first);
+      const pinned: boolean[] = [];
+      cleanups.push(attachFollow(at.scroller, { onPinnedChange: (now) => pinned.push(now) }));
+      // the scroller itself stays where it is on the page, whatever it has scrolled to
+      vi.spyOn(at.scroller, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: 100 }) as DOMRect);
+      expect(at.scroller.scrollTop).toBe(1000);
+      return { ...at, pinned };
+    }
+
+    it("brings a question that opened into view, and stops following when that is not the end", () => {
+      const before = say(running(), "Text.");
+      const at = followed(before);
+      const next = ask(before, "Allow?");
+      at.set(next);
+      // the card sits above the view: 700 to 760 of 1,000, the reader is at 900 to 1,000
+      at.place(at.card(lastId(next)), 700, 60);
+      at.scroller.scrollTop = 900;
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(700);
+      expect(at.pinned).toEqual([false]);
+    });
+
+    it("moves nothing for a card that is already in view", () => {
+      const before = say(running(), "Text.");
+      const at = followed(before);
+      const next = ask(before, "Allow?");
+      at.set(next);
+      at.scroller.scrollTop = 900;
+      at.place(at.card(lastId(next)), 930, 60);
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(900);
+      expect(at.pinned).toEqual([]);
+    });
+
+    it("shows the start of a card that is taller than the view", () => {
+      const before = say(running(), "Text.");
+      const at = followed(before);
+      const next = ask(before, "Allow?");
+      at.set(next);
+      at.scroller.scrollTop = 600;
+      at.place(at.card(lastId(next)), 650, 300);
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(650);
+    });
+
+    it("leaves a reader who scrolled away, or who is inside a question, where they are", () => {
+      let before = openQuestion(running(), { title: "Name it", ask: { type: "form", fields: [nameField] } });
+      const form = lastId(before);
+      before = say(before, "Text.");
+      const at = followed(before);
+      const next = ask(before, "Allow?");
+      at.set(next);
+      // two wait now: the reader is taken to the oldest, the form
+      at.place(at.card(form), 300, 60);
+      at.place(at.card(lastId(next)), 700, 60);
+      at.scroller.scrollTop = 900;
+      // not at the end
+      followQuestion(at.scroller, before, next, false);
+      expect(at.scroller.scrollTop).toBe(900);
+      // typing in another question's form
+      at.card(form).querySelector("input")!.focus();
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(900);
+      // back in the composer: now it is brought into view
+      at.composer.focus();
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(300);
+      // focus was never moved
+      expect(document.activeElement).toBe(at.composer);
+    });
+
+    it("does nothing when no question opened, or there is no scroller", () => {
+      const before = say(running(), "Text.");
+      const at = followed(before);
+      const next = say(before, " More.");
+      at.set(next);
+      at.scroller.scrollTop = 500;
+      followQuestion(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(500);
+      expect(() => followQuestion(null, before, ask(before, "Allow?"), true)).not.toThrow();
+      // a question the page does not show yet moves nothing either
+      followQuestion(at.scroller, before, ask(before, "Allow?"), true);
+      expect(at.scroller.scrollTop).toBe(500);
+    });
+
+    it("takes a chat that arrives with a question open to it", () => {
+      const first = say(ask(say(running(), "Text."), "Allow?"), " More.", "m2");
+      const at = followed(first);
+      const id = chatSummary(first).oldestQuestionId!;
+      at.place(at.card(id), 400, 60);
+      followQuestion(at.scroller, null, first, true);
+      expect(at.scroller.scrollTop).toBe(400);
+    });
+  });
+
   describe("attachAnnouncer", () => {
     const regions = (root: Element) => ({
       polite: root.querySelector<HTMLElement>("[data-chat-announcer=polite]")!,
@@ -1368,5 +1472,300 @@ describe("chatAnnouncements", () => {
     expect(() => chatAnnouncements(base, odd as unknown as ChatState)).not.toThrow();
     expect(() => chatAnnouncements(odd as unknown as ChatState, base)).not.toThrow();
     expect(chatAnnouncements({ ...base, items: undefined } as unknown as ChatState, base)).toEqual([]);
+  });
+});
+
+describe("chatOpened", () => {
+  const base = say(running(), "Text.");
+
+  it("is the oldest open question when one opened in the step", () => {
+    const one = ask(base, "Allow the first?");
+    expect(chatOpened(base, one)).toBe(lastId(one));
+    // a second one opens while the first waits: the reader is still sent to the oldest
+    const two = ask(one, "Allow the second?");
+    expect(chatOpened(one, two)).toBe(lastId(one));
+    expect(chatOpened(one, two)).toBe(chatSummary(two).oldestQuestionId);
+  });
+
+  it("is null when nothing opened", () => {
+    const one = ask(base, "Allow?");
+    expect(chatOpened(one, one)).toBeNull();
+    expect(chatOpened(base, say(base, " More."))).toBeNull();
+    // text arrives while a question waits
+    expect(chatOpened(one, say(one, "More.", "m2"))).toBeNull();
+    // a question was answered and another still waits
+    const two = ask(one, "And this?");
+    expect(chatOpened(two, settleQuestion(two, lastId(one), "answered"))).toBeNull();
+    // the last one was answered
+    expect(chatOpened(one, settleQuestion(one, lastId(one), "answered"))).toBeNull();
+    // a change that is not in the transcript
+    expect(chatOpened(one, { ...one, title: "Renamed" })).toBeNull();
+  });
+
+  it("takes a chat that starts, or comes out of history, with a question open as one that opened", () => {
+    const one = ask(base, "Allow?");
+    expect(chatOpened(null, one)).toBe(lastId(one));
+    expect(chatOpened(undefined, one)).toBe(lastId(one));
+    expect(chatOpened(null, base)).toBeNull();
+    // while history is replayed nothing is brought into view; when it ends, what waits is
+    const replay = { ...one, loading: true };
+    expect(chatOpened(base, replay)).toBeNull();
+    expect(chatOpened(null, replay)).toBeNull();
+    expect(chatOpened(replay, one)).toBe(lastId(one));
+  });
+
+  it("does not trust ids across transcripts", () => {
+    const one = ask(base, "Allow?");
+    // another session whose question happens to have the same id
+    const other = ask(say(startTurn(createChatState(), 1, [{ type: "text", text: "Else" }]), "Other."), "Delete?");
+    expect(lastId(other)).toBe(lastId(one));
+    expect(chatOpened(one, other)).toBe(lastId(other));
+  });
+
+  it("lives with states that hold anything", () => {
+    const odd = { ...base, items: [null, 5, { kind: "question", id: "q" }] } as unknown as ChatState;
+    expect(() => chatOpened(base, odd)).not.toThrow();
+    expect(() => chatOpened(odd, ask(base, "Allow?"))).not.toThrow();
+    expect(chatOpened(base, { ...base, items: undefined } as unknown as ChatState)).toBeNull();
+    expect(() => chatOpened({ ...base, items: undefined } as unknown as ChatState, ask(base, "Allow?"))).not.toThrow();
+  });
+});
+
+describe("chatFrames", () => {
+  /** A store of numbers, and what is listening to it. */
+  function counter(start = 0) {
+    let value = start;
+    const listeners = new Set<(n: number) => void>();
+    const store: ChatSource<number> = {
+      get: () => value,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+    return {
+      store,
+      listeners,
+      set(next: number) {
+        value = next;
+        for (const listener of [...listeners]) listener(next);
+      },
+    };
+  }
+  const frame = () => vi.advanceTimersByTime(16);
+  let hidden = false;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  });
+  afterEach(() => {
+    expect(vi.getTimerCount(), "nothing left waiting").toBe(0);
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("tells its listeners once per frame, however often the store changes, and ends on the last state", () => {
+    const { store, set } = counter();
+    const frames = chatFrames(store);
+    const told: number[] = [];
+    const off = frames.subscribe((n) => told.push(n));
+    expect(frames.get()).toBe(0);
+    for (let i = 1; i <= 50; i++) set(i);
+    // not shown yet: what a view reads is what it was last told
+    expect(told).toEqual([]);
+    expect(frames.get()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+    frame();
+    expect(told).toEqual([50]);
+    expect(frames.get()).toBe(50);
+    for (let i = 51; i <= 60; i++) set(i);
+    frame();
+    expect(told).toEqual([50, 60]);
+    // a quiet store asks for no frames
+    expect(vi.getTimerCount()).toBe(0);
+    frame();
+    expect(told).toEqual([50, 60]);
+    off();
+  });
+
+  it("says nothing when the store came back to what is shown", () => {
+    const { store, set } = counter(3);
+    const frames = chatFrames(store);
+    const tell = vi.fn();
+    const off = frames.subscribe(tell);
+    set(4);
+    set(3);
+    frame();
+    expect(tell).not.toHaveBeenCalled();
+    off();
+  });
+
+  it("uses a timer while the page is hidden, where no frame comes", () => {
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame");
+    const { store, set } = counter();
+    const frames = chatFrames(store);
+    const told: number[] = [];
+    const off = frames.subscribe((n) => told.push(n));
+    hidden = true;
+    set(1);
+    set(2);
+    expect(raf).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(HIDDEN_FRAME_MS - 1);
+    expect(told).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(told).toEqual([2]);
+    // visible again: frames again
+    hidden = false;
+    set(3);
+    expect(raf).toHaveBeenCalledTimes(1);
+    frame();
+    expect(told).toEqual([2, 3]);
+    off();
+  });
+
+  it("moves a frame that was waiting to the timer when the page goes out of sight", () => {
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    const { store, set } = counter();
+    const frames = chatFrames(store);
+    const told: number[] = [];
+    const off = frames.subscribe((n) => told.push(n));
+    set(1);
+    hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(HIDDEN_FRAME_MS);
+    expect(told).toEqual([1]);
+    // nothing waiting: the page going out of sight asks for nothing
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
+    off();
+  });
+
+  it("listens to the store only while something listens to it, and leaves nothing behind", () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const remove = vi.spyOn(document, "removeEventListener");
+    const { store, listeners, set } = counter();
+    const frames = chatFrames(store);
+    expect(listeners.size).toBe(0);
+    // nobody listening: the store's own state, always
+    set(1);
+    expect(frames.get()).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+    const a = vi.fn();
+    const b = vi.fn();
+    const offA = frames.subscribe(a);
+    const offB = frames.subscribe(b);
+    expect(listeners.size).toBe(1);
+    expect(add.mock.calls.filter(([type]) => type === "visibilitychange")).toHaveLength(1);
+    set(2);
+    frame();
+    expect(a).toHaveBeenCalledWith(2);
+    expect(b).toHaveBeenCalledWith(2);
+    offA();
+    offA();
+    expect(listeners.size).toBe(1);
+    set(3);
+    // the last one leaves with a frame waiting: it is cancelled
+    expect(vi.getTimerCount()).toBe(1);
+    offB();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(listeners.size).toBe(0);
+    expect(remove.mock.calls.filter(([type]) => type === "visibilitychange")).toHaveLength(1);
+    frame();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+    expect(frames.get()).toBe(3);
+    // and it can be listened to again
+    const again = vi.fn();
+    const off = frames.subscribe(again);
+    expect(listeners.size).toBe(1);
+    set(4);
+    frame();
+    expect(again).toHaveBeenCalledWith(4);
+    off();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("lives with a store that calls its listener, or moves on, while it is being subscribed to", () => {
+    let value = 0;
+    const eager: ChatSource<number> = {
+      get: () => value,
+      subscribe(listener) {
+        value = 1;
+        listener(value);
+        return () => {};
+      },
+    };
+    const frames = chatFrames(eager);
+    const told: number[] = [];
+    const off = frames.subscribe((n) => told.push(n));
+    expect(told).toEqual([]);
+    frame();
+    expect(told).toEqual([1]);
+    expect(frames.get()).toBe(1);
+    off();
+    // one that moves on without saying so
+    let silent = 0;
+    const quiet = chatFrames<number>({
+      get: () => silent,
+      subscribe() {
+        silent = 5;
+        return () => {};
+      },
+    });
+    const heard: number[] = [];
+    const offQuiet = quiet.subscribe((n) => heard.push(n));
+    frame();
+    expect(heard).toEqual([5]);
+    offQuiet();
+  });
+
+  it("lets a listener leave, or take another with it, while it is being told", () => {
+    const { store, set } = counter();
+    const frames = chatFrames(store);
+    const second = vi.fn();
+    let offSecond = () => {};
+    const offFirst = frames.subscribe(() => {
+      offFirst();
+      offSecond();
+    });
+    offSecond = frames.subscribe(second);
+    set(1);
+    frame();
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("works where there are no frames at all", () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const { store, set } = counter();
+    const frames = chatFrames(store);
+    const told: number[] = [];
+    const off = frames.subscribe((n) => told.push(n));
+    set(1);
+    set(2);
+    vi.advanceTimersByTime(16);
+    expect(told).toEqual([2]);
+    off();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a real chat store's last state", () => {
+    const chat = createAcpChat();
+    const frames = chatFrames(chat);
+    const told: ChatState[] = [];
+    const off = frames.subscribe((state) => told.push(state));
+    chat.start({ sessionId: "s1" });
+    for (let i = 0; i < 20; i++)
+      chat.sessionUpdate({
+        sessionId: "s1",
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `w${i} ` }, messageId: "m1" },
+      });
+    frame();
+    expect(told).toHaveLength(1);
+    expect(told[0]).toBe(chat.get());
+    off();
   });
 });

@@ -430,6 +430,136 @@ export function chatHold(scroller: HTMLElement | null): boolean {
   return active.closest("[data-question]") !== null && !active.matches("[data-part=outcome]");
 }
 
+/**
+ * Pure helper: the question to put in front of a reader who is following the transcript, for the step from one
+ * state to the next (`prev` null: the chat has just been mounted). When a question opened in that step, it is the
+ * oldest one still open: the one every jump goes to, and the one that may hold the primary button. Null when no
+ * question opened, and while history is replayed.
+ */
+export function chatOpened(prev: ChatState | null | undefined, next: ChatState): string | null {
+  if (prev === next || next.loading === true || !Array.isArray(next.items)) return null;
+  const now = chatSummary(next);
+  if (now.questions === 0) return null;
+  // nothing was waiting before (or there was no before, or it was history): whatever waits now has just opened
+  if (!prev || prev.loading === true || !Array.isArray(prev.items) || chatSummary(prev).questions === 0)
+    return now.oldestQuestionId;
+  if (prev.items === next.items) return null;
+  // another transcript in its place: ids say nothing about what was there
+  if (!chatContinues(prev.items, next.items)) return now.oldestQuestionId;
+  const waited = new Set<string>();
+  for (const item of prev.items)
+    if (typeof item === "object" && item !== null && isOpenQuestion(item)) waited.add(item.id);
+  for (const item of next.items)
+    if (typeof item === "object" && item !== null && isOpenQuestion(item) && !waited.has(item.id))
+      return now.oldestQuestionId;
+  return null;
+}
+
+/**
+ * Keep a question in front of a reader who is following the transcript. Call it after the transcript is drawn for
+ * each new state, with the state before it (null the first time) and whether the reader is at the end (`pinned`,
+ * from the scroller's `onPinnedChange`). When a question opened in that step (`chatOpened`), its card is brought
+ * into view with the least movement: all of it when it fits, its start when it is taller than the view. If that is
+ * not the end of the transcript, the scroller stops following, so what arrives next does not carry the question
+ * away. Nothing moves for a reader who has scrolled away, or who is inside a question (`chatHold`); focus is never
+ * moved.
+ */
+export function followQuestion(
+  scroller: HTMLElement | null,
+  prev: ChatState | null | undefined,
+  next: ChatState,
+  pinned: boolean,
+): void {
+  if (!scroller || !pinned || chatHold(scroller)) return;
+  const id = chatOpened(prev, next);
+  const card = id === null ? null : questionCard(scroller, id);
+  if (card) scrollIntoViewWithin(scroller, card);
+}
+
+/* ── a store, as a view reads it ── */
+
+/** Anything a chat is read from: `createChat()`, `createAcpChat()`, or a store of your own with these two methods. */
+export interface ChatSource<T = ChatState> {
+  /** The current state: the same object until something changes. */
+  get(): T;
+  /** Calls `listener` after every change. Returns the unsubscribe function. */
+  subscribe(listener: (state: T) => void): () => void;
+}
+
+/** How long a change waits to be shown while the page is hidden, where no frame comes (ms). */
+export const HIDDEN_FRAME_MS = 100;
+/** How long it waits where there are no frames at all (ms). */
+const NO_FRAME_MS = 16;
+
+/**
+ * A store as a view should read it: however often the store changes, what `get` returns changes at most once per
+ * animation frame, and `subscribe` is told then. A transcript that takes a hundred pieces of text a second is drawn
+ * sixty times, and the state shown last is always the store's last. While the page is hidden no frame comes, so a
+ * timer (`HIDDEN_FRAME_MS`) takes its place. The shells' bindings (`useChat`, `chatState`) are this plus their
+ * framework's way to subscribe.
+ *
+ * It listens to the store only while something is subscribed to it: with nobody subscribed `get` is the store's own
+ * state, and after the last unsubscribe no listener, frame or timer is left. A store that calls its listener from
+ * inside `subscribe` is fine.
+ */
+export function chatFrames<T>(store: ChatSource<T>): ChatSource<T> {
+  const listeners = new Set<{ tell: (state: T) => void }>();
+  /** What the subscribers have been shown. Only meaningful while there are any. */
+  let shown: T;
+  let off: (() => void) | undefined;
+  let frame: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const page = typeof document === "undefined" ? undefined : document;
+
+  const flush = () => {
+    frame = timer = undefined;
+    const next = store.get();
+    if (next === shown) return;
+    shown = next;
+    // a listener may leave, or take another one with it, while this goes round
+    for (const listener of [...listeners]) if (listeners.has(listener)) listener.tell(next);
+  };
+  const schedule = () => {
+    if (frame !== undefined || timer !== undefined || listeners.size === 0) return;
+    const hidden = page?.hidden === true;
+    if (!hidden && typeof requestAnimationFrame === "function") frame = requestAnimationFrame(flush);
+    else timer = setTimeout(flush, hidden ? HIDDEN_FRAME_MS : NO_FRAME_MS);
+  };
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    if (timer !== undefined) clearTimeout(timer);
+    frame = timer = undefined;
+  };
+  // a page that goes out of sight gets no more frames: what was waiting for one waits for the clock instead
+  const sight = () => {
+    if (frame === undefined || page?.hidden !== true) return;
+    cancel();
+    schedule();
+  };
+
+  return {
+    get: () => (listeners.size > 0 ? shown : store.get()),
+    subscribe(tell) {
+      const listener = { tell };
+      if (listeners.size === 0) {
+        shown = store.get();
+        listeners.add(listener);
+        page?.addEventListener("visibilitychange", sight);
+        off = store.subscribe(schedule);
+        // the store may have moved on while it was being subscribed to
+        if (store.get() !== shown) schedule();
+      } else listeners.add(listener);
+      return () => {
+        if (!listeners.delete(listener) || listeners.size > 0) return;
+        cancel();
+        page?.removeEventListener("visibilitychange", sight);
+        off?.();
+        off = undefined;
+      };
+    },
+  };
+}
+
 /* ── what is said aloud ── */
 
 export interface ChatAnnouncement {
