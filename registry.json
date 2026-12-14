@@ -206,6 +206,81 @@
       ]
     },
     {
+      "name": "core-chat",
+      "type": "registry:item",
+      "title": "core-chat",
+      "description": "Framework-free drawing and logic for chat.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button",
+        "@billet/core-chat-model",
+        "@billet/core-chat-plan",
+        "@billet/core-chat-thread",
+        "@billet/core-follow",
+        "@billet/core-icon",
+        "@billet/core-markdown",
+        "@billet/core-marks",
+        "@billet/core-menu",
+        "@billet/core-meter",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-composer",
+      "type": "registry:item",
+      "title": "core-chat-composer",
+      "description": "Framework-free drawing and logic for chat-composer.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button",
+        "@billet/core-icon",
+        "@billet/core-input-group",
+        "@billet/core-marks"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-composer.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-composer.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-message",
+      "type": "registry:item",
+      "title": "core-chat-message",
+      "description": "Framework-free drawing and logic for chat-message.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-badge",
+        "@billet/core-button",
+        "@billet/core-chat-model",
+        "@billet/core-code-block",
+        "@billet/core-cursor",
+        "@billet/core-disclosure",
+        "@billet/core-icon",
+        "@billet/core-markdown",
+        "@billet/core-prose"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-message.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-message.ts"
+        }
+      ]
+    },
+    {
       "name": "core-chat-model",
       "type": "registry:item",
       "title": "core-chat-model",
@@ -224,6 +299,52 @@
       ]
     },
     {
+      "name": "core-chat-plan",
+      "type": "registry:item",
+      "title": "core-chat-plan",
+      "description": "Framework-free drawing and logic for chat-plan.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chat-model",
+        "@billet/core-disclosure",
+        "@billet/core-marks",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-plan.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-plan.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-question",
+      "type": "registry:item",
+      "title": "core-chat-question",
+      "description": "Framework-free drawing and logic for chat-question.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button",
+        "@billet/core-chat-model",
+        "@billet/core-icon",
+        "@billet/core-marks",
+        "@billet/core-schema-fields",
+        "@billet/core-schema-form",
+        "@billet/core-status-lamp",
+        "@billet/core-tool-icon"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-question.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-question.ts"
+        }
+      ]
+    },
+    {
       "name": "core-chat-store",
       "type": "registry:item",
       "title": "core-chat-store",
@@ -237,6 +358,61 @@
           "path": "src/core/chat/chat-store.ts",
           "type": "registry:file",
           "target": "billet/core/chat/chat-store.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-thread",
+      "type": "registry:item",
+      "title": "core-chat-thread",
+      "description": "Framework-free drawing and logic for chat-thread.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-callout",
+        "@billet/core-chat-message",
+        "@billet/core-chat-model",
+        "@billet/core-chat-question",
+        "@billet/core-chat-tool",
+        "@billet/core-code-block",
+        "@billet/core-cursor",
+        "@billet/core-empty-state",
+        "@billet/core-identity-plate",
+        "@billet/core-marks",
+        "@billet/core-schema-form"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-thread.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-thread.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-chat-tool",
+      "type": "registry:item",
+      "title": "core-chat-tool",
+      "description": "Framework-free drawing and logic for chat-tool.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-chat-message",
+        "@billet/core-chat-model",
+        "@billet/core-code-block",
+        "@billet/core-diff",
+        "@billet/core-disclosure",
+        "@billet/core-icon",
+        "@billet/core-markdown",
+        "@billet/core-marks",
+        "@billet/core-status-lamp",
+        "@billet/core-tool-icon"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/chat-tool.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/chat-tool.ts"
         }
       ]
     },
@@ -268,7 +444,8 @@
       "registryDependencies": [
         "@billet/core",
         "@billet/core-button",
-        "@billet/core-icon"
+        "@billet/core-icon",
+        "@billet/core-marks"
       ],
       "files": [
         {
@@ -373,7 +550,8 @@
       "description": "Framework-free drawing and logic for diff.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core"
+        "@billet/core",
+        "@billet/core-marks"
       ],
       "files": [
         {
@@ -732,6 +910,21 @@
       ]
     },
     {
+      "name": "core-marks",
+      "type": "registry:item",
+      "title": "core-marks",
+      "description": "Framework-free drawing and logic for marks.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/marks.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/marks.ts"
+        }
+      ]
+    },
+    {
       "name": "core-menu",
       "type": "registry:item",
       "title": "core-menu",
@@ -901,6 +1094,31 @@
           "path": "src/core/ui/schema-fields.ts",
           "type": "registry:file",
           "target": "billet/core/ui/schema-fields.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-schema-form",
+      "type": "registry:item",
+      "title": "core-schema-form",
+      "description": "Framework-free drawing and logic for schema-form.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-callout",
+        "@billet/core-choice",
+        "@billet/core-field",
+        "@billet/core-fieldset",
+        "@billet/core-marks",
+        "@billet/core-radio",
+        "@billet/core-schema-fields",
+        "@billet/core-switch"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/schema-form.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/schema-form.ts"
         }
       ]
     },
@@ -1099,6 +1317,23 @@
       ]
     },
     {
+      "name": "core-tool-icon",
+      "type": "registry:item",
+      "title": "core-tool-icon",
+      "description": "Framework-free drawing and logic for tool-icon.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-icon"
+      ],
+      "files": [
+        {
+          "path": "src/core/chat/tool-icon.ts",
+          "type": "registry:file",
+          "target": "billet/core/chat/tool-icon.ts"
+        }
+      ]
+    },
+    {
       "name": "core-tooltip",
       "type": "registry:item",
       "title": "core-tooltip",
@@ -1185,8 +1420,15 @@
         "@billet/core-button",
         "@billet/core-callout",
         "@billet/core-chart",
+        "@billet/core-chat",
+        "@billet/core-chat-composer",
+        "@billet/core-chat-message",
         "@billet/core-chat-model",
+        "@billet/core-chat-plan",
+        "@billet/core-chat-question",
         "@billet/core-chat-store",
+        "@billet/core-chat-thread",
+        "@billet/core-chat-tool",
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-crane",
@@ -1214,6 +1456,7 @@
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
         "@billet/core-markdown",
+        "@billet/core-marks",
         "@billet/core-menu",
         "@billet/core-meter",
         "@billet/core-number-ticker",
@@ -1224,6 +1467,7 @@
         "@billet/core-rover",
         "@billet/core-run-tape",
         "@billet/core-schema-fields",
+        "@billet/core-schema-form",
         "@billet/core-segmented",
         "@billet/core-sparkline",
         "@billet/core-stamp",
@@ -1235,6 +1479,7 @@
         "@billet/core-texture",
         "@billet/core-timeline",
         "@billet/core-toast",
+        "@billet/core-tool-icon",
         "@billet/core-tooltip",
         "@billet/core-trend-chart",
         "@billet/core-work-order-list",
@@ -1246,6 +1491,11 @@
         "@billet/react-button",
         "@billet/react-callout",
         "@billet/react-chart",
+        "@billet/react-chat",
+        "@billet/react-chat-composer",
+        "@billet/react-chat-plan",
+        "@billet/react-chat-question",
+        "@billet/react-chat-thread",
         "@billet/react-checkbox",
         "@billet/react-choice",
         "@billet/react-code-block",
@@ -1277,6 +1527,7 @@
         "@billet/react-pipeline",
         "@billet/react-radio",
         "@billet/react-run-tape",
+        "@billet/react-schema-form",
         "@billet/react-scroll-follow",
         "@billet/react-segmented",
         "@billet/react-select",
@@ -1293,6 +1544,7 @@
         "@billet/react-toaster",
         "@billet/react-tooltip",
         "@billet/react-trend-chart",
+        "@billet/react-use-chat",
         "@billet/react-view",
         "@billet/react-work-order-list",
         "@billet/react-yield-gauge"
@@ -1433,6 +1685,109 @@
           "path": "src/react/chart.tsx",
           "type": "registry:file",
           "target": "billet/react/chart.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chat",
+      "type": "registry:item",
+      "title": "react-chat",
+      "description": "chat for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat",
+        "@billet/core-chat-composer",
+        "@billet/core-chat-model",
+        "@billet/react-chat-composer",
+        "@billet/react-chat-plan",
+        "@billet/react-chat-thread",
+        "@billet/react-menu",
+        "@billet/react-panel",
+        "@billet/react-scroll-follow",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chat.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chat.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chat-composer",
+      "type": "registry:item",
+      "title": "react-chat-composer",
+      "description": "chat-composer for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-composer",
+        "@billet/core-icon",
+        "@billet/react-input-group",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chat-composer.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chat-composer.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chat-plan",
+      "type": "registry:item",
+      "title": "react-chat-plan",
+      "description": "chat-plan for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-plan",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chat-plan.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chat-plan.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chat-question",
+      "type": "registry:item",
+      "title": "react-chat-question",
+      "description": "chat-question for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-model",
+        "@billet/core-chat-question",
+        "@billet/core-chat-thread",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chat-question.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chat-question.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-chat-thread",
+      "type": "registry:item",
+      "title": "react-chat-thread",
+      "description": "chat-thread for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-model",
+        "@billet/core-chat-thread",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/chat-thread.tsx",
+          "type": "registry:file",
+          "target": "billet/react/chat-thread.tsx"
         }
       ]
     },
@@ -2002,6 +2357,24 @@
       ]
     },
     {
+      "name": "react-schema-form",
+      "type": "registry:item",
+      "title": "react-schema-form",
+      "description": "schema-form for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-schema-form",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/schema-form.tsx",
+          "type": "registry:file",
+          "target": "billet/react/schema-form.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-scroll-follow",
       "type": "registry:item",
       "title": "react-scroll-follow",
@@ -2291,6 +2664,24 @@
       ]
     },
     {
+      "name": "react-use-chat",
+      "type": "registry:item",
+      "title": "react-use-chat",
+      "description": "use-chat for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat",
+        "@billet/core-chat-model"
+      ],
+      "files": [
+        {
+          "path": "src/react/use-chat.ts",
+          "type": "registry:file",
+          "target": "billet/react/use-chat.ts"
+        }
+      ]
+    },
+    {
       "name": "react-view",
       "type": "registry:item",
       "title": "react-view",
@@ -2360,8 +2751,15 @@
         "@billet/core-button",
         "@billet/core-callout",
         "@billet/core-chart",
+        "@billet/core-chat",
+        "@billet/core-chat-composer",
+        "@billet/core-chat-message",
         "@billet/core-chat-model",
+        "@billet/core-chat-plan",
+        "@billet/core-chat-question",
         "@billet/core-chat-store",
+        "@billet/core-chat-thread",
+        "@billet/core-chat-tool",
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-crane",
@@ -2389,6 +2787,7 @@
         "@billet/core-load-matrix",
         "@billet/core-log-stream",
         "@billet/core-markdown",
+        "@billet/core-marks",
         "@billet/core-menu",
         "@billet/core-meter",
         "@billet/core-number-ticker",
@@ -2399,6 +2798,7 @@
         "@billet/core-rover",
         "@billet/core-run-tape",
         "@billet/core-schema-fields",
+        "@billet/core-schema-form",
         "@billet/core-segmented",
         "@billet/core-sparkline",
         "@billet/core-stamp",
@@ -2410,6 +2810,7 @@
         "@billet/core-texture",
         "@billet/core-timeline",
         "@billet/core-toast",
+        "@billet/core-tool-icon",
         "@billet/core-tooltip",
         "@billet/core-trend-chart",
         "@billet/core-work-order-list",
@@ -2421,6 +2822,12 @@
         "@billet/svelte-button",
         "@billet/svelte-callout",
         "@billet/svelte-chart",
+        "@billet/svelte-chat",
+        "@billet/svelte-chat-composer",
+        "@billet/svelte-chat-plan",
+        "@billet/svelte-chat-question",
+        "@billet/svelte-chat-state",
+        "@billet/svelte-chat-thread",
         "@billet/svelte-checkbox",
         "@billet/svelte-choice",
         "@billet/svelte-code-block",
@@ -2453,6 +2860,7 @@
         "@billet/svelte-radio",
         "@billet/svelte-radio-group",
         "@billet/svelte-run-tape",
+        "@billet/svelte-schema-form",
         "@billet/svelte-scroll-follow",
         "@billet/svelte-segmented",
         "@billet/svelte-select",
@@ -2607,6 +3015,127 @@
           "path": "src/svelte/Chart.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Chart.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat",
+      "type": "registry:item",
+      "title": "svelte-chat",
+      "description": "chat for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat",
+        "@billet/core-chat-composer",
+        "@billet/core-chat-model",
+        "@billet/svelte-chat-composer",
+        "@billet/svelte-chat-plan",
+        "@billet/svelte-chat-thread",
+        "@billet/svelte-menu",
+        "@billet/svelte-panel",
+        "@billet/svelte-scroll-follow",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Chat.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Chat.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat-composer",
+      "type": "registry:item",
+      "title": "svelte-chat-composer",
+      "description": "chat-composer for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-composer",
+        "@billet/core-icon",
+        "@billet/svelte-input-group",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ChatComposer.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ChatComposer.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat-plan",
+      "type": "registry:item",
+      "title": "svelte-chat-plan",
+      "description": "chat-plan for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-plan",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ChatPlan.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ChatPlan.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat-question",
+      "type": "registry:item",
+      "title": "svelte-chat-question",
+      "description": "chat-question for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-model",
+        "@billet/core-chat-question",
+        "@billet/core-chat-thread",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ChatQuestion.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ChatQuestion.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat-state",
+      "type": "registry:item",
+      "title": "svelte-chat-state",
+      "description": "chat-state for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat",
+        "@billet/core-chat-model"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/chat-state.ts",
+          "type": "registry:file",
+          "target": "billet/svelte/chat-state.ts"
+        }
+      ]
+    },
+    {
+      "name": "svelte-chat-thread",
+      "type": "registry:item",
+      "title": "svelte-chat-thread",
+      "description": "chat-thread for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-chat-model",
+        "@billet/core-chat-thread",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ChatThread.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ChatThread.svelte"
         }
       ]
     },
@@ -3184,6 +3713,24 @@
           "path": "src/svelte/RunTape.svelte",
           "type": "registry:file",
           "target": "billet/svelte/RunTape.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-schema-form",
+      "type": "registry:item",
+      "title": "svelte-schema-form",
+      "description": "schema-form for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-schema-form",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/SchemaForm.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/SchemaForm.svelte"
         }
       ]
     },

@@ -1,4 +1,5 @@
 /** Billet for Svelte 5: the components. Types, formatters and the `iso*` part functions come from `@/core`. */
+
 export { default as AgentCard } from "./AgentCard.svelte";
 export { default as AppFrame } from "./AppFrame.svelte";
 export { default as Badge } from "./Badge.svelte";
@@ -6,6 +7,12 @@ export { default as Board } from "./Board.svelte";
 export { default as Button } from "./Button.svelte";
 export { default as Callout } from "./Callout.svelte";
 export { default as Chart } from "./Chart.svelte";
+export { default as Chat } from "./Chat.svelte";
+export * from "./chat-state";
+export { default as ChatComposer } from "./ChatComposer.svelte";
+export { default as ChatPlan } from "./ChatPlan.svelte";
+export { default as ChatQuestion } from "./ChatQuestion.svelte";
+export { default as ChatThread } from "./ChatThread.svelte";
 export { default as Checkbox } from "./Checkbox.svelte";
 export { default as Choice } from "./Choice.svelte";
 export { default as CodeBlock } from "./CodeBlock.svelte";
@@ -38,6 +45,7 @@ export { default as Pipeline } from "./Pipeline.svelte";
 export { default as Radio } from "./Radio.svelte";
 export { default as RadioGroup } from "./RadioGroup.svelte";
 export { default as RunTape } from "./RunTape.svelte";
+export { default as SchemaForm } from "./SchemaForm.svelte";
 export { default as ScrollFollow } from "./ScrollFollow.svelte";
 export { default as Segmented } from "./Segmented.svelte";
 export { default as Select } from "./Select.svelte";

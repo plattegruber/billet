@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "react-chat-question",
+  "type": "registry:item",
+  "title": "react-chat-question",
+  "description": "chat-question for React 19: a thin shell over the core.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core-chat-model",
+    "@billet/core-chat-question",
+    "@billet/core-chat-thread",
+    "@billet/react-view"
+  ],
+  "files": [
+    {
+      "path": "src/react/chat-question.tsx",
+      "type": "registry:file",
+      "target": "billet/react/chat-question.tsx",
+      "content": "import { useEffect, useId, useRef, useState } from \"react\";\nimport type { ChatAnswer } from \"../core/chat/chat-model\";\nimport { chatQuestion, type ChatQuestionProps as CoreChatQuestionProps } from \"../core/chat/chat-question\";\nimport { attachChat, questionErrors, withErrors, withoutError, type ChatErrors } from \"../core/chat/chat-thread\";\nimport { render, type ReactProps } from \"./view\";\n\nexport type ChatQuestionProps = ReactProps<Omit<CoreChatQuestionProps, \"idPrefix\" | \"errors\">> & {\n  /** The reader answered. Hand it to the store (`chat.answer(id, answer)`); the card changes when `question` does. */\n  onAnswer: (questionId: string, answer: ChatAnswer) => void;\n  /** Opens a question's page for the reader, in place of a new window. Throw or reject: not opened. */\n  onOpen?: (href: string) => void | Promise<void>;\n};\n/**\n * One question on its own, outside a transcript: the card while it is open, one line once it has ended. A form's\n * mistakes are kept here and shown under its fields. In a transcript, `ChatThread` draws the questions itself.\n */\nexport function ChatQuestion({ question, onAnswer, onOpen, className, ...p }: ChatQuestionProps) {\n  const id = useId();\n  const ref = useRef<HTMLDivElement>(null);\n  const [errors, setErrors] = useState<ChatErrors>({});\n  // The controller reads these when something happens, so a new question or handler does not attach it again:\n  // attaching again would make a card that is already there deaf for a moment.\n  const latest = useRef({ question, onAnswer, onOpen });\n  latest.current = { question, onAnswer, onOpen };\n  useEffect(\n    () =>\n      attachChat(ref.current!, {\n        items: () => [latest.current.question],\n        onAnswer: (questionId, answer) => latest.current.onAnswer(questionId, answer),\n        onInvalid: (questionId, messages) => setErrors((held) => withErrors(held, questionId, messages)),\n        onEdit: (questionId, fieldKey) => setErrors((held) => withoutError(held, questionId, fieldKey)),\n        get onOpen() {\n          return latest.current.onOpen;\n        },\n      }),\n    [],\n  );\n  return (\n    <div ref={ref} className=\"contents\">\n      {render(\n        chatQuestion({\n          ...p,\n          question,\n          idPrefix: id,\n          errors: questionErrors(errors, question.id),\n          class: className,\n        }),\n      )}\n    </div>\n  );\n}\n"
+    }
+  ]
+}

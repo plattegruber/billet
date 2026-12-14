@@ -1,4 +1,5 @@
 /** Billet for React: the components. Types, formatters and the `iso*` part functions come from `@/core`. */
+
 export * from "./agent-card";
 export * from "./app-frame";
 export * from "./badge";
@@ -6,6 +7,11 @@ export * from "./board";
 export * from "./button";
 export * from "./callout";
 export * from "./chart";
+export * from "./chat";
+export * from "./chat-composer";
+export * from "./chat-plan";
+export * from "./chat-question";
+export * from "./chat-thread";
 export * from "./checkbox";
 export * from "./choice";
 export * from "./code-block";
@@ -37,6 +43,7 @@ export * from "./panel";
 export * from "./pipeline";
 export * from "./radio";
 export * from "./run-tape";
+export * from "./schema-form";
 export * from "./scroll-follow";
 export * from "./segmented";
 export * from "./select";
@@ -53,6 +60,7 @@ export * from "./timeline";
 export * from "./toaster";
 export * from "./tooltip";
 export * from "./trend-chart";
+export * from "./use-chat";
 export * from "./view";
 export * from "./work-order-list";
 export * from "./yield-gauge";

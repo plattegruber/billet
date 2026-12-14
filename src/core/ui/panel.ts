@@ -24,7 +24,8 @@ export const PANEL = {
       grain && "tx-grain",
       className,
     ),
-  header: "relative z-1 flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-3.5 py-2",
+  // above the body, which comes after it: a menu opened from the header drops over the body, not under it
+  header: "relative z-2 flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-3.5 py-2",
   code: "num text-[11px] text-ink-3",
   title: "label text-ink",
   actions: "ml-auto flex items-center gap-2",

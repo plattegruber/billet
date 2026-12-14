@@ -52,6 +52,10 @@ const TARGETS = [
   { name: "svelte-scroll-follow", check: "svelte-check" },
   { name: "svelte-segmented", check: "svelte-check" },
   { name: "core-acp-chat", check: "tsc" },
+  { name: "react-chat", check: "tsc" },
+  { name: "svelte-chat", check: "svelte-check" },
+  { name: "react-schema-form", check: "tsc" },
+  { name: "svelte-chat-question", check: "svelte-check" },
 ];
 
 rmSync(out, { recursive: true, force: true });

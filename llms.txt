@@ -14,9 +14,9 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
 
 ## src/core/charts/cycle-strip.ts
 
@@ -273,7 +273,7 @@ export interface YieldGaugeProps {
 ## src/core/chat/acp-chat.ts
 
 - `createAcpChat` — A chat store that speaks ACP: `createChat()` plus `start`, the four inbound handlers, `prompt` and `setOption`. - Session: once `start` named a session, an update for another one is ignored and a request for another one rejects (see `requestError`); traffic that names no session is accepted. `reset` forgets the session. - Questions: `requestPermission` and `elicit` resolve with the protocol response however the question ends. A withdrawn permission answers `cancelled`, a withdrawn elicitation `cancel`; neither ever rejects for that. - Echo: an agent may send the reader's prompt back as `user_message_chunk`s. They are matched against the message the turn already shows, as a growing prefix, until the agent's first output or question of that turn; a chunk that does not fit starts a new user message (with whatever was held back). - Options: an option made from the session's older `modes` is set with `session/set_mode`, any other with `session/set_config_option`.
-- `connectAcpChat` — Wires a chat to a connection: `port` is anything with `request` and `notify` (the SDK's `connection.agent`). `send` runs a turn over `session/prompt`. `stop` cancels the open questions (so every pending permission request is answered `cancelled`) and sends the `session/cancel` notification; the turn ends when the agent answers the prompt. `setOption` sets the option at once, sends `session/set_config_option` or `session/set_mode`, and takes the options the agent answers with; when the agent refuses, the old value comes back with a failed notice.
+- `connectAcpChat` — Wires a chat to a connection: `port` is anything with `request` and `notify` (the SDK's `connection.agent`). `send` runs a turn over `session/prompt`. `stop` cancels the open questions (so every pending permission request is answered `cancelled`) and sends the `session/cancel` notification; the turn ends when the agent answers the prompt. `setOption` sets the option at once, sends `session/set_config_option` or `session/set_mode`, and takes the options the agent answers with; when the agent refuses, the value it last agreed to comes back with a failed notice.
 
 ```ts
 export interface AcpContext<Params> {
@@ -297,10 +297,7 @@ export interface AcpChatOptions {
   /** A persisted state to start from (see `createChat`). */
   initial?: ChatState;
   conventions?: AcpConventions;
-  /**
-   * Builds what a refused request rejects with. Default: an `Error` carrying `code`, which the SDK reports to the
-   * agent as -32603. Pass `(code, message) => new RequestError(code, message)` from the SDK to send the code itself.
-   */
+  /** Builds what a refused request rejects with. Default: an `Error` with `code`, which the SDK sends as -32603; pass `(code, message) => new RequestError(code, message)` from the SDK to send the code itself. */
   requestError?: (code: number, message: string) => unknown;
 }
 
@@ -353,11 +350,11 @@ export interface AcpChatLink {
 - `acpSetOption` — The request that sets an option on the agent, or null when `value` is not something this option can take (or is what it already holds). `modes` says the option is the older `modes` of the session rather than a config option: those are set with `session/set_mode`.
 - `acpPermission` — A permission request as a question. The request's `toolCall` is a patch: it is merged into the transcript first (the tool is created when the request is the first the chat hears of it), and the question is titled with the tool's title after that. Options keep the agent's order; `allow_*` and `reject_*` give the intent, `*_always` is `lasting`, any other kind is neutral. An option without an id, or repeating one, is left out. With no options the question can only be dismissed.
 - `foldOther` — Folds a free-text companion into its choice field as "Other", under strict conditions: the companion's key is exactly `<key>_custom` and it comes directly after `<key>`; it is a plain string with no enum, format, pattern, lengths or default; neither key is required. The folded field gets `other: { key, label, detail }` from the companion's title and description ("Other" when it has no title) and the companion is removed. Pass the schema the fields came from so the companion's own definition is checked too. The same array when nothing folds.
-- `acpElicitation` — An elicitation as a question. `form` → a form ask from `schemaFields(requestedSchema)`, with `foldOther` unless `otherField` is false; a schema with no fields is a plain confirm. `url` → a url ask for an http(s) address, else unsupported. Any other mode → unsupported. The title is the schema's title, else the message; the message (when a title took its place) and the schema's description are the detail. A form with one untitled field labels that field with the message. `toolCallId` becomes `toolId` when the transcript has that tool.
+- `acpElicitation` — An elicitation as a question. `form` → a form ask from `schemaFields(requestedSchema)`, with `foldOther` unless `otherField` is false; a schema with no fields is a plain confirm, and one that is not an object schema is unsupported. `url` → a url ask for an http(s) address, else unsupported. Any other mode → unsupported. The title is the schema's title, else the message; the message (when a title took its place) and the schema's description are the detail. A form with one untitled field labels that field with the message. `toolCallId` becomes `toolId` when the transcript has that tool.
 - `unfoldOther` — The `content` of an accepted form: the answered fields in the form's order, under their own keys. A field with "Other" answers under its companion key (`<key>_custom`) as well as, or instead of, its own, exactly as `readSchemaValues` returned it; blank Other text is not sent. Keys the form does not have are left out.
 - `acpAnswer` — The result to send for a question that ended, or null when `answer` is not an answer to that ask. `session/request_permission`: an offered option → `selected`; cancel (and a withdrawn question) → `cancelled`. `elicitation/create`: a form answer → `accept` with `content`; a page → `accept` without; decline → `decline`; cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled.
 - `acpEnd` — How a turn ended, from what `session/prompt` gave: its result (`{ stopReason }`) or `{ error }` holding whatever the request rejected with. The five known stop reasons pass through; any other is `{ reason: "other", raw }`. An error keeps its code and message (never its `data`): -32000 reads "Sign-in required", -32002 "Session not found", a rate limit "Rate limited" (and can be sent again), and -32800 (request cancelled) is a `cancelled` stop.
-- `acpPrompt` — The content blocks of a prompt. Text and links are what every agent takes; an image is sent only when the agent said it takes images, a file's text only when it takes embedded context, and otherwise the file goes as a link by its name. What cannot be sent at all (an image the agent does not take, content with no protocol form) is left out: compare the length with what you passed to tell the reader.
+- `acpPrompt` — The content blocks of a prompt. Text and links are what every agent takes; an image is sent only when the agent said it takes images, a file's text only when it takes embedded context, and otherwise the file goes as a link by its name. What cannot be sent at all (an image the agent does not take, content with no protocol form, a part without what its kind needs) is left out: compare the length with what you passed to tell the reader.
 - `acpClientCapabilities` — The client capabilities to advertise in `initialize`: form questions, pages (unless `url` is false) and notices.
 
 ```ts
@@ -636,6 +633,146 @@ export interface AcpElicitationOptions {
 }
 ```
 
+## src/core/chat/chat-composer.ts
+
+- `composerState` — What the composer's one button is: "Send" (primary) while the agent is idle or its last turn failed, "Send" (secondary) while a question is open, "Stop" (secondary, and nothing can be sent) while a turn runs. Signal orange is on the work while it runs, never on Stop.
+- `composerLabel` — The name of a chat's message box, for its `label` and its `placeholder`: "Message Claude", or "Message" when the agent has no name. The name is the agent's own word: it is kept to one short line, with direction marks written out.
+- `CHAT_COMPOSER` — Classes for the composer. `root` stacks the row and the hint; `row` holds the `group` (an `InputGroup` around the `control`, a `<textarea rows="1">`) and beside it the `action` button, level with the last line of text. Where the pointer is a finger, the box and the button are 44 px tall.
+- `isCoarsePointer` — Whether the main pointer is a finger. False where that cannot be known (a server).
+- `isAppleKeyboard` — Whether the keyboard is Apple's, where the key that sends with Enter is ⌘. False where that cannot be known.
+- `sendsOnEnter` — Pure helper: whether a plain Enter sends. Ctrl+Enter and ⌘+Enter always do.
+- `composerEnterKey` — The `enterkeyhint` for the text area: what a touch keyboard writes on its Enter key.
+- `composerHint` — The one line under the composer: which key sends. `coarse` is `isCoarsePointer()`; read it after mount, a server cannot know it.
+- `fitComposer` — Size a text area to its text where the browser cannot (`field-sizing`): its height becomes what its text needs, and the `max-h-*` of its class still caps it. Call it after you change the value yourself; `attachComposer` calls it when the reader types. Does nothing where the browser does it, or while the text area is not laid out.
+- `attachComposer` — Make a text area send on the right key. Enter sends (`onSubmit(text)`) unless Shift or Alt is held, an input method is composing, the text is blank or `canSubmit()` says no; then nothing happens and the text stays. With `submitOn: "mod-enter"`, and with `"auto"` where the pointer is a finger, Enter adds a line instead. Ctrl+Enter and ⌘+Enter send in every mode. A held key sends once. It never changes the value: what is sent is reported, and the text is cleared by whoever owns it (`sendComposer`). It also keeps the box as tall as its text where the browser cannot (`fitComposer`). Handlers are read at each key press, so the object may change. Returns a cleanup function.
+- `setComposerText` — Write a text area's value as the reader would have: through the element's own setter, followed by an `input` event that bubbles. A framework that watches the value (React's `onChange`, Svelte's `bind:value`) hears it, and the box is sized again. For an uncontrolled composer; a controlled one changes its own state instead.
+- `restoredDraft` — Pure helper: the draft after a send failed. The text that was not sent comes back; what the reader has typed since is kept under it.
+- `sendComposer` — Send a text and look after the draft: the one path for Enter and for the button. Blank text is not sent. The box is cleared as soon as `onSubmit` has returned, unless it returned `false` (not sent: the text stays). When it returns a promise that rejects, or resolves to `false`, the text is put back. An `onSubmit` that throws leaves the text and the error is yours. Returns whether the text was handed over.
+- `STOP_GUARD_MS` — How long after a send the same button, now "Stop", takes a press for the end of that send (ms).
+- `shouldIgnoreStop` — Pure helper: whether a press on "Stop" should be dropped. The button that sent is the button that stops, so the second click of a double click on "Send", a held Enter, and a press within `STOP_GUARD_MS` of the send would stop the turn that has just begun. `sent`: when this button last sent, on the clock of `now`; null: never.
+- `shouldIgnoreSend` — Pure helper: whether a press on "Send" should be dropped: the mirror of `shouldIgnoreStop`. The button that stopped is the button that sends once the turn has ended, so the second click of a double click on "Stop", and a press within `STOP_GUARD_MS` of the stop, would send a draft nobody finished. `stopped`: when this button stopped a turn, if that is the last thing it did, on the clock of `now`; null otherwise.
+- `attachComposerButton` — Make the composer's button send or stop, whichever it is when pressed, without ever doing the other by accident: a double click on "Send" does not stop the turn it started (`shouldIgnoreStop`), and a double click on "Stop" does not send the draft (`shouldIgnoreSend`). A button marked `aria-disabled="true"` does nothing. Returns a cleanup function.
+
+```ts
+export interface ComposerStateOptions {
+  /** `ChatState.turn`: `running` while the agent works. */
+  turn: Status;
+  /** How many questions are open (`chatSummary(state).questions`). */
+  questions?: number;
+}
+
+export interface ComposerState {
+  /** What the button does. */
+  action: "send" | "stop";
+  /** `primary` only while nothing else in the view is: an open question holds the primary action. */
+  variant: "primary" | "secondary";
+  /** Whether text can be sent now. False while a turn runs: Enter then does nothing and the draft stays. */
+  submit: boolean;
+  /** The button's name. */
+  label: string;
+  icon: IconName;
+}
+
+export type ComposerSubmitOn = "auto" | "enter" | "mod-enter";
+
+export interface ComposerHintOptions {
+  /** `composerState(…).submit`. False: the hint says the draft is kept, because no key sends now. */
+  submit?: boolean;
+  /** Name ⌘ in place of Ctrl (`isAppleKeyboard()`). */
+  apple?: boolean;
+}
+
+export interface ComposerHandlers {
+  /** The reader asked to send this text (never blank). Clearing the box is yours: see `sendComposer`. */
+  onSubmit(text: string): void;
+  /** Whether text can be sent now (`composerState(…).submit`). False: the key does nothing and the text stays. */
+  canSubmit?(): boolean;
+  /** Which key sends. Default `auto`. */
+  submitOn?: ComposerSubmitOn;
+}
+
+export interface ComposerDraft {
+  /** Empty the box. */
+  clear(): void;
+  /** Put a text that could not be sent back (`restoredDraft(text, current)`). */
+  restore(text: string): void;
+}
+
+export interface ComposerButtonHandlers {
+  /** What the button is now (`composerState(…).action`), read at each press. */
+  action(): ComposerState["action"];
+  /** "Send" was pressed. Send the draft (`sendComposer`). */
+  onSend(): void;
+  /** "Stop" was pressed, and meant. */
+  onStop(): void;
+}
+```
+
+## src/core/chat/chat-message.ts
+
+- `CHAT_LIMITS` — How much of one item is drawn before the rest waits behind its "Show all" button. Sizes are in UTF-16 code units.
+- `clampLines` — Pure helper: the end (or the start) of a text that fits in `lines` lines and `bytes` of text. The cut falls between lines unless that would give up more than half of what fits (one very long line): then it falls inside the line, never through a character. A final line end does not count as another line. `hidden` says how many lines the reader is not seeing in full.
+- `linesLabel` — "1 more line", "9,600 more lines": how a limit says what it left out.
+- `chatMore` — The row that stands in for what a limit left out: how much, and a "Show all" button carrying `data-expand=<id>`. A controller (`attachChat`) reports the press; the shell then draws the item again with `expanded`.
+- `chatPart` — One piece of a message or of a tool's output. Text is drawn exactly as written (for Markdown, call `markdown()`). A link is a link only where a link may go (`safeHref`); anything else is shown as its name. A file with text opens to show it, the first 200 lines until `expanded`. Nothing is left without a name: a link falls back to its address, a file to "File", an image with nothing to load to its words on a badge.
+- `droppedEdge` — The crossed edge of something the agent refused to keep (cross = rejected). Its parent must be `relative`.
+- `chatMessage` — One message. The reader's own is a sunk block captioned "You" with the text exactly as typed (never Markdown). The agent's has no box: its text is Markdown, with the cursor at its end while `live`. A `dropped` message (the agent refused the turn) is greyed, carries a crossed edge and says so in words; nothing is struck through.
+- `chatThought` — The agent's reasoning, closed until the reader opens it: "Thinking" with the cursor while it is `live`, "Thought" once it has settled. The text is Markdown in the second ink behind a hairline. No texture: a finished thought is not provisional.
+
+```ts
+export interface ClampOptions {
+  /** Most lines kept. */
+  lines: number;
+  /** Most text kept, in UTF-16 code units (one per ASCII character). */
+  bytes: number;
+  /** Which end is kept: the `end` for output that grows (default), the `start` for a file. */
+  keep?: "start" | "end";
+}
+
+export interface Clamped {
+  /** What is left to show. The text itself when nothing was left out. */
+  text: string;
+  /** Lines left out, counting a line that is shown only in part. 0: the text is whole. */
+  hidden: number;
+}
+
+export interface ChatMoreProps {
+  /** The id of the item whose limits the button lifts: it is the button's `data-expand`. */
+  id: string;
+  /** What was left out: "9,600 more lines". */
+  label: string;
+  /** A second, quieter fact, for example the size of the whole. */
+  detail?: string;
+  class?: string;
+}
+
+export interface ChatPartProps {
+  /** An image, a link, a file, or a word for something that cannot be shown. A `text` part is drawn as written. */
+  part: ChatPart;
+  /** The id of the item the part belongs to: what the "Show all" button of a long file reports. */
+  id: string;
+  /** Lift the size limits. */
+  expanded?: boolean;
+  class?: string;
+}
+
+export interface ChatMessageProps {
+  message: ChatMessage;
+  /** Heading level a `#` heading in the agent's Markdown gets. Default 3. */
+  level?: number;
+  /** Lift the size limits on attached files. */
+  expanded?: boolean;
+  class?: string;
+}
+
+export interface ChatThoughtProps {
+  thought: ChatThought;
+  /** Heading level a `#` heading in the thought gets. Default 3. */
+  level?: number;
+  class?: string;
+}
+```
+
 ## src/core/chat/chat-model.ts
 
 - `QUESTION_STATUS` — The status a question shows, by where it stands. `status` on a question always comes from here.
@@ -653,7 +790,7 @@ export interface AcpElicitationOptions {
 - `settleQuestion` — Ends a question. The first settlement wins: a question that already has an outcome is left alone, except that an `awaiting` one can still end. `label` replaces the text `answerLabel` would give. Tools the question blocked go back to what the agent reported.
 - `addNotice` — Adds a line the reader should see (a turn that stopped early, something the agent reports).
 - `startTurn` — Starts a turn: `state.turn` is `running` while any turn is in flight. `parts` is what the reader sent; it is added as their message, marked `local` until the turn ends. A turn number that is already in flight changes nothing.
-- `endTurn` — Ends a turn that is in flight (any other number changes nothing). `end_turn` leaves no trace; the other stop reasons and an error leave a notice. `refusal` marks the turn's prompt and what followed as `dropped`. `cancelled` and an error turn tools that were still queued or running, and running plan entries, to `idle` ("Stopped"): the agent will not finish them, and if it does report again the note goes. Questions are not settled here: the store decides. `state.turn` is `failed` after an error once no other turn is in flight.
+- `endTurn` — Ends a turn that is in flight (any other number changes nothing). `end_turn` leaves no trace; the other stop reasons and an error leave a notice. `refusal` marks the turn's prompt and what followed as `dropped`. `cancelled`, an error, and any end that leaves no turn in flight turn tools that were still queued or running, and running plan entries, to `idle` ("Stopped"): nothing is working on them now, and if the agent does report again the note goes. Questions are not settled here: the store decides. `state.turn` is `failed` after an error once no other turn is in flight.
 - `stopWork` — Nobody will finish what was under way (the connection went away): tools still queued or running become idle and say "Stopped", running plan entries become idle, nothing is live. The same state when nothing was under way.
 - `chatRestore` — Makes a persisted state safe to show again: nobody is waiting behind it any more. Open and awaiting questions become cancelled, nothing is live or local, tools that were queued or running are idle ("Stopped"), no turn is in flight. It never throws: anything that is not a version 1 state gives an empty one, entries that are not items (or repeat an id) are left out, and `seq` is put past every id in use. The same object when nothing needed changing.
 
@@ -984,6 +1121,76 @@ export interface ChatErrorEnd {
 export type ChatEnd = ChatStopEnd | ChatErrorEnd;
 ```
 
+## src/core/chat/chat-plan.ts
+
+- `planProgress` — Pure helper: how far a plan has come, and the entry to show for it (the one running, else the next unfinished).
+- `chatPlan` — The plan strip: a closed `<details>` whose row reads "Plan", the glyph and title of the current entry, and "2 / 5" (entries done out of all). Open, it lists every entry with its glyph: the running one is marked `aria-current="step"`, finished ones step back to the third ink. Nothing moves. `null` for an empty plan.
+
+```ts
+export interface ChatPlanProps {
+  /** The plan as the agent last sent it, in order. */
+  entries: ChatPlanEntry[];
+  class?: string;
+}
+```
+
+## src/core/chat/chat-question.ts
+
+- `primaryOption` — The option that moves the work forward, if a card has one: the first option, unless it rejects or is remembered ("always"). Order is the agent's and may lead with either; then no option is primary and order alone carries the agent's default. Returns the option's id, or null.
+- `findQuestion` — The question with this id among a transcript's items: what `attachQuestion` asks its `question` handler for.
+- `chatQuestion` — One question. While it is open it is a card: "Needs you", the title, the detail, and the controls of its ask. Options are a stack of buttons in the agent's order, each as tall as its words; a form is its fields with "Send answer" and "Skip" (with no fields: "Confirm" and "Decline"); a page shows its whole address, a button that opens it, and after that waits quietly with "Open again" and "Dismiss"; anything else can only be dismissed. Once it has ended it is one line: what happened and what was chosen. The element is the same `<section data-question>` throughout, so give it a `key` and it stays in place. Nothing in it moves. The host a page card names, on its button and in its address, is read from the address itself (`ask.host` is not used), and an address a browser cannot read as http or https is never offered. Hooks for `attachQuestion`: `data-answer-option`, `data-answer-action` (with `data-href` for a page) and `form[data-question-form]`. With `tool`, the card is a section of that tool's block (pass it as `chatTool(…, { questions })`).
+- `ANSWER_GUARD_MS` — How long after an answer, or after a question's controls appeared, a press is taken for an accident (ms).
+- `shouldIgnoreAnswer` — Pure helper: whether a press on an answer control should be dropped. A second click of a double click, a held key, and anything within `ANSWER_GUARD_MS` of the last change are accidents: after an answer the next question moves up under the pointer, and a question that has just appeared has not been read.
+- `createAnswerGuard` — The guard's memory: when things last changed. `now` is the clock (default `Date.now`).
+- `attachQuestion` — Make every question card inside `root` answer, including cards drawn later (one call serves a transcript). - a press on an option reports `{ type: "option", optionId }`; on "Skip", "Not now", "Decline": `decline`; on "Dismiss": `cancel` - sending a form reads it (`readSchemaForm`, against `question(id)`'s fields): sound, it reports `{ type: "form", values }`; otherwise `onInvalid(id, errors)` and, two frames later (so the messages are drawn), focus goes to the first control with a mistake. The browser's own validation is not used - "Open … in your browser" opens the page first (`onOpen`, else a new window) and reports `accept` only once that has not failed; "Open again" only opens - presses nobody meant are dropped: the second click of a double click, a held Enter, and anything within 400 ms of an answer, of a card appearing, or of a card's controls going away (`shouldIgnoreAnswer`) Handlers are read when they are needed, so the object may change. Returns a cleanup function.
+
+```ts
+export interface ChatQuestionProps {
+  question: ChatQuestion;
+  /** A base unique in the page. The card's ids are made of it and the question's id, so each question has its own. */
+  idPrefix: string;
+  /** The one card that may hold the view's primary button: in a thread, the oldest open question. */
+  primary?: boolean;
+  /** Messages by field key, as `onInvalid` reported them for this question: drawn under the fields of its form. */
+  errors?: Record<string, string>;
+  /** The tool the question is about, when the card stands in a tool's block: it then has no frame of its own. */
+  tool?: ChatTool;
+  class?: string;
+}
+
+export interface AnswerEvent {
+  /** A click's count: 2 for the second click of a double click. */
+  detail?: number;
+  /** A key held down. */
+  repeat?: boolean;
+}
+
+export interface AnswerGuardState {
+  /** The time of the press (ms). */
+  now: number;
+  /** When an answer was last reported or a question's controls last appeared, on the same clock; null: never. */
+  changed: number | null;
+}
+
+export interface AnswerGuard {
+  /** An answer was reported, or controls appeared: presses are dropped for a moment. */
+  touch(): void;
+  /** Whether this press should be dropped. */
+  ignore(event: AnswerEvent): boolean;
+}
+
+export interface QuestionHandlers {
+  /** The reader answered. Hand it to the store (`chat.answer(id, answer)`); the card changes when the state does. */
+  onAnswer(questionId: string, answer: ChatAnswer): void;
+  /** The question a card shows, by id: a form is read against its fields. `findQuestion(items, id)` in a thread. */
+  question(questionId: string): ChatQuestion | undefined;
+  /** A form was sent with mistakes in it: messages by field key, to pass back as the card's `errors`. */
+  onInvalid?(questionId: string, errors: Record<string, string>): void;
+  /** Opens a page for the reader, in place of `window.open` (a webview has its own way). Throw or reject: not opened. */
+  onOpen?(href: string): void | Promise<void>;
+}
+```
+
 ## src/core/chat/chat-store.ts
 
 - `createChat` — A protocol-neutral chat store: the state, its subscribers, and the pending questions.
@@ -1046,6 +1253,213 @@ export interface ChatStore {
   reset: (initial?: ChatState) => void;
 }
 ```
+
+## src/core/chat/chat-thread.ts
+
+- `createThreadCache` — The memory of one thread: which VNode it drew for which item, so `chatThread` can hand back the identical one while the item, and the few things around it that its drawing reads, are unchanged. One per mounted thread: two threads that shared one would take turns throwing each other's rows away. It also knows which rows the reader has already seen, so only a row that arrives later enters with `animate-enter`.
+- `chatContinues` — Pure helper: whether `next` is the transcript `prev` a step later, rather than another transcript put in its place (the chat was reset, a stored session was loaded, another store was handed in). A transcript only grows: every item of `prev` is still in its place and is the same thing (a message from the same side, the reader's own words unchanged; the same tool call; the same question; the same notice). Ids alone do not tell: every session counts its ids from one. When it is another transcript, nothing in it has just happened: forget what was held for the old one (`errors`, `expanded`), and mount the thread anew or draw it under another `idPrefix`, so no field is reused.
+- `chatThread` — The transcript as one list: `<ol data-chat data-part="items">`, a keyed `<li data-item="<kind>" data-id="<id>">` per top-level item. It has no role, no tab stop and is not a live region: the scroll container around it is the one named, focusable thing, and what happens is announced by `attachAnnouncer`. - An item with a `parentId` stands inside that tool; one whose parent is missing stands at the top level. - A question that names a tool is drawn in the block of the outermost tool around it, after the evidence and never inside a `<details>`; any other question has its own row. Only the oldest open question is `primary`. - The agent's name (`data-item="author"`) stands before its first row after the reader's message, and at the start. - While `turn` is `running` and nothing else shows work (no live text, no running tool) and nothing waits on the reader, a last row `data-item="activity"` holds the cursor. With no items and no turn: the `empty` state. - With a `cache`, a row whose item and surroundings did not change is the identical VNode as last time, the same props give the identical root, and rows that arrive after the first call enter once (`animate-enter`): a few at a time, in the transcript that was there (`chatContinues`). Another transcript in its place is drawn from nothing.
+- `questionControl` — The first thing in a question card that takes focus: its first field, or its first button. Null when it has none.
+- `questionCard` — The card of a question inside `root`, open or ended. Ids are compared as text, so any id is safe to ask for.
+- `attachChat` — Make a transcript drawn by `chatThread` work. One call serves everything inside `root`, including what is drawn later, and survives the transcript being drawn again; attach it once and keep the handlers object (it is read when something happens, so its members may change, and `onOpen` / `onCopy` may come and go). - Questions answer (`attachQuestion`): `onAnswer`, `onInvalid`, the guard against presses nobody meant. - A change in a question's form reports `onEdit(questionId, fieldKey)`. - With `onOpen`, a press on a link calls it with the address instead of following the link; without it the browser follows the link. Links inside the page (`#…`) are always the browser's. - Copy buttons copy (`attachCopy`). With `onCopy`, the text is handed to it instead of the page's clipboard. - "Show all" (`[data-expand]`) reports `onExpand(itemId)`. - Focus is never left on nothing. After the reader answers from inside a card, it goes to the first control of the next open question, else to the `composer`, else to the line the question left behind (where the pointer is a finger, a field or the composer is passed over: focus there would raise the keyboard). When the card that holds focus ends some other way (the agent withdrew it, the turn ended), focus goes to that line. When "Show all" goes away under it, focus goes to the row it opened from. Focus is never moved because a question appeared, and never while it is somewhere else. Returns a cleanup function.
+- `withErrors` — Pure helper: `errors` with one question's messages replaced (what `onInvalid` reported). No messages: the question is left out.
+- `withoutError` — Pure helper: `errors` without the message of one field (the reader changed it: `onEdit`). The same object when there was none.
+- `openErrors` — Pure helper: `errors` of the questions that are still open. The same object when every one of them is.
+- `questionErrors` — Pure helper: one question's messages out of `errors`, for a card drawn on its own (`chatQuestion`'s `errors`). Undefined when it has none.
+- `threadHeld` — Pure helper: what a mounted thread holds, for the transcript it is about to draw. Call it with what was held last time (nothing, the first time) and the items now. The same items give the same object. While the transcript continues (`chatContinues`), the mistakes of questions that have ended are let go (`openErrors`). When another transcript stands in its place, nothing is carried over and `epoch` goes up by one: draw the thread under an `idPrefix` and a key that include it, so no field, no id and no open disclosure of the old one is reused.
+- `heldInvalid` — Pure helper: what is held after a form was sent with mistakes (`onInvalid`): that question's messages are replaced.
+- `heldEdited` — Pure helper: what is held after the reader changed a field (`onEdit`). The same object when that field had no message.
+- `heldExpanded` — Pure helper: what is held after "Show all" on an item (`onExpand`). The same object when its limits were lifted already.
+
+```ts
+export type ChatErrors = Record<string, Record<string, string>>;
+
+export interface ChatThreadCache {
+  /** Forget everything: the next call draws every row anew, and nothing in it counts as having just arrived. */
+  clear(): void;
+}
+
+export interface ChatThreadProps {
+  /** The transcript (`state.items`), as the model holds it: pass the array itself, not a copy. */
+  items: ChatItem[];
+  /** `state.turn`: `running` while the agent works. Nothing is shown as arriving while it is not. */
+  turn: Status;
+  /** Who the agent's rows are attributed to. Default "Agent". */
+  agent?: { name: string };
+  /** Accessible name of the list. Leave it out when the scroll container around it is already named. */
+  label?: string;
+  /** Heading level a `#` heading in the agent's Markdown gets. Default 3. */
+  level?: number;
+  /** A base unique in the page: every id in the thread is made of it, so two threads never share one. */
+  idPrefix: string;
+  /** Form mistakes by question id, then by field key, as `onInvalid` reported them. Keep each question's object until it changes. */
+  errors?: ChatErrors;
+  /** Ids of the items whose size limits are lifted ("Show all" was pressed). Replace the set to change it. */
+  expanded?: ReadonlySet<string>;
+  /** What an empty transcript says. Default "No messages yet". */
+  empty?: string;
+  /** `state.loading`: history is being replayed, so no row counts as having just arrived. */
+  loading?: boolean;
+  /** `createThreadCache()`, one per thread: unchanged rows are then the identical VNodes as on the last call. */
+  cache?: ChatThreadCache;
+  class?: string;
+}
+
+export interface ChatHandlers {
+  /** The transcript's items as they are now (`() => state.items`): a form is read against its question's fields. */
+  items(): ChatItem[];
+  /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). */
+  onAnswer(questionId: string, answer: ChatAnswer): void;
+  /** A form was sent with mistakes in it: messages by field key, to pass back as `errors[questionId]`. */
+  onInvalid?(questionId: string, errors: Record<string, string>): void;
+  /** The reader changed a field of a question's form: the message under that field has had its say. */
+  onEdit?(questionId: string, fieldKey: string): void;
+  /** Opens a link or a question's page for the reader, in place of the browser (a webview has its own way). Throw or reject: not opened. */
+  onOpen?(href: string): void | Promise<void>;
+  /** Copies text for the reader, in place of the clipboard of the page (a webview may refuse it). Throw or reject: not copied. */
+  onCopy?(text: string): void | Promise<void>;
+  /** "Show all" was pressed on an item: add its id to `expanded`. */
+  onExpand?(itemId: string): void;
+  /** The composer's text area, if there is one: where focus goes after the last question is answered. */
+  composer?(): HTMLElement | null;
+}
+
+export interface ChatThreadHeld {
+  /** The transcript it was last drawn from. */
+  items: ChatItem[];
+  /** Form mistakes of the questions that are still open: `chatThread`'s `errors`. */
+  errors: ChatErrors;
+  /** The items whose limits the reader lifted: `chatThread`'s `expanded`. */
+  expanded: ReadonlySet<string>;
+  /** How many transcripts have stood here before this one. Make it part of `idPrefix` and of the thread's key. */
+  epoch: number;
+}
+```
+
+## src/core/chat/chat-tool.ts
+
+- `toolNeedsAttention` — Whether a tool's detail should be asked open: it, or a tool inside it at any depth, is blocked or failed, or has a question about it (open or answered). `chatThread` passes the answer as `slots.open`. The list is read once per array object, so pass the model's `items` as they are (the model never changes an array in place).
+- `chatTool` — One tool call. The row reads: status glyph, kind icon, title, where, and a word for the status when it needs saying (a `note` such as "Stopped" replaces it). The title shows three lines, and all of itself while the tool waits on the reader; a command (`execute`) keeps its line breaks. A running tool has one moving mark, the belt along its bottom edge; a `dropped` tool has none. With evidence to show, the row is the summary of a `<details>`; that detail is asked open while the tool is blocked or failed, has a question, or `slots.open`, and is never closed from here. Questions come after it.
+
+```ts
+export interface ChatToolProps {
+  tool: ChatTool;
+  /** Drawn inside another tool's detail: no frame of its own. */
+  nested?: boolean;
+  /** Lift the size limits on diffs, output and raw data. */
+  expanded?: boolean;
+  /** Heading level a `#` heading in the tool's Markdown gets. Default 3. */
+  level?: number;
+  class?: string;
+}
+
+export interface ChatToolSlots {
+  /** The items that belong inside this tool (a subagent's output), drawn: they go last in the detail, behind a hairline. */
+  children?: VInput[];
+  /** The question cards about this tool or one inside it, drawn: they go after the detail, never inside it. */
+  questions?: VInput[];
+  /** Something inside needs the reader (see `toolNeedsAttention`): ask the detail open. */
+  open?: boolean;
+}
+```
+
+## src/core/chat/chat.ts
+
+- `CHAT` — Classes for a chat built on a `Panel` with `fill`, `flush` and a `footer`. `root` goes on the Panel; the Panel's header takes the title and, as its actions, `chatHeader(…)` and the option menus. Inside the Panel's body: `scroll` on the `ScrollFollow` (which holds the `chatThread`, with `thread` as its class) and, after it, a `<div>` with `jump` that holds `chatJump(…)`. Inside the Panel's footer: one `<div>` with `footer` that stacks `chatAttention(…)`, the plan strip and the composer.
+- `chatSummary` — Pure helper: the few facts the frame around a transcript shows, read from the state. The same state gives the same object, so views drawn from it are the same too. Words the agent supplied (titles, the cost) come back with direction marks written out (`showMarks`).
+- `chatHeader` — What a chat's header shows beside its title: the status lamp with its word, how far the plan is ("Plan 2 / 5") and how full the context is. It goes in the Panel's actions, before the option menus (`chatOptionMenus`). Only a running turn moves the lamp; the usage gauge never moves. In a narrow panel the plan count, the gauge's bar and the cost step aside (the plan strip and the percentage say the rest).
+- `chatOptionMenus` — Pure helper: the session options a header offers as menus (the select options whose category is `mode` or `model`), as props for the shell's `Menu`. Choosing an item is `onOptionChange(menu.id, item.id)`.
+- `chatAttention` — The row above the composer while questions are open: "Waiting on you", the oldest question's title, and a button that takes the reader to it (`data-jump-question`, answered by `attachJump`). `null` when nobody is waited on.
+- `chatJump` — The button that stands over the end of the transcript while the reader is somewhere else in it (`pinned` false, from the scroller's `onPinnedChange`): "Latest" (`data-jump-end`), or "Needs you" while a question is open (`data-jump-question`: it goes to the oldest one). `null` while the reader is at the end. `attachJump` answers it. `seen` says the reader already has that question in front of them (`questionInView`): the button then reads "Latest" again, so it does not stand over the answer it would lead to.
+- `attachJump` — Make the jump buttons inside `root` work (`chatJump` and the button of `chatAttention`; attach it to the chat's own root, once). `data-jump-end` scrolls the transcript to its end, where it follows again; `data-jump-question` brings that question's card into view and puts focus on its first control, so the reader can answer from where they land. Focus is never left on a button that is about to go away: after "Latest" it is on the scroller. Returns a cleanup function.
+- `questionInView` — Whether the reader can answer a question from where they are: the first control of its card (the card itself when it has none) lies inside the visible part of `scroller`. Read it when the scroller scrolls and after the transcript is drawn, and pass it to `chatJump` as `seen`. False for a question that is not there.
+- `chatHold` — For the scroller's `hold`: true while the reader is inside a question in `scroller` (choosing, or filling in its form), so text that arrives meanwhile does not move the card away under them.
+- `chatOpened` — Pure helper: the question to put in front of a reader who is following the transcript, for the step from one state to the next (`prev` null: the chat has just been mounted). When a question opened in that step, it is the oldest one still open: the one every jump goes to, and the one that may hold the primary button. Null when no question opened, and while history is replayed.
+- `followQuestion` — Keep a question in front of a reader who is following the transcript. Call it after the transcript is drawn for each new state, with the state before it (null the first time) and whether the reader is at the end (`pinned`, from the scroller's `onPinnedChange`). When a question opened in that step (`chatOpened`), its card is brought into view with the least movement: all of it when it fits, its start when it is taller than the view. If that is not the end of the transcript, the scroller stops following, so what arrives next does not carry the question away. Nothing moves for a reader who has scrolled away, or who is inside a question (`chatHold`); focus is never moved.
+- `chatSent` — Pure helper: whether the reader sent a message in the step from one state to the next: a prompt of theirs stands in the transcript that was not there before. False the first time (`prev` null), while history is replayed, and when another transcript stands in place of the last one.
+- `followChat` — Keep the transcript where the reader expects it, for each new state. Call it after the transcript is drawn, with the state before it (null the first time) and whether the reader is at the end (`pinned`, from the scroller's `onPinnedChange`). When the reader sent a message in that step (`chatSent`), the transcript goes to its end and follows again, wherever they had scrolled to: what they sent is what they look for. Otherwise a question that opened is kept in front of a reader who is following (`followQuestion`).
+- `HIDDEN_FRAME_MS` — How long a change waits to be shown while the page is hidden, where no frame comes (ms).
+- `chatFrames` — A store as a view should read it: however often the store changes, what `get` returns changes at most once per animation frame, and `subscribe` is told then. A transcript that takes a hundred pieces of text a second is drawn sixty times, and the state shown last is always the store's last. While the page is hidden no frame comes, so a timer (`HIDDEN_FRAME_MS`) takes its place. The shells' bindings (`useChat`, `chatState`) are this plus their framework's way to subscribe. It listens to the store only while something is subscribed to it: with nobody subscribed `get` is the store's own state, and after the last unsubscribe no listener, frame or timer is left. A store that calls its listener from inside `subscribe` is fine.
+- `chatAnnouncements` — Pure helper: what to say aloud for the step from one state to the next. A question that opened ("Agent asks: …", assertive, one message each), a question the agent withdrew or that was cancelled under the reader, a page that reported back, tools that failed (together, in one message), a notice (a turn that stopped early or failed), and a turn that finished: "Agent finished." and the first sentence of its reply. Nothing for text as it arrives, for a tool starting, for the plan, or for what the reader did themselves; nothing on the first state. While history is replayed nothing is said, and when the replay ends, or another transcript stands in place of the last one (`chatContinues`), only the questions still open are. Agent-supplied words have direction marks written out and are cut to a length that can be listened to.
+- `ANNOUNCE_MS` — How long a message stays in its region (ms): long enough to be read out, short enough not to be found later.
+- `attachAnnouncer` — Two visually hidden live regions inside `root`, one polite and one assertive, there from the moment this is called (a region that arrives together with its first message is not read). `announce` adds each message as a new element and takes it out again after `ANNOUNCE_MS`. Give it an empty element of its own (`<div>`) that the shell draws nothing else into; `cleanup` removes the regions.
+
+```ts
+export interface ChatSummaryUsage {
+  /** How full the context is, 0–1. */
+  value: number;
+  /** The same as text: "42%". */
+  valueLabel: string;
+  /** `warn` from 80 %, `fail` from 95 %, else `neutral`. */
+  tone: Tone;
+  /** In words, for a tooltip or a screen reader: "84,000 of 200,000 tokens". */
+  detail: string;
+  /** What the session has cost so far, when the agent says ("$0.42"). */
+  cost?: string;
+}
+
+export interface ChatSummary {
+  /** `blocked` while a question is open, else the turn's status. */
+  status: Status;
+  /** The word for it: "Ready", "Working", "Needs you", "Failed". */
+  label: string;
+  /** The session's title, when it has one. */
+  title?: string;
+  /** Null when the agent has not said how large its context is. */
+  usage: ChatSummaryUsage | null;
+  /** Null when there is no plan. `current` is the title of the entry being worked on. */
+  plan: { done: number; total: number; current?: string } | null;
+  /** How many questions are waiting on the reader. */
+  questions: number;
+  /** The question that has waited longest: the one the jump buttons go to. */
+  oldestQuestionId: string | null;
+  /** Its title on one line, as the row above the composer shows it. */
+  oldestQuestionTitle: string | null;
+}
+
+export interface ChatHeaderOptions {
+  class?: string;
+}
+
+export interface ChatOptionMenu {
+  /** The option's id: what `onOptionChange(id, value)` is called with. */
+  id: string;
+  /** The option's name ("Mode"): the menu's accessible context. */
+  name: string;
+  /** The trigger's text: the current choice ("Code"), or the option's name when nothing is chosen. Cut short when long. */
+  label: string;
+  /** One item per choice; an item's `id` is the choice's value. The current one is `checked`. */
+  items: MenuItem[];
+}
+
+export interface JumpHandlers {
+  /** The element the transcript scrolls in (the `ScrollFollow`), when it is there. */
+  scroller(): HTMLElement | null;
+}
+
+export interface ChatSource<T = ChatState> {
+  /** The current state: the same object until something changes. */
+  get(): T;
+  /** Calls `listener` after every change. Returns the unsubscribe function. */
+  subscribe(listener: (state: T) => void): () => void;
+}
+
+export interface ChatAnnouncement {
+  text: string;
+  /** `assertive` interrupts what is being read: a question, a failure. */
+  level: "polite" | "assertive";
+}
+
+export interface ChatAnnouncer {
+  /** Say these, in order. The same text twice is said twice. */
+  announce(messages: ChatAnnouncement[]): void;
+  cleanup(): void;
+}
+```
+
+## src/core/chat/tool-icon.ts
+
+- `TOOL_ICON` — The icon for each kind of tool an agent names. Kinds are open words: one that is not here gets no icon.
 
 ## src/core/cn.ts
 
@@ -1676,8 +2090,8 @@ export interface ChoiceOptions {
 ## src/core/ui/code-block.ts
 
 - `CODE_INLINE_CLASS` — Classes for code inside a sentence: the mono face on a sunk chip.
-- `codeBlock` — A block of code or command output in a sunk well. It scrolls sideways, and takes focus so the keyboard can scroll it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code.
-- `attachCopy` — Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]` copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for a moment. Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest one answers the click and the others stay out of it. Returns a cleanup function.
+- `codeBlock` — A block of code or command output in a sunk well. It scrolls sideways, and takes focus so the keyboard can scroll it, unless `wrap`. With `copy` and nothing else for a header, the button stands beside the code. A mark that would show the letters in another order is written out (`<U+202E>`): what is read is what is there.
+- `attachCopy` — Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]` copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for a moment. The text goes to the page's clipboard, or to `write` when there is one (read at every press, so it may come and go). Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest one answers the click and the others stay out of it. Returns a cleanup function.
 
 ```ts
 export interface CodeBlockProps {
@@ -1694,6 +2108,13 @@ export interface CodeBlockProps {
   /** Adds a copy button to the header. Call `attachCopy` on a parent element to make it work (the shells do). */
   copy?: boolean;
   class?: string;
+}
+
+export interface CopyHandlers {
+  /** Called with the text once it has been copied. */
+  onCopy?: (text: string) => void;
+  /** Copies the text, in place of the page's clipboard (a webview may refuse that one). Throw or reject: not copied. */
+  write?: (text: string) => void | Promise<void>;
 }
 ```
 
@@ -2200,6 +2621,10 @@ export interface MarkdownProps {
 }
 ```
 
+## src/core/ui/marks.ts
+
+- `showMarks` — Text someone else wrote (an agent, a tool, a file), for a place where the reader decides on it: a mark that would reorder the letters is written out as `<U+202E>` instead of being obeyed. Other text comes back as it is.
+
 ## src/core/ui/menu.ts
 
 - `menu` — A button that opens a list of actions. Call `attachMenu` on the rendered element to make it work.
@@ -2459,6 +2884,32 @@ export interface SchemaReadAll {
 }
 ```
 
+## src/core/ui/schema-form.ts
+
+- `SCHEMA_CARDS_MAX` — A single choice is drawn as cards up to this many options; past it, as a native select.
+- `SCHEMA_LONG_TEXT` — A text field that allows more characters than this is a text area.
+- `SCHEMA_FORM` — Classes for the parts a schema form adds to the form recipes.
+- `schemaForm` — The fields of a form an agent asks for, as native controls: one block per field, in order. It draws no `<form>`: put it in yours (with `novalidate`, so `submit` always fires), read it with `readSchemaForm`, and pass the `errors` that gives back in here. Every control of field number `n` has `data-field="${n}"` and the id `${idPrefix}-${n}`. Its `name` is made of the form's id and the field (`q:0:text:email`), never the bare key, which is the agent's word (a form answers to the names of its controls): find a control by its field number, not by name. What a control holds belongs to the reader and stays with its field (the key and the kind of field): drawing again never changes it, and a field that is new starts from its own default. To show another question in the same place, give it another `idPrefix` (or remount it): keys alone can repeat.
+- `readSchemaForm` — Reads the controls `schemaForm` drew inside `form` into an answer: `values` to send, and `errors` by field key for what cannot be sent. Controls are found by field number, never by name, so no key an agent chooses can confuse it. Every rule is checked by `readSchemaValues`, not by the browser, so all engines agree. It changes nothing you can see: pass `errors` back into `schemaForm` to show them.
+- `firstInvalid` — The control to move focus to after a failed read: of the first field that has an error (one `schemaForm` would draw), the text box of "Other" when that is chosen and empty, else the chosen radio, else its first control. `null` when no field with an error has a control that can take focus.
+- `schemaFieldAt` — The field a control of a schema form answers, from an event's target: for clearing a field's error once the reader edits it. `undefined` for anything that is not such a control.
+
+```ts
+export interface SchemaFormProps {
+  /** What to ask, in order: the result of `schemaFields()`. */
+  fields: SchemaField[];
+  /** Messages by field key, as `readSchemaForm` returns them: each is drawn under its field and describes it. */
+  errors?: Record<string, string>;
+  /** A base unique in the page: field number `n` gets the id `${idPrefix}-${n}`, and every `name` starts with it. */
+  idPrefix: string;
+  /** Disables every control. */
+  disabled?: boolean;
+  /** The question, shown by you: names a lone untitled field in place of its key, for screen readers only. */
+  label?: string;
+  class?: string;
+}
+```
+
 ## src/core/ui/segmented.ts
 
 - `SEGMENTED` — Classes for a segmented control: native radios in a `<fieldset>`, drawn as joined hairline cells. The chosen cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal. A forced-colours mode repaints every cell alike, so there the chosen one is underlined.
@@ -2629,6 +3080,9 @@ export interface WorkOrderListProps {
 - `h` — Create a VNode. Falsy attributes and children are dropped; `style` is an object; `key` is lifted out.
 - `styleToString` — `{ width: "4px", "--x": 1 }` → `"width:4px;--x:1"`
 - `toHtml` — Serialise a VNode to an HTML/SVG string.
+- `isEditableInput` — Whether `value` on this `<input>` VNode is text the reader edits (a default), not a fixed value the view owns. Types are read as written, in lower case.
+- `textareaDefault` — What the browser reads as the default of a `<textarea>`: the text directly inside it.
+- `applyControlDefaults` — Give a live form control the defaults its VNode writes; both renderers call this, so they cannot disagree. What a view writes on a control (`value` on a text input, the text inside a textarea, `checked`, `selected` on an option) is where the control starts and what `form.reset()` goes back to, never a state the view holds. `first`: the element has just been made, or found in a page that came from a server. - A text input gets the `value` attribute and a textarea its text. The browser shows a new default only while the reader has typed nothing. - A box, a radio and the options of a select start as written and from then on keep what they show: a default that changes later is only what reset goes back to. (The browser alone would let a default that moves to another radio or option take the reader's choice away.) To change one from the view, give it a new `key`.
 
 ```ts
 export type StyleMap = Record<string, string | number | undefined>;
