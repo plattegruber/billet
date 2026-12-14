@@ -37,6 +37,16 @@ npm run e2e        # the chat on both docs pages, driven in a real browser again
 npm run registry:consumer  # installs a few registry items into an empty folder and compiles them there
 ```
 
+`/factory.html` is **The Shed**, a demo of a personal software factory: one engineer's agents spec, build and
+test changes to their side projects and wait for them to review. It is entirely simulated (`src/factory/sim.ts`),
+but it answers: approve or send back a pull request, ask the foreman for something, change the policies.
+`/setups.html` puts the chat with the foreman first: five setups (`src/setups/`) showing how different engineers
+might talk to the same crew. Pocket is a phone chat, Terminal is slash commands in a tmux pane, Studio is chat
+beside a live canvas, Crew is one thread that fans out to sub-agents, and Digest is a morning letter of decisions.
+Each page drives a real Billet chat store from a canned script (`src/setups/engine.ts`).
+`.github/workflows/pages.yml` publishes the setups to GitHub Pages as the front page, with The Shed at
+`factory.html` and the docs at `docs.html`.
+
 CI (`.github/workflows/ci.yml`) runs all of the above and fails if the generated registry or `llms.txt` is stale.
 
 ## Use it
@@ -463,7 +473,7 @@ Whichever you choose:
 - **Checked by compiling** (`npm run registry:consumer`): fifteen registry items are resolved through their
   `registryDependencies` into an empty folder and type-checked there, so a missing dependency fails the build.
   This does not run the shadcn CLI itself.
-- **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on all three pages in
+- **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on the docs pages, the demo app, The Shed and the five setups, in
   both themes, with the menu, dialog, both sheets and a toast open, and the chat in four states (a form with its
   mistakes shown, a permission waiting, the Mode menu open, the session ended). Contrast is judged twice (as drawn,
   and with decorative pseudo-elements removed so more text can be measured) and failures from either pass count.
