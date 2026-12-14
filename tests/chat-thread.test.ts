@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync, mount as mountSvelte, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import {
-  addNotice,
   appendChunk,
   createChatState,
   endTurn,
@@ -674,6 +673,21 @@ describe("chatThread: showing work", () => {
       expect(text(one(view, attr("data-part", "label")).node)).toBe("Thought");
     }
   });
+
+  it("shows a tool the agent reports running after its turn as the model has it, and adds nothing of its own", () => {
+    // the model stops what a turn left unfinished; a tool the agent reports on again afterwards is running again
+    let state = startTurn(createChatState(), 1, [{ type: "text", text: "Go" }]);
+    state = upsertTool(state, { toolCallId: "c1", title: "Watch the build", toolKind: "execute", status: "running" });
+    state = endTurn(state, 1, { kind: "stop", reason: "end_turn" });
+    expect(moving(thread(state.items, { turn: state.turn }))).toEqual([]);
+    state = upsertTool(state, { toolCallId: "c1", status: "running" });
+    expect(state.turn).toBe("idle");
+    const view = thread(state.items, { turn: state.turn });
+    // the tool's own marks, as on any running tool: no mark of work for the chat, no cursor
+    expect(moving(view)).toEqual(moving(thread([state.items[1]], { turn: "running" })));
+    expect(shape(view)).not.toContain("activity");
+    expect(all(view, attr("data-part", "cursor"))).toEqual([]);
+  });
 });
 
 /* ── what a thread remembers ── */
@@ -851,6 +865,24 @@ describe("chatThread: what it remembers", () => {
     expect(rows(again)[3]).toBe(rows(running)[3]);
     const back = chatThread({ items, turn: "idle", idPrefix: P, cache });
     expect(redrawn(idle, back)).toEqual([]);
+  });
+
+  it("draws text that was arriving again when the turn stops under it, at the top level and inside a tool", () => {
+    // only a hand-made state has this: the model settles what was arriving when a turn ends
+    const items = [
+      user("m1", "Go"),
+      tool("t2", { status: "running", reported: "running" }),
+      message("m3", "Inside", { parentId: "t2", live: true }),
+      thought("th4", { live: true }),
+      message("m5", "Arriving", { live: true }),
+    ];
+    const cache = createThreadCache();
+    const running = chatThread({ items, turn: "running", idPrefix: P, cache });
+    expect(all(running, attr("data-part", "cursor"))).toHaveLength(3);
+    const stopped = chatThread({ items, turn: "idle", idPrefix: P, cache });
+    expect(all(stopped, attr("data-part", "cursor"))).toEqual([]);
+    expect(redrawn(running, stopped)).toEqual(["t2", "th4", "m5"]);
+    expect(toHtml(stopped)).toBe(toHtml(thread(items)));
   });
 
   it("draws every row again when what all of them read changes: the prefix, the level, the agent's name", () => {
@@ -1050,11 +1082,12 @@ describe("attachChat", () => {
   };
 
   /** A page that draws a thread the way a shell does: through a renderer, with a cache, again on every change. */
-  function page(renderer: Renderer, first: ChatState, more: Partial<ChatHandlers> = {}) {
+  function page(renderer: Renderer, first: ChatState, more: Partial<ChatHandlers> = {}, remember = true) {
     const host = document.createElement("div");
     const composer = document.createElement("textarea");
     document.body.append(host, composer);
-    const cache = createThreadCache();
+    // without a memory every drawing is made of new VNodes, and the renderer has to find each element again
+    const cache = remember ? createThreadCache() : undefined;
     let state = first;
     let errors: ChatErrors = {};
     let expanded: ReadonlySet<string> = new Set();
@@ -1190,9 +1223,9 @@ describe("attachChat", () => {
       expect(document.activeElement).toBe(input);
       expect(input.getAttribute("aria-invalid")).toBe("true");
       const described = input.getAttribute("aria-describedby")!.split(" ");
-      expect(described.some((ref) => /required|enter|fill|needed/i.test(document.getElementById(ref)?.textContent ?? ""))).toBe(
-        true,
-      );
+      expect(
+        described.some((ref) => /required|enter|fill|needed/i.test(document.getElementById(ref)?.textContent ?? "")),
+      ).toBe(true);
 
       // typing in the field takes its message away
       input.value = "fix/login";
@@ -1289,7 +1322,7 @@ describe("attachChat", () => {
       let state = startTurn(createChatState(), 1, []);
       state = openQuestion(state, {
         title: "Sign in",
-        ask: { type: "url", url: "https://example.com/login", label: "Sign in to Example" },
+        ask: { type: "url", url: "https://example.com/login", host: "example.com" },
       });
       const id = lastId(state);
       const onOpen = vi.fn(() => Promise.resolve());
@@ -1539,6 +1572,28 @@ describe("attachChat", () => {
       expect(document.activeElement).toBe(at.composer);
     });
 
+    it("stays with a reader who went to another field before the answer was drawn", async () => {
+      const { state, ids } = asking(2);
+      const at = page("react", state);
+      const other = document.createElement("input");
+      document.body.append(other);
+      wait();
+      const allowed = at.button("Allow", at.card(ids[0]));
+      allowed.focus();
+      allowed.click();
+      // the button went away under the focus, and the reader is already somewhere else
+      expect(document.activeElement).toBe(document.body);
+      other.focus();
+      frames();
+      await settle();
+      expect(document.activeElement).toBe(other);
+      // and what happens to the other question later is not theirs to follow either
+      at.set(settleQuestion(at.state, ids[1], "withdrawn"));
+      await settle();
+      frames();
+      expect(document.activeElement).toBe(other);
+    });
+
     it("does not come back for a reader who left the card before it ended", async () => {
       const { state, ids } = asking(1);
       const at = page("react", state);
@@ -1618,18 +1673,22 @@ describe("attachChat", () => {
       const allowed = at.button("Allow", at.card(ids[0]));
       allowed.focus();
       allowed.click();
+      const before = vi.getTimerCount();
+      expect(before).toBeGreaterThan(0);
       at.off();
+      // the frame it was waiting for is given back, not merely ignored when it comes
+      expect(vi.getTimerCount()).toBe(before - 1);
       frames();
       expect(document.activeElement).toBe(document.body);
-      expect(vi.getTimerCount()).toBe(0);
     });
 
     it.each<Renderer>(["react", "svelte"])(
       "keeps working when the transcript is drawn again from fresh VNodes (%s)",
       async (renderer) => {
         const { state, ids } = asking(2);
-        const at = page(renderer, state);
+        const at = page(renderer, state, {}, false);
         const list = at.list;
+        const before = at.card(ids[1]);
         // every drawing from here on is made of new VNodes: nothing is remembered
         let next = at.state;
         for (let i = 0; i < 4; i++) {
@@ -1639,6 +1698,7 @@ describe("attachChat", () => {
         }
         expect(at.host.querySelector("ol[data-chat]")).toBe(list);
         expect(at.host.querySelectorAll("ol[data-chat]")).toHaveLength(1);
+        expect(at.card(ids[1])).toBe(before);
         wait();
         const allowed = at.button("Allow", at.card(ids[0]));
         allowed.focus();

@@ -1,0 +1,579 @@
+// The frame around a transcript: what a whole chat says about itself (`chatSummary`), the views a `Chat` shell puts
+// in a Panel's header, body and footer, the two jump buttons, and what is said aloud when something happens.
+// Nothing here draws the transcript itself: that is `chatThread`.
+
+import { cn } from "../cn";
+import { formatNumber, formatPercent } from "../format";
+import { STATUS_META, TONE_TEXT, type Status, type Tone } from "../status";
+import { buttonClass } from "../ui/button";
+import { followClass, scrollIntoViewWithin, scrollToEnd } from "../ui/follow";
+import { icon } from "../ui/icon";
+import { markdown } from "../ui/markdown";
+import { showMarks } from "../ui/marks";
+import type { MenuItem } from "../ui/menu";
+import { meter } from "../ui/meter";
+import { statusGlyph, statusLamp } from "../ui/status-lamp";
+import { h, type VChild, type VNode } from "../vnode";
+import { isOpenQuestion, type ChatItem, type ChatOption, type ChatQuestion, type ChatState } from "./chat-model";
+import { planProgress } from "./chat-plan";
+import { questionCard, questionControl } from "./chat-thread";
+
+/* ── classes ── */
+
+/**
+ * Classes for a chat built on a `Panel` with `fill`, `flush` and a `footer`. `root` goes on the Panel; the Panel's
+ * header takes the title and, as its actions, `chatHeader(…)` and the option menus. Inside the Panel's body:
+ * `scroll` on the `ScrollFollow` (which holds the `chatThread`, with `thread` as its class) and, after it, a
+ * `<div>` with `jump` that holds `chatJump(…)`. Inside the Panel's footer: one `<div>` with `footer` that stacks
+ * `chatAttention(…)`, the plan strip and the composer.
+ */
+export const CHAT = {
+  /** For the Panel: it fills the height its parent gives it, and its body becomes the column the transcript scrolls in. */
+  root: (className?: string) =>
+    cn(
+      "@container h-full [&>[data-part=body]]:flex [&>[data-part=body]]:flex-col",
+      // the footer is a stack here, not the Panel's row of totals
+      "[&>[data-part=footer]]:items-stretch [&>[data-part=footer]]:py-2.5",
+      // a narrow panel: the title keeps the first line, and what stands beside it wraps under it
+      "[&>[data-part=header]]:flex-wrap [&>[data-part=header]]:gap-y-1",
+      "[&>[data-part=header]>[data-part=actions]]:min-w-0 [&>[data-part=header]>[data-part=actions]]:flex-wrap",
+      "[&>[data-part=header]>[data-part=actions]]:justify-end [&>[data-part=header]>[data-part=actions]]:gap-y-1",
+      className,
+    ),
+  /** For `chatHeader`'s own root (it already carries it): the lamp, the plan count and the usage in one row. */
+  header: "flex min-w-0 items-center gap-x-3 gap-y-1",
+  /** For the `ScrollFollow` around the transcript. */
+  scroll: followClass("min-w-0 flex-1 overscroll-contain"),
+  /** For `chatThread`'s `class`: the transcript's own margins inside the scroller. */
+  thread: "px-3.5 py-3",
+  /**
+   * For the `<div>` after the scroller that holds `chatJump(…)`: the button stands over the end of the transcript,
+   * at the side where lines end, so it covers as little text as it can.
+   */
+  jump: "pointer-events-none absolute inset-x-0 bottom-3 z-1 flex justify-end px-3.5 *:pointer-events-auto",
+  /** For `chatAttention`'s own root (it already carries it). */
+  attention: "flex min-w-0 items-center gap-2.5 rounded-sm border border-warn bg-surface py-1.5 pr-1.5 pl-2.5",
+  /** For the one `<div>` inside the Panel's footer. */
+  footer: "flex min-w-0 flex-1 flex-col gap-2",
+};
+
+/* ── what a chat says about itself ── */
+
+export interface ChatSummaryUsage {
+  /** How full the context is, 0–1. */
+  value: number;
+  /** The same as text: "42%". */
+  valueLabel: string;
+  /** `warn` from 80 %, `fail` from 95 %, else `neutral`. */
+  tone: Tone;
+  /** In words, for a tooltip or a screen reader: "84,000 of 200,000 tokens". */
+  detail: string;
+  /** What the session has cost so far, when the agent says ("$0.42"). */
+  cost?: string;
+}
+
+export interface ChatSummary {
+  /** `blocked` while a question is open, else the turn's status. */
+  status: Status;
+  /** The word for it: "Ready", "Working", "Needs you", "Failed". */
+  label: string;
+  /** The session's title, when it has one. */
+  title?: string;
+  /** Null when the agent has not said how large its context is. */
+  usage: ChatSummaryUsage | null;
+  /** Null when there is no plan. `current` is the title of the entry being worked on. */
+  plan: { done: number; total: number; current?: string } | null;
+  /** How many questions are waiting on the reader. */
+  questions: number;
+  /** The question that has waited longest: the one the jump buttons go to. */
+  oldestQuestionId: string | null;
+  oldestQuestionTitle: string | null;
+}
+
+const WORDS: Partial<Record<Status, string>> = {
+  idle: "Ready",
+  running: "Working",
+  blocked: "Needs you",
+  failed: "Failed",
+};
+const isStatus = (value: unknown): value is Status => typeof value === "string" && Object.hasOwn(STATUS_META, value);
+/** One line of someone else's words: marks that reorder letters written out, line breaks and runs of spaces closed up. */
+const line = (value: unknown): string =>
+  typeof value === "string" ? showMarks(value).replace(/\s+/g, " ").trim() : "";
+const amount = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+
+const summaries = new WeakMap<ChatState, ChatSummary>();
+
+/**
+ * Pure helper: the few facts the frame around a transcript shows, read from the state. The same state gives the
+ * same object, so views drawn from it are the same too. Words the agent supplied (titles, the cost) come back with
+ * direction marks written out (`showMarks`).
+ */
+export function chatSummary(state: ChatState): ChatSummary {
+  const known = summaries.get(state);
+  if (known) return known;
+  const items: ChatItem[] = Array.isArray(state.items) ? state.items : [];
+  let questions = 0;
+  let oldest: ChatQuestion | null = null;
+  for (const item of items) {
+    if (typeof item !== "object" || item === null || !isOpenQuestion(item)) continue;
+    questions++;
+    oldest ??= item;
+  }
+  const status: Status = questions > 0 ? "blocked" : isStatus(state.turn) ? state.turn : "idle";
+
+  let usage: ChatSummaryUsage | null = null;
+  const size = amount(state.usage?.size);
+  if (state.usage && size > 0) {
+    const used = amount(state.usage.used);
+    const value = Math.min(1, used / size);
+    const cost = line(state.usage.cost);
+    usage = {
+      value,
+      valueLabel: formatPercent(value),
+      tone: value >= 0.95 ? "fail" : value >= 0.8 ? "warn" : "neutral",
+      detail: `${formatNumber(used)} of ${formatNumber(size)} tokens`,
+      ...(cost !== "" && { cost }),
+    };
+  }
+
+  let plan: ChatSummary["plan"] = null;
+  if (Array.isArray(state.plan) && state.plan.length > 0) {
+    const { done, total, current } = planProgress(state.plan);
+    const title = line(current?.title);
+    if (total > 0) plan = { done, total, ...(title !== "" && { current: title }) };
+  }
+
+  const title = line(state.title);
+  const summary: ChatSummary = {
+    status,
+    label: WORDS[status] ?? STATUS_META[status].label,
+    ...(title !== "" && { title }),
+    usage,
+    plan,
+    questions,
+    oldestQuestionId: oldest ? oldest.id : null,
+    oldestQuestionTitle: oldest ? line(oldest.title) || "Question" : null,
+  };
+  summaries.set(state, summary);
+  return summary;
+}
+
+/* ── header ── */
+
+export interface ChatHeaderOptions {
+  class?: string;
+}
+
+const USAGE_WORD: Partial<Record<Tone, string>> = { warn: "Context nearly full", fail: "Context full" };
+const part = (node: VNode, name: string, key: string): VNode => ({
+  ...node,
+  key,
+  attrs: { ...node.attrs, "data-part": name },
+});
+
+/**
+ * What a chat's header shows beside its title: the status lamp with its word, how far the plan is ("Plan 2 / 5")
+ * and how full the context is. It goes in the Panel's actions, before the option menus (`chatOptionMenus`). Only
+ * a running turn moves the lamp; the usage gauge never moves. In a narrow panel the plan count, the gauge's bar and
+ * the cost step aside (the plan strip and the percentage say the rest).
+ */
+export function chatHeader(summary: ChatSummary, { class: className }: ChatHeaderOptions = {}): VNode {
+  const { usage, plan } = summary;
+  return h(
+    "div",
+    { "data-chat-header": "", class: cn(CHAT.header, className) },
+    part(
+      statusLamp({ status: summary.status, label: summary.label, size: "sm", class: "shrink-0 whitespace-nowrap" }),
+      "status",
+      "status",
+    ),
+    plan &&
+      h(
+        "span",
+        { key: "plan", "data-part": "plan", class: "flex items-baseline gap-1.5 whitespace-nowrap @max-md:hidden" },
+        h("span", { class: "label text-ink-2" }, "Plan"),
+        h("span", { "aria-hidden": "true", class: "num text-xs text-ink" }, `${plan.done} / ${plan.total}`),
+        h("span", { class: "sr-only" }, `${plan.done} of ${plan.total} steps done`),
+      ),
+    usage &&
+      h(
+        "span",
+        { key: "usage", "data-part": "usage", class: "flex items-center gap-1.5 whitespace-nowrap" },
+        meter({
+          value: usage.value,
+          ariaLabel: "Context used",
+          tone: usage.tone,
+          size: "sm",
+          class: "w-14 @max-md:hidden",
+        }),
+        // from 80 % the gauge changes colour: the mark beside it says so without colour
+        usage.tone !== "neutral" && icon({ name: "warning", class: TONE_TEXT[usage.tone] }),
+        h("span", { "aria-hidden": "true", "data-part": "value", class: "num text-xs text-ink-2" }, usage.valueLabel),
+        h(
+          "span",
+          { class: "sr-only" },
+          [USAGE_WORD[usage.tone], `${usage.valueLabel} of the context used`, usage.detail].filter(Boolean).join(": "),
+        ),
+        usage.cost !== undefined &&
+          h("span", { key: "cost", "data-part": "cost", class: "num text-xs text-ink-2 @max-md:hidden" }, usage.cost),
+      ),
+  );
+}
+
+export interface ChatOptionMenu {
+  /** The option's id: what `onOptionChange(id, value)` is called with. */
+  id: string;
+  /** The option's name ("Mode"): the menu's accessible context. */
+  name: string;
+  /** The trigger's text: the current choice ("Code"), or the option's name when nothing is chosen. */
+  label: string;
+  /** One item per choice; an item's `id` is the choice's value. The current one is `checked`. */
+  items: MenuItem[];
+}
+
+/**
+ * Pure helper: the session options a header offers as menus (the select options whose category is `mode` or
+ * `model`), as props for the shell's `Menu`. Choosing an item is `onOptionChange(menu.id, item.id)`.
+ */
+export function chatOptionMenus(options: ChatOption[]): ChatOptionMenu[] {
+  const menus: ChatOptionMenu[] = [];
+  for (const option of Array.isArray(options) ? options : []) {
+    if (typeof option !== "object" || option === null || option.kind !== "select") continue;
+    if (option.category !== "mode" && option.category !== "model") continue;
+    if (typeof option.id !== "string" || !Array.isArray(option.choices) || option.choices.length === 0) continue;
+    const seen = new Set<string>();
+    const items: MenuItem[] = [];
+    let group: unknown;
+    let current = "";
+    for (const choice of option.choices) {
+      if (typeof choice !== "object" || choice === null || typeof choice.value !== "string") continue;
+      if (seen.has(choice.value)) continue;
+      seen.add(choice.value);
+      const label = line(choice.label) || choice.value;
+      const checked = choice.value === option.value;
+      if (checked) current = label;
+      items.push({
+        id: choice.value,
+        label,
+        checked,
+        ...(items.length > 0 && choice.group !== group && { separator: true }),
+      });
+      group = choice.group;
+    }
+    if (items.length === 0) continue;
+    const name = line(option.label) || option.id;
+    menus.push({ id: option.id, name, label: current || name, items });
+  }
+  return menus;
+}
+
+/* ── the reader is waited on ── */
+
+const glyph = (status: Status, className: string): VNode =>
+  h(
+    "svg",
+    { viewBox: "0 0 12 12", "aria-hidden": "true", class: cn("size-3 shrink-0", className) },
+    statusGlyph(status),
+  );
+
+/**
+ * The row above the composer while questions are open: "Waiting on you", the oldest question's title, and a button
+ * that takes the reader to it (`data-jump-question`, answered by `attachJump`). `null` when nobody is waited on.
+ */
+export function chatAttention(summary: ChatSummary): VNode | null {
+  if (summary.questions <= 0 || summary.oldestQuestionId === null) return null;
+  const more = summary.questions - 1;
+  return h(
+    "div",
+    { key: "attention", "data-chat-attention": "", class: CHAT.attention },
+    glyph("blocked", "text-warn"),
+    h(
+      "p",
+      { class: "flex min-w-0 flex-1 flex-col" },
+      h(
+        "span",
+        { "data-part": "label", class: "label text-ink-2" },
+        "Waiting on you",
+        more > 0 && h("span", { key: "more", "data-part": "value", class: "num" }, ` +${formatNumber(more)} more`),
+        h("span", { class: "sr-only" }, ": "),
+      ),
+      h("span", { "data-part": "title", class: "truncate text-sm text-ink" }, summary.oldestQuestionTitle ?? ""),
+    ),
+    h(
+      "button",
+      {
+        type: "button",
+        "data-jump-question": summary.oldestQuestionId,
+        class: buttonClass({ size: "sm", class: "shrink-0 pointer-coarse:min-h-11" }),
+      },
+      "Show",
+      h("span", { class: "sr-only" }, " the question"),
+    ),
+  );
+}
+
+/**
+ * The button that stands over the end of the transcript while the reader is somewhere else in it (`pinned` false,
+ * from the scroller's `onPinnedChange`): "Latest" (`data-jump-end`), or "Needs you" while a question is open
+ * (`data-jump-question`: it goes to the oldest one). `null` while the reader is at the end. `attachJump` answers it.
+ * `seen` says the reader already has that question in front of them (`questionInView`): the button then reads
+ * "Latest" again, so it does not stand over the answer it would lead to.
+ */
+export function chatJump(summary: ChatSummary, pinned: boolean, seen = false): VNode | null {
+  if (pinned) return null;
+  const waiting = summary.questions > 0 && summary.oldestQuestionId !== null && !seen;
+  const children: VChild[] = waiting
+    ? [glyph("blocked", "text-warn"), "Needs you"]
+    : [icon({ name: "arrow-down" }), "Latest"];
+  return h(
+    "button",
+    {
+      // one button for both: the word changes under a reader who has it focused, the button stays
+      key: "jump",
+      type: "button",
+      "data-chat-jump": "",
+      ...(waiting ? { "data-jump-question": summary.oldestQuestionId } : { "data-jump-end": "" }),
+      class: buttonClass({ size: "md", class: "animate-enter pointer-coarse:min-h-11" }),
+    },
+    ...children,
+  );
+}
+
+export interface JumpHandlers {
+  /** The element the transcript scrolls in (the `ScrollFollow`), when it is there. */
+  scroller(): HTMLElement | null;
+}
+
+/**
+ * Make the jump buttons inside `root` work (`chatJump` and the button of `chatAttention`; attach it to the chat's
+ * own root, once). `data-jump-end` scrolls the transcript to its end, where it follows again; `data-jump-question`
+ * brings that question's card into view and puts focus on its first control, so the reader can answer from where
+ * they land. Focus is never left on a button that is about to go away: after "Latest" it is on the scroller.
+ * Returns a cleanup function.
+ */
+export function attachJump(root: HTMLElement, on: JumpHandlers): () => void {
+  const click = (e: MouseEvent) => {
+    const target =
+      e.target instanceof Element ? e.target.closest<HTMLElement>("[data-jump-question], [data-jump-end]") : null;
+    if (!target || !root.contains(target)) return;
+    const scroller = on.scroller();
+    if (!scroller) return;
+    const id = target.getAttribute("data-jump-question");
+    if (id === null) {
+      // the button goes away once the end is reached: focus waits on what it scrolled
+      if (root.ownerDocument.activeElement === target) scroller.focus({ preventScroll: true });
+      return scrollToEnd(scroller);
+    }
+    // the question may have been answered since the button was drawn: the oldest one still open is what was meant
+    let card = questionCard(scroller, id);
+    if (!card || card.hasAttribute("data-outcome"))
+      card = scroller.querySelector<HTMLElement>("[data-question]:not([data-outcome])") ?? card;
+    if (!card) return;
+    scrollIntoViewWithin(scroller, card);
+    const control = card.hasAttribute("data-outcome")
+      ? card.querySelector<HTMLElement>("[data-part=outcome]")
+      : questionControl(card);
+    control?.focus({ preventScroll: true });
+    // the control may sit below the fold of a card taller than the view
+    if (control && root.ownerDocument.activeElement === control) scrollIntoViewWithin(scroller, control);
+  };
+  root.addEventListener("click", click);
+  return () => root.removeEventListener("click", click);
+}
+
+/**
+ * Whether the reader can answer a question from where they are: the first control of its card (the card itself when
+ * it has none) lies inside the visible part of `scroller`. Read it when the scroller scrolls and after the
+ * transcript is drawn, and pass it to `chatJump` as `seen`. False for a question that is not there.
+ */
+export function questionInView(scroller: HTMLElement | null, questionId: string | null): boolean {
+  if (!scroller || questionId === null) return false;
+  const card = questionCard(scroller, questionId);
+  if (!card) return false;
+  const rect = (questionControl(card) ?? card).getBoundingClientRect();
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+  // something that has no size is not laid out, so it is not in front of anyone
+  return rect.bottom > rect.top && rect.top >= top - 1 && rect.bottom <= top + scroller.clientHeight + 1;
+}
+
+/**
+ * For the scroller's `hold`: true while the reader is inside a question in `scroller` (choosing, or filling in its
+ * form), so text that arrives meanwhile does not move the card away under them.
+ */
+export function chatHold(scroller: HTMLElement | null): boolean {
+  const active = scroller?.ownerDocument.activeElement;
+  if (!scroller || !active || !scroller.contains(active)) return false;
+  // the line a settled question leaves holds focus only until the reader moves on: it holds nothing back
+  return active.closest("[data-question]") !== null && !active.matches("[data-part=outcome]");
+}
+
+/* ── what is said aloud ── */
+
+export interface ChatAnnouncement {
+  text: string;
+  /** `assertive` interrupts what is being read: a question, a failure. */
+  level: "polite" | "assertive";
+}
+
+const SENTENCE_MAX = 160;
+const flat = (node: VChild): string => (typeof node === "string" ? node : node.children.map(flat).join(""));
+/** The first paragraph, heading or list entry in drawn prose. */
+function firstProse(node: VChild): string | null {
+  if (typeof node === "string") return null;
+  if (/^(p|li|h[1-6])$/.test(node.tag)) return flat(node);
+  for (const child of node.children) {
+    const found = firstProse(child);
+    if (found !== null && found.trim() !== "") return found;
+  }
+  return null;
+}
+/** The first sentence of what the agent last said to the reader, as plain text of a length that can be listened to. */
+function lastReply(items: ChatItem[]): string {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (typeof item !== "object" || item === null || item.kind !== "message") continue;
+    if (item.from === "user") return "";
+    if (item.parentId !== undefined || item.dropped === true || !Array.isArray(item.parts)) continue;
+    const written = item.parts.map((p) => (p?.type === "text" && typeof p.text === "string" ? p.text : "")).join("");
+    if (written.trim() === "") continue;
+    // through the same reader as the transcript, so what is said is what is shown, without the markup
+    const prose = line(firstProse(markdown({ text: written })) ?? "");
+    const end = /[.!?](?=\s|$)/.exec(prose);
+    const sentence = end ? prose.slice(0, end.index + 1) : prose;
+    if (sentence.length <= SENTENCE_MAX) return sentence;
+    const cut = sentence.slice(0, SENTENCE_MAX);
+    return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), SENTENCE_MAX / 2)).trimEnd()}…`;
+  }
+  return "";
+}
+
+/**
+ * Pure helper: what to say aloud for the step from one state to the next. A question that opened ("Agent asks: …",
+ * assertive, one message each), a question the agent withdrew or that was cancelled under the reader, a page that
+ * reported back, tools that failed (together, in one message), a notice (a turn that stopped early or failed), and a
+ * turn that finished: "Agent finished." and the first sentence of its reply. Nothing for text as it arrives, for a
+ * tool starting, for the plan, or for what the reader did themselves; nothing while history is replayed (when the
+ * replay ends, only the questions still open are said), on the first state, or when the transcript was replaced. Agent-supplied words have direction marks written out.
+ */
+export function chatAnnouncements(prev: ChatState | null | undefined, next: ChatState): ChatAnnouncement[] {
+  if (!prev || prev === next || next.loading === true) return [];
+  if (!Array.isArray(prev.items) || !Array.isArray(next.items)) return [];
+  // The replay is over. What it brought is history, except a question that is still open: that one waits on the
+  // reader now, and was not said while it was replayed.
+  if (prev.loading === true)
+    return next.items
+      .filter((item) => typeof item === "object" && item !== null && isOpenQuestion(item))
+      .map((item) => ({ text: `Agent asks: ${line(item.title) || "Question"}`, level: "assertive" as const }));
+  if (prev.items === next.items && prev.turn === next.turn) return [];
+  const before = new Map<string, ChatItem>();
+  for (const item of prev.items) if (typeof item === "object" && item !== null) before.set(item.id, item);
+  // another transcript altogether (the chat was reset or another session loaded): nothing in it just happened
+  if (next.seq < prev.seq) return [];
+  if (prev.items.length > 0 && !next.items.some((item) => before.has(item?.id))) return [];
+
+  const out: ChatAnnouncement[] = [];
+  const failed: string[] = [];
+  let noticed = false;
+  for (const item of next.items) {
+    if (typeof item !== "object" || item === null) continue;
+    const was = before.get(item.id);
+    if (was === item) continue;
+    if (item.kind === "question") {
+      const title = line(item.title) || "Question";
+      const old = was?.kind === "question" ? was : undefined;
+      if (!old) {
+        if (isOpenQuestion(item)) out.push({ text: `Agent asks: ${title}`, level: "assertive" });
+        continue;
+      }
+      if (old.outcome === item.outcome) continue;
+      if (item.outcome === "withdrawn") out.push({ text: `Question withdrawn: ${title}`, level: "polite" });
+      // the reader's own Dismiss is on record as their answer: only a question taken away from them is news
+      else if (item.outcome === "cancelled" && item.answer?.type !== "cancel")
+        out.push({ text: `Question cancelled: ${title}`, level: "polite" });
+      else if (old.outcome === "awaiting" && (item.outcome === "answered" || item.outcome === "declined"))
+        out.push({ text: `Page finished: ${title}`, level: "polite" });
+    } else if (item.kind === "tool") {
+      if (item.status === "failed" && !(was?.kind === "tool" && was.status === "failed"))
+        failed.push(line(item.title) || "Tool call");
+    } else if (item.kind === "notice" && !was) {
+      const title = line(item.title) || "Notice";
+      const detail = line(item.detail);
+      noticed = true;
+      out.push({
+        text: detail === "" ? title : `${title}. ${detail}`,
+        level: item.status === "failed" ? "assertive" : "polite",
+      });
+    }
+  }
+  if (failed.length === 1) out.push({ text: `Tool failed: ${failed[0]}`, level: "polite" });
+  else if (failed.length > 1) out.push({ text: `${formatNumber(failed.length)} tools failed`, level: "polite" });
+  // a turn that stopped early or failed has left a notice, which has just been said
+  if (prev.turn === "running" && next.turn !== "running" && !noticed) {
+    const reply = lastReply(next.items);
+    out.push({ text: reply === "" ? "Agent finished." : `Agent finished. ${reply}`, level: "polite" });
+  }
+  return out;
+}
+
+/** How long a message stays in its region (ms): long enough to be read out, short enough not to be found later. */
+export const ANNOUNCE_MS = 10_000;
+
+export interface ChatAnnouncer {
+  /** Say these, in order. The same text twice is said twice. */
+  announce(messages: ChatAnnouncement[]): void;
+  cleanup(): void;
+}
+
+/**
+ * Two visually hidden live regions inside `root`, one polite and one assertive, there from the moment this is
+ * called (a region that arrives together with its first message is not read). `announce` adds each message as a new
+ * element and takes it out again after `ANNOUNCE_MS`. Give it an empty element of its own (`<div>`) that the shell
+ * draws nothing else into; `cleanup` removes the regions.
+ */
+export function attachAnnouncer(root: HTMLElement): ChatAnnouncer {
+  const doc = root.ownerDocument;
+  const timers = new Map<Element, ReturnType<typeof setTimeout>>();
+  let live = true;
+  const region = (level: ChatAnnouncement["level"]) => {
+    const el = doc.createElement("div");
+    el.className = "sr-only";
+    el.setAttribute("data-chat-announcer", level);
+    el.setAttribute("aria-live", level);
+    // each message is its own: adding one does not read the others again
+    el.setAttribute("aria-atomic", "false");
+    el.setAttribute("aria-relevant", "additions");
+    root.append(el);
+    return el;
+  };
+  const regions = { polite: region("polite"), assertive: region("assertive") };
+  return {
+    announce(messages) {
+      if (!live || !Array.isArray(messages)) return;
+      for (const message of messages) {
+        if (typeof message?.text !== "string" || message.text.trim() === "") continue;
+        const into = message.level === "assertive" ? regions.assertive : regions.polite;
+        // a region that was taken out of the page (the shell drew over it) is put back before it is used
+        if (into.parentNode !== root) root.append(into);
+        const said = doc.createElement("div");
+        said.textContent = message.text;
+        into.append(said);
+        timers.set(
+          said,
+          setTimeout(() => {
+            timers.delete(said);
+            said.remove();
+          }, ANNOUNCE_MS),
+        );
+      }
+    },
+    cleanup() {
+      live = false;
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      regions.polite.remove();
+      regions.assertive.remove();
+    },
+  };
+}
