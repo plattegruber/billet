@@ -72,6 +72,7 @@ import {
   YieldGauge,
 } from "@/react";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
+import { ChatSection } from "./chat-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
 import { Section } from "./parts";
 import { yardScene } from "./yard";
@@ -125,6 +126,7 @@ export function App() {
               ["#forms", "Forms"],
               ["#content", "Content"],
               ["#layout", "Layout"],
+              ["#chat", "Chat"],
               ["#charts", "Charts"],
               ["#project", "Project"],
               ["#iso", "Isometric"],
@@ -531,11 +533,12 @@ export function App() {
         <FormsSection />
         <ContentSection />
         <LayoutSection />
+        <ChatSection />
 
         {/* ── Charts ── */}
         <Section
           id="charts"
-          code="06"
+          code="07"
           title="Charts"
           lede="Seven chart forms for flow, quality and capacity (two more live under Project views). One axis each, direct labels, hover readouts, and a table for screen readers."
         >
@@ -616,7 +619,7 @@ export function App() {
         {/* ── Project views ── */}
         <Section
           id="project"
-          code="07"
+          code="08"
           title="Project views"
           lede="Three ways to look at the same work: where it sits, when it runs and what it waits for. All three read the same `status`, so a blocked order looks blocked everywhere."
         >
@@ -655,7 +658,7 @@ export function App() {
         {/* ── Iso ── */}
         <Section
           id="iso"
-          code="08"
+          code="09"
           title="Isometric kit"
           lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components."
         >
@@ -970,7 +973,7 @@ export function App() {
         {/* ── Agents ── */}
         <Section
           id="agents"
-          code="09"
+          code="10"
           title="For agents"
           lede="The library is written to be read and composed by a coding model as much as by a person."
         >

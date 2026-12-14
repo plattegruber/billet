@@ -40,3 +40,5 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run a11y
+      - name: Chat end to end (both docs pages, scripted agent)
+        run: npm run e2e

@@ -18,14 +18,28 @@ src/core/               framework-free TypeScript: ALL drawing, geometry, logic,
   ui/markdown.ts        markdown() for text you did not write: raw HTML is text, URLs go through safeHref / safeImageSrc
   ui/follow.ts          attachFollow(): a scroll container that stays at its end while the reader is there
   ui/schema-fields.ts   a JSON Schema's properties as form fields, and reading typed values back out of the controls
-  chat/                 agent chat: chat-model.ts (state and pure updates), chat-store.ts (createChat), acp.ts and
-                        acp-chat.ts (the Agent Client Protocol edge; no SDK import, the SDK is only used in tests)
+  ui/schema-form.ts     schemaForm() draws those fields as native controls; readSchemaForm() and firstInvalid() read them
+  ui/marks.ts           showMarks(): text someone else wrote, with marks that reorder letters written out
+  chat/                 agent chat, one session per store
+    chat-model.ts       ChatState (plain JSON) and the pure updates to it
+    chat-store.ts       createChat(): holds a state, opens and settles questions, tells subscribers
+    acp.ts              the Agent Client Protocol mapped to the model and back, pure; no SDK import
+    acp-chat.ts         createAcpChat() (a store whose methods are an ACP client's handlers) and connectAcpChat()
+    chat-message.ts     chatMessage(), chatThought(): text, and what a message carries besides (image, link, file)
+    chat-tool.ts        chatTool(): one row that opens to the evidence; tool-icon.ts names the icon of each kind
+    chat-question.ts    chatQuestion(): the card while open, one line once ended; attachQuestion(), the answer guard
+    chat-plan.ts        chatPlan(): the plan as one row that opens to the list
+    chat-composer.ts    CHAT_COMPOSER, composerState(), attachComposer(): the box and its one button (Send or Stop)
+    chat-thread.ts      chatThread() draws the transcript; attachChat() makes all of it answer
+    chat.ts             the frame of a whole chat: chatSummary(), header, attention row, jump buttons, announcements,
+                        followChat(), and chatFrames() (a store's state once per animation frame)
   charts/               one pure function per chart: (props, env) => { svg, tip, table }
   iso/                  projection maths, scene, parts (isoBox, isoStation …), rover, crane, buildings, factoryFloor
 src/react/              React 19 shell, one file per component: renders core output, wires events and children
 src/svelte/             Svelte 5 shell: the same component names and props
 r/                      generated shadcn registry: one item per component (do not edit by hand)
-src/docs/               React showcase (index.html) and the shared simulation
+src/docs/               React showcase (index.html) and the shared simulation; chat-sim.ts and chat-sim.json are the
+                        scripted ACP agent both docs pages, the demo app and `npm run e2e` talk to
 src/docs-svelte/        Svelte showcase (svelte.html)
 ```
 
@@ -99,6 +113,18 @@ that needs). The registry is generated from the import graph, so:
   do not add per-part class props.
 - One prop shape per idea, everywhere: `status`, `tone`, `label`, `size`, `at`.
 
+## Chat conventions
+
+The chat follows everything above; five things are easy to get wrong. Shells hold no logic: what a chat is comes from
+`ChatState` and the core helpers, and a shell keeps only where the reader is (pinned or not, a draft, a form's
+mistakes). Controllers attach once and read the latest props when something happens; attaching again on every
+render makes a card deaf for a moment and pulls a reader back to the end. A chat holds one primary button: the
+oldest open question's, else Send while idle, and none while the agent works (`composerState`, the `primary` prop of
+`chatQuestion`). The agent's words go through `showMarks` wherever the reader decides on them (a title, an option, a
+path, a command), and through `markdown()` or as text everywhere else, never as markup. In a schema form the `name`
+of a control is never the agent's key alone: controls are found by `data-field`, so a key such as `parentNode` cannot
+stand in for a member of the form.
+
 ## Shell conventions
 
 - Same component names and props in every shell. The only differences are the framework's own idioms:
@@ -141,5 +167,5 @@ that needs). The registry is generated from the import graph, so:
    `registry` regenerates `registry.json`, `r/*.json` and `llms.txt`. CI runs the same and fails on drift, and also
    runs `npm run registry:consumer`, which compiles a few items installed on their own.
 6. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`), and run
-   `npm run a11y` (axe in a real browser, both themes). New text colours must reach 4.5:1 on paper, surface and
+   `npm run a11y` (axe in a real browser, both themes). If you touched the chat, run `npm run e2e` too. New text colours must reach 4.5:1 on paper, surface and
    sunk; `tests/tokens.test.ts` checks the tokens.

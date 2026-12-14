@@ -64,6 +64,7 @@
   } from "@/svelte";
   import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "../docs/basics";
   import { yardScene } from "../docs/yard";
+  import ChatSection from "./ChatSection.svelte";
   import ContentSection from "./ContentSection.svelte";
   import FormsSection from "./FormsSection.svelte";
   import LayoutSection from "./LayoutSection.svelte";
@@ -457,10 +458,11 @@
     <FormsSection code="02" />
     <ContentSection code="03" />
     <LayoutSection code="04" />
+    <ChatSection code="05" />
 
     <Section
       id="charts"
-      code="05"
+      code="06"
       title="Charts"
       lede="Six chart forms for flow, quality and capacity. One axis each, direct labels, hover readouts, and a table for screen readers."
     >
@@ -515,7 +517,7 @@
 
     <Section
       id="project"
-      code="06"
+      code="07"
       title="Project views"
       lede="Three ways to look at the same work: where it sits, when it runs and what it waits for. All three read the same `status`, so a blocked order looks blocked everywhere."
     >
@@ -544,7 +546,7 @@
 
     <Section
       id="iso"
-      code="07"
+      code="08"
       title="Isometric kit"
       lede="Composable parts on a shared grid. Each part is a plain function; position with `at: [x, y, z]` and the scene depth-sorts for you. Parts read the same `status` as the 2D components."
     >

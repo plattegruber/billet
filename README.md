@@ -6,6 +6,8 @@ the control rooms around them.
 - **2D components** — buttons, status lamps, pipelines, agent cards, work-order lists, log streams, meters, stamps.
 - **Charts** — trend, sparkline, yield gauge, run tape, flow ribbon, cycle strip, load matrix. Hand-written SVG.
 - **Project views** — a kanban board with WIP limits, a schedule timeline and a task dependency graph.
+- **Agent chat** — a chat with a coding agent over the Agent Client Protocol: the transcript, tool calls, the plan,
+  and the questions the agent asks (permissions, forms, pages to open), with the answers sent back.
 - **Isometric kit** — line-drawn parts on a shared grid: stations, conveyors, crates, stacks, agents, rovers that
   drive a route, a gantry crane, buildings (hall, tank, tower), beacons, labels and pipes. Plus `FactoryFloor`,
   which draws a whole line from data.
@@ -31,6 +33,7 @@ npm run dev        # React showcase at /, Svelte showcase at /svelte.html, both 
 npm run build      # typecheck (tsc + svelte-check) and production build
 npm run check      # types, design-rule checker, unit, DOM and mounted-shell tests, formatting
 npm run a11y       # axe-core in a real browser over every page, light and dark
+npm run e2e        # the chat on both docs pages, driven in a real browser against a scripted agent
 npm run registry:consumer  # installs a few registry items into an empty folder and compiles them there
 ```
 
@@ -235,8 +238,7 @@ again from the start; blocks that were already complete keep their elements. It 
 subset plus tables, task lists and strikethrough. There is no syntax highlighting, and no setext headings,
 reference links or footnotes.
 
-A chat for agent sessions is being built on these: its state model, store and the Agent Client Protocol edge
-(`src/core/chat/`) are in and tested, including against the real ACP SDK; the views are not in yet.
+A chat for agent sessions is built on these: see [Chat over ACP](#chat-over-acp).
 
 ### Charts with nothing to show
 
@@ -254,6 +256,196 @@ You own the files, so anything can be edited. Short of that: every component tak
 <Panel level={2} title="…" /> // heading level fits your page outline
 ```
 
+## Chat over ACP
+
+A chat for one session with a coding agent that speaks the Agent Client Protocol (ACP, protocol version 1): what
+the agent streams (text, thinking, tool calls with their diffs and output, a plan, usage) and the questions it stops
+to ask. Both docs pages have a Chat section in which a scripted agent plays one session, and the demo app
+(`/app.html`) has it as a view. The script, `src/docs/chat-sim.json`, is made of the protocol's own messages.
+
+| Where                                                                  | What                                                                                                                                                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/chat/chat-model.ts`, `chat-store.ts`                         | The state of a chat as plain JSON and the pure updates to it. `createChat()` holds one and tells its subscribers.                                                               |
+| `src/core/chat/acp.ts`, `acp-chat.ts`                                  | The protocol edge. `createAcpChat()` is a store whose methods are the handlers an ACP client registers; `connectAcpChat()` sends what the reader does. Neither imports the SDK. |
+| the other files of `src/core/chat/`, `ui/schema-form.ts`               | The views and their DOM controllers: transcript, question card, plan, composer, and a JSON Schema's properties as native form fields.                                           |
+| `Chat`                                                                 | Both shells: the whole chat in one panel. It fills the height its parent gives it.                                                                                              |
+| `ChatThread`, `ChatQuestion`, `ChatPlan`, `ChatComposer`, `SchemaForm` | The pieces, for a layout of your own.                                                                                                                                           |
+| `useChat(store)` in React, `chatState(store)` in Svelte                | The store's state for rendering, at most once per animation frame.                                                                                                              |
+
+### Wiring
+
+The SDK is yours to install (`@agentclientprotocol/sdk`, with `zod` as its peer); nothing in Billet imports it. This
+is the wiring that `tests/acp-sdk.test.ts` runs with the SDK at both ends:
+
+```ts
+import { client, PROTOCOL_VERSION, type InitializeResponse, type Stream } from "@agentclientprotocol/sdk";
+import { acpClientCapabilities, connectAcpChat, createAcpChat } from "@/core";
+
+/** `stream` is your transport to the agent: a pair of web streams of parsed JSON-RPC messages. */
+export async function agentSession(stream: Stream, cwd: string) {
+  const chat = createAcpChat();
+  const connection = client({ name: "my-app" })
+    .onNotification("session/update", chat.sessionUpdate)
+    .onRequest("session/request_permission", chat.requestPermission)
+    .onRequest("elicitation/create", chat.elicit)
+    .onNotification("elicitation/complete", chat.elicitationComplete)
+    .connect(stream);
+  // when the connection goes, the chat is told: open questions are withdrawn and a running turn fails
+  void connection.closed.then(() => chat.close());
+
+  const init = await connection.agent.request<InitializeResponse>("initialize", {
+    protocolVersion: PROTOCOL_VERSION,
+    clientCapabilities: acpClientCapabilities(),
+  });
+  chat.start(await connection.agent.request("session/new", { cwd, mcpServers: [] }), init);
+  return { chat, link: connectAcpChat(chat, connection.agent) };
+}
+```
+
+`request<InitializeResponse>` names the response because the SDK's typed overload of `request` is only chosen when
+the params are written out as a literal; with `clientCapabilities` coming from a function, the call falls to the
+untyped overload and `init` would be `unknown` (`tests/acp-types.test.ts` pins this, and fails when it stops being
+true).
+
+The component around it holds no chat of its own:
+
+```tsx
+import type { AcpChat, AcpChatLink } from "@/core";
+import { Chat, useChat } from "@/react";
+
+/** `chat` and `link` are what `agentSession()` gave: one store for each session. */
+export function AgentChat({ chat, link }: { chat: AcpChat; link: AcpChatLink }) {
+  const state = useChat(chat);
+  return (
+    <div className="h-[40rem]">
+      <Chat
+        key={chat.sessionId()}
+        state={state}
+        label="Chat with the build agent"
+        onSubmit={link.send}
+        onStop={link.stop}
+        onAnswer={chat.answer}
+        onOptionChange={link.setOption}
+      />
+    </div>
+  );
+}
+```
+
+In Svelte the state is `chatState(chat).current` and the key is a `{#key chat}` block; the Chat section of
+`/svelte.html` shows that file.
+
+### How a question reaches the reader, and the agent its answer
+
+The agent asks with a request and waits. `chat.requestPermission` and `chat.elicit` return a promise, and the SDK
+sends what it resolves with as the response. The store opens a question, the transcript draws it as a card, and the
+card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answer`. A question ends exactly once:
+
+| What happens                                            | `session/request_permission` is answered         | `elicitation/create` is answered |
+| ------------------------------------------------------- | ------------------------------------------------ | -------------------------------- |
+| The reader picks an option, a rejecting one included    | `{ outcome: { outcome: "selected", optionId } }` |                                  |
+| The reader sends the form                               |                                                  | `{ action: "accept", content }`  |
+| The reader opens the page of a URL question             |                                                  | `{ action: "accept" }`           |
+| The reader presses Skip or Not now                      |                                                  | `{ action: "decline" }`          |
+| Stop, or the turn ends cancelled or with an error       | `{ outcome: { outcome: "cancelled" } }`          | `{ action: "cancel" }`           |
+| The agent cancels its request, or the connection closes | `{ outcome: { outcome: "cancelled" } }`          | `{ action: "cancel" }`           |
+
+- **Stop** (`link.stop()`) cancels every open permission and the other questions of the turn, and sends
+  `session/cancel`. An elicitation that names no session is not part of a turn: Stop and the end of a turn leave it
+  open.
+- **A form** is drawn from `requestedSchema` with native controls. Values are read back in the schema's types (a
+  number is a number, a multi-select an array) and a field left empty is left out. Sent with a mistake, nothing goes
+  to the agent: each mistake is shown under its field and focus moves to the first one.
+- **Claude's AskUserQuestion** arrives as a form with `question_0`, `question_0_custom`, and so on. A plain
+  string property named `<key>_custom` straight after a choice `<key>` is drawn as that choice's "Other" and sent
+  back under its own key, unless either is required. `createAcpChat({ conventions: { otherField: false } })` turns
+  that off.
+- **A URL question** shows the address and its host. "Open" opens it (`onOpen`, else `window.open`) and only then
+  answers `accept`; the card then waits, without counting as a question on the reader, until the agent sends
+  `elicitation/complete`. That notification says the page is finished, not that it worked.
+- **A press that is an accident is dropped**: the second click of a double click, a held key, and anything within
+  400 ms of a question appearing or ending, so an answer meant for one question is not given to the next.
+- While a question waits, the header reads "Needs you", a row above the composer names the oldest one and takes the
+  reader to it, and that question holds the view's one primary button (a permission whose first option rejects or
+  is remembered has none). With none waiting, Send is primary while the chat is idle; while the agent works the
+  button is Stop, which is not a primary action.
+
+### What your app must do
+
+- Give each session its own `<Chat>`: a `key` in React, a `{#key}` block in Svelte. What a chat holds itself (the
+  draft, a half-filled form, where the reader is) is then not carried into the next session.
+- Give `label` a value that is unique among the chats on the page. It names the transcript for assistive
+  technology and is the title until the session has one.
+- `draft` is the text the composer starts with and nothing more; keep a draft with `onDraftChange`.
+- Pass `onOptionChange` if the reader may change mode or model: without it the header has no menus.
+- A store of your own in place of `createChat()` needs `get()` and `subscribe()`, and `get()` must return the same
+  object until something changes.
+- `SchemaForm` used on its own goes inside your `<form novalidate>`: read it with `readSchemaForm(form, fields)`
+  and pass the `errors` back in. A question's own form already has `novalidate`. The `name` of a control is never
+  the agent's key alone (it is prefixed, so a key such as `parentNode` or `remove` cannot stand in for a member of
+  the form): find a control by `data-field`, the field's number, not by name.
+- `ChatThread` used on its own announces nothing to a screen reader; the live regions are in `Chat`.
+- An agent's Markdown may name an image at any `http(s)` address, and the chat draws it: the browser then requests
+  that address. If the agent reads text you do not trust, limit `img-src` with a content security policy.
+- In a webview, pass `onOpen` and `onCopy` (see [Running in Tauri](#running-in-tauri)).
+
+### What is not covered
+
+- Popups for slash commands and @-mentions (the commands an agent advertises are kept in the state, and nothing
+  draws them), an attachments UI (`link.send(text, attachments)` takes them; there is no picker), and audio.
+- Terminal output as it streams and a subagent's own session: a tool call that has either shows a labelled
+  placeholder.
+- Paging through `session/load`. A replay into an empty store is handled; paging is not.
+- Plans whose entries have ids (the plan is replaced whole each time), compaction, and queueing a second prompt
+  while a turn runs (the text stays in the composer until the turn ends).
+- The v2 draft of the protocol, and syntax highlighting in code and diffs.
+- Known and left as they are: pressing Stop on several separate occasions sends `session/cancel` each time; the
+  composer replaces an `aria-describedby` you pass with its own hint; a single choice with "Other" cannot send
+  both an option and a note; `maxLength` counts UTF-16 units, so an emoji counts as two; a page the browser refused
+  to open cannot be told from one it opened. Under touch the buttons that answer, Show, Latest, Send and Stop are
+  44 px tall; the header menus, the rows that open a tool or the plan, and copy buttons are smaller.
+- Never run: a real agent process (in CI or by hand; the agent at the other end of every test is scripted, with
+  the SDK or without), Tauri, Safari, Firefox, Windows, and a screen reader.
+
+## Running in Tauri
+
+**None of this section has been run.** This repository has no Tauri project and no test for one. What it says about
+the SDK and the Claude adapter was read in their packages; what it says about Tauri itself is from memory of its
+documentation and was not verified.
+
+What was checked in the packages: the SDK's stable entry imports no `node:` module and needs `MessageChannel`, so
+it runs in a webview; `zod` is a required peer; a `Stream` is a pair of web streams of parsed messages; the default
+limit for one message is 32 MB. The Claude adapter needs Node 22 or later when run from npm, or ships as standalone
+executables of two files that must sit together, and needs a Claude login.
+
+There are two places to put the connection:
+
+1. **In the webview** (quickest to start). Spawn the agent with the shell plugin, build the `Stream` yourself (each
+   line of stdout is `JSON.parse`d and enqueued; each outgoing message is written as `JSON.stringify(message)` and a
+   newline) and pass it to `agentSession(stream, cwd)` above.
+2. **In Rust** (recommended). The connection is owned by the backend and messages are forwarded over a channel; the
+   webview has no SDK. Feed the store with what arrives (`chat.sessionUpdate(params)`,
+   `chat.requestPermission({ params, requestId })`, `chat.elicit({ params, requestId })`) and send what the
+   promises resolve with back through `invoke`. This survives a reload of the webview and keeps the permission to
+   spawn out of the page.
+
+Whichever you choose:
+
+- **Capabilities.** Grant spawn with a scope that names only the agent, writing to its stdin, and kill; and the
+  opener for URLs.
+- **Process lifetime.** Kill the agent when the window closes. A child owned by the webview is orphaned by a reload,
+  and its open questions are lost.
+- **Finding the agent.** A GUI app does not inherit the shell's `PATH`, so `npx` is unreliable. Prefer the
+  standalone executable: ship both of its files, or set `CLAUDE_CODE_EXECUTABLE`.
+- **Content security policy.** With `img-src 'self' data:` the images an agent sends as content still show (they
+  are `data:` URLs); an image its Markdown names at an `http(s)` address is then not requested and shows as broken.
+- **Links and the clipboard.** Pass `onOpen` (links and a question's page go to your opener instead of
+  `window.open`) and `onCopy` (your clipboard instead of the page's). If `onOpen` throws or rejects, the page
+  counts as not opened and the agent is not told `accept`.
+- **A reload.** `ChatState` is plain JSON. To come back after a reload, either keep it and start the store with
+  `createAcpChat({ initial: saved })` and `session/resume` (questions that were open come back cancelled: nobody is
+  waiting for their answer any more), or start empty and `session/load`; not both, or the history is there twice.
+
 ## What is checked, and what is not
 
 - **Checked by tests** (`npm test`): the pure logic (card moves and drop targets, table sorting, toasts, formatting,
@@ -261,18 +453,36 @@ You own the files, so anything can be edited. Short of that: every component tak
   and non-finite data; the DOM controllers (menu and board keyboard behaviour, drag cleanup); the colour tokens'
   contrast in both themes; the rule checker and registry generator themselves; and a small set of **mounted React
   and Svelte components** (a pending submit button, checkbox and switch inside a form, tabs with disabled and
-  removed tabs, tooltip descriptions, element keys).
+  removed tabs, tooltip descriptions, element keys). For the chat: the state model and store; the ACP edge, against
+  messages written out by hand and against the real SDK at both ends (`tests/acp-sdk.test.ts`); the schema form;
+  the views and their DOM controllers; both shells mounted through a whole session; and the scripted agent of the
+  docs, every message of which is put through the SDK's own validators.
 - **Checked by a script** (`npm run rules`): no raw colours outside `billet.css`, no palette classes, no
   string-built class names, no blur or pills, no framework imports in the core, no barrel or alias imports in
   library files, no one-shot transition or animation longer than 700 ms (loops that show work are exempt).
-- **Checked by compiling** (`npm run registry:consumer`): eleven registry items are resolved through their
+- **Checked by compiling** (`npm run registry:consumer`): fifteen registry items are resolved through their
   `registryDependencies` into an empty folder and type-checked there, so a missing dependency fails the build.
   This does not run the shadcn CLI itself.
 - **Checked in a browser** (`npm run a11y`): axe-core, WCAG 2.1 A and AA plus best practices, on all three pages in
-  both themes, with the menu, dialog, both sheets and a toast open. Contrast is judged twice (as drawn, and with decorative
-  pseudo-elements removed so more text can be measured) and failures from either pass count. About a quarter of
-  text nodes still cannot be judged automatically.
-- **Not checked**: nobody has used this with a screen reader yet; touch dragging has only been run in an emulated
+  both themes, with the menu, dialog, both sheets and a toast open, and the chat in four states (a form with its
+  mistakes shown, a permission waiting, the Mode menu open, the session ended). Contrast is judged twice (as drawn,
+  and with decorative pseudo-elements removed so more text can be measured) and failures from either pass count.
+  About a sixth of text nodes still cannot be judged automatically.
+- **Checked end to end** (`npm run e2e`): the Chat section of both docs pages in Chromium, driven by keys, clicks,
+  double clicks, taps and the wheel against the scripted agent, with what the agent received compared exactly. The
+  session plays to its end; a permission is answered with the keyboard alone; a real double click on Allow answers
+  once, a press on the next question in the moment after is dropped, and a double click on Stop does not send a
+  draft; a form sent empty shows its mistake, sends nothing and moves focus, and the corrected form arrives as
+  filled in; a page question opens its page and waits for the agent; Stop with a permission open cancels it; a
+  question the agent takes back ends as withdrawn; Enter sends and Shift+Enter adds a line; the transcript follows
+  its end, lets go when the reader scrolls up and comes back with Latest; after the last answer the agent's next
+  words are in view, also on an emulated 390 px touch screen, where the buttons that answer are at least 44 px tall;
+  a form whose keys are `parentNode`, `setAttribute`, `remove`, `querySelectorAll` and `""` is filled and sent; long
+  unbroken labels do not make a 390 px page scroll sideways; there is never more than one primary button in the
+  chat; the console stays clean; and in a session of 1,200 rows Svelte's script time for one streamed piece stays
+  within four times React's.
+- **Not checked**: the chat has never been run against a real agent process or inside Tauri (see
+  [Chat over ACP](#chat-over-acp)); nobody has used this with a screen reader yet; touch dragging has only been run in an emulated
   phone; native drag-and-drop is exercised by hand in Chromium, not in CI; nothing has been run in Safari, Firefox
   or on Windows.
 

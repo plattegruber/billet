@@ -1,5 +1,5 @@
-// A small app built only from Billet components: one simulated line, four views, one selected work order
-// that is followed everywhere. Phone first.
+// A small app built only from Billet components: one simulated line, five views, one selected work order
+// that is followed everywhere, and a chat with a scripted agent. Phone first.
 import { useEffect, useReducer, useState } from "react";
 import { STATUS_META, formatDuration, formatNumber, quantile, type BoardCard, type Status } from "@/core";
 import {
@@ -7,6 +7,7 @@ import {
   Badge,
   Board,
   Button,
+  Chat,
   CycleStrip,
   FactoryFloor,
   LogStream,
@@ -23,9 +24,11 @@ import {
   TabPanel,
   Tabs,
   TrendChart,
+  useChat,
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { pageChatSim } from "../docs/chat-sim";
 import { floorItems, initialState, step } from "../docs/sim";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
@@ -37,6 +40,8 @@ export function App() {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [sim, tick] = useReducer(step, undefined, initialState);
   const [picked, setPicked] = useState<string>();
+  // kept here, above the tabs: the Chat screen is unmounted while another view shows
+  const [draft, setDraft] = useState("");
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -105,6 +110,7 @@ export function App() {
             <Tab id="board">Board</Tab>
             <Tab id="agents">Agents</Tab>
             <Tab id="runs">Runs</Tab>
+            <Tab id="chat">Chat</Tab>
           </TabList>
 
           <TabPanel id="floor" className="flex flex-col gap-3">
@@ -277,6 +283,10 @@ export function App() {
               <RunTape runs={sim.runs} label="Recent runs" />
             </Panel>
           </TabPanel>
+
+          <TabPanel id="chat" className="flex flex-col gap-3">
+            <ChatScreen draft={draft} onDraftChange={setDraft} />
+          </TabPanel>
         </Tabs>
 
         <footer className="mt-8 flex items-center gap-3 border-t border-line pt-3">
@@ -292,5 +302,57 @@ export function App() {
         </footer>
       </main>
     </div>
+  );
+}
+
+/** The session starts once: the first time the Chat view is shown. */
+let chatStarted = false;
+
+/**
+ * A chat with the scripted agent of the docs. The chat lives in the store, not in this component: leave the view
+ * with a question open and it is still waiting when you come back.
+ */
+function ChatScreen({ draft, onDraftChange }: { draft: string; onDraftChange: (text: string) => void }) {
+  const sim = pageChatSim();
+  const state = useChat(sim.chat);
+  // a new session is a new chat: the key drops any half-filled form of the one before
+  const [run, setRun] = useState(0);
+  useEffect(() => {
+    if (chatStarted) return;
+    chatStarted = true;
+    void sim.restart();
+  }, [sim]);
+  return (
+    <>
+      <div className="h-[calc(100dvh-11rem)] min-h-96">
+        <Chat
+          key={run}
+          level={2}
+          state={state}
+          label="Chat with the build agent"
+          draft={draft}
+          onDraftChange={onDraftChange}
+          onSubmit={sim.link.send}
+          onStop={sim.link.stop}
+          onAnswer={sim.chat.answer}
+          onOptionChange={sim.link.setOption}
+        />
+      </div>
+      <div className="flex items-center gap-3 px-1">
+        <p className="text-xs leading-5 text-ink-3">A scripted agent: it asks, and waits for you.</p>
+        <Button
+          size="sm"
+          className="ml-auto shrink-0"
+          data-chat-replay
+          onClick={() => {
+            onDraftChange("");
+            setRun((n) => n + 1);
+            void sim.restart();
+          }}
+        >
+          Replay
+        </Button>
+      </div>
+    </>
   );
 }
