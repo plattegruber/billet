@@ -10,7 +10,7 @@ import {
   chatJump,
   chatOptionMenus,
   chatSummary,
-  followQuestion,
+  followChat,
   questionInView,
   type ChatAnnouncer,
 } from "../core/chat/chat";
@@ -95,17 +95,17 @@ export function Chat({
       made.cleanup();
     };
   }, []);
-  // For each new state, once it is drawn and before the scroller follows it: what happened is said aloud, and a
-  // question that opened is kept in front of a reader who is at the end.
+  // For each new state, once it is drawn and before the scroller follows it: what happened is said aloud, what the
+  // reader sent is brought into view, and a question that opened is kept in front of a reader who is at the end.
   const before = useRef<ChatState | null>(null);
   useLayoutEffect(() => {
     const prev = before.current;
     before.current = state;
     announcer.current?.announce(chatAnnouncements(prev, state));
-    if (prev) followQuestion(scroller.current, prev, state, latest.current.pinned);
+    if (prev) followChat(scroller.current, prev, state, latest.current.pinned);
   }, [state]);
   // a chat that arrives with a question open shows it, once the scroller has gone to its end
-  useEffect(() => followQuestion(scroller.current, null, latest.current.state, true), []);
+  useEffect(() => followChat(scroller.current, null, latest.current.state, true), []);
 
   // whether the reader has the oldest question in front of them: the jump button then leads to the end instead
   const look = () => setSeen(questionInView(scroller.current, chatSummary(latest.current.state).oldestQuestionId));

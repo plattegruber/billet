@@ -36,6 +36,8 @@ export const CHAT = {
       "[&>[data-part=footer]]:items-stretch [&>[data-part=footer]]:py-2.5",
       // a narrow panel: the title keeps the first line, and what stands beside it wraps under it
       "[&>[data-part=header]]:flex-wrap [&>[data-part=header]]:gap-y-1",
+      // a menu that opens from the header opens over the transcript, which is drawn after it
+      "[&>[data-part=header]]:z-2",
       // the title is the agent's to choose: one line of it, cut short rather than let out of the panel
       "[&>[data-part=header]>[data-part=title]]:min-w-0 [&>[data-part=header]>[data-part=title]]:truncate",
       "[&>[data-part=header]>[data-part=actions]]:min-w-0 [&>[data-part=header]>[data-part=actions]]:flex-wrap",
@@ -474,6 +476,45 @@ export function followQuestion(
   const id = chatOpened(prev, next);
   const card = id === null ? null : questionCard(scroller, id);
   if (card) scrollIntoViewWithin(scroller, card);
+}
+
+/**
+ * Pure helper: whether the reader sent a message in the step from one state to the next: a prompt of theirs stands
+ * in the transcript that was not there before. False the first time (`prev` null), while history is replayed, and
+ * when another transcript stands in place of the last one.
+ */
+export function chatSent(prev: ChatState | null | undefined, next: ChatState): boolean {
+  if (!prev || prev === next || next.loading === true || prev.loading === true) return false;
+  if (!Array.isArray(prev.items) || !Array.isArray(next.items) || prev.items === next.items) return false;
+  if (!chatContinues(prev.items, next.items)) return false;
+  // what a step adds is at the end: look back from there, as far as the last row that was there before
+  const known = new Set<string>();
+  for (const item of prev.items) if (typeof item === "object" && item !== null) known.add(item.id);
+  for (let i = next.items.length - 1; i >= 0; i--) {
+    const item = next.items[i];
+    if (typeof item !== "object" || item === null) continue;
+    if (known.has(item.id)) return false;
+    if (item.kind === "message" && item.from === "user" && item.turn !== undefined) return true;
+  }
+  return false;
+}
+
+/**
+ * Keep the transcript where the reader expects it, for each new state. Call it after the transcript is drawn, with
+ * the state before it (null the first time) and whether the reader is at the end (`pinned`, from the scroller's
+ * `onPinnedChange`). When the reader sent a message in that step (`chatSent`), the transcript goes to its end and
+ * follows again, wherever they had scrolled to: what they sent is what they look for. Otherwise a question that
+ * opened is kept in front of a reader who is following (`followQuestion`).
+ */
+export function followChat(
+  scroller: HTMLElement | null,
+  prev: ChatState | null | undefined,
+  next: ChatState,
+  pinned: boolean,
+): void {
+  if (!scroller) return;
+  if (chatSent(prev, next)) return scrollToEnd(scroller);
+  followQuestion(scroller, prev, next, pinned);
 }
 
 /* ── a store, as a view reads it ── */

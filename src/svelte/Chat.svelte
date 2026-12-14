@@ -15,7 +15,7 @@
     chatJump,
     chatOptionMenus,
     chatSummary,
-    followQuestion,
+    followChat,
     questionInView,
     type ChatAnnouncer,
   } from "../core/chat/chat";
@@ -96,8 +96,9 @@
       };
     }),
   );
-  // For each new state, once it is drawn and before the scroller follows it: what happened is said aloud, and a
-  // question that opened is kept in front of a reader who is at the end (a chat that arrives with one open shows it).
+  // For each new state, once it is drawn and before the scroller follows it: what happened is said aloud, what the
+  // reader sent is brought into view, and a question that opened is kept in front of a reader who is at the end (a
+  // chat that arrives with one open shows it).
   let before: ChatState | null = null;
   $effect(() => {
     const next = chat;
@@ -105,7 +106,7 @@
       const prev = before;
       before = next;
       announcer?.announce(chatAnnouncements(prev, next));
-      followQuestion(scroller ?? null, prev, next, prev === null || pinned);
+      followChat(scroller ?? null, prev, next, prev === null || pinned);
     });
   });
 

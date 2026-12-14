@@ -3,7 +3,7 @@
 // thread, a question on its own, the plan, the composer, and a whole chat driven by an ACP session.
 import { act, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { flushSync, mount, unmount } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { connectAcpChat, createAcpChat, type AcpChat, type AcpPort } from "../src/core/chat/acp-chat";
 import type { ChatSource } from "../src/core/chat/chat";
@@ -16,11 +16,9 @@ import {
   startTurn,
   upsertTool,
   type ChatAnswer,
-  type ChatItem,
   type ChatQuestion as Question,
   type ChatState,
 } from "../src/core/chat/chat-model";
-import { createChat } from "../src/core/chat/chat-store";
 import { questionCard, questionControl } from "../src/core/chat/chat-thread";
 import type { SchemaField } from "../src/core/ui/schema-fields";
 import { Chat, type ChatProps } from "../src/react/chat";
@@ -51,12 +49,24 @@ interface Heard {
   listener: unknown;
   capture: boolean;
 }
-/** Listeners added and not yet removed, observers still observing: a component that is gone must have none. */
+/**
+ * Listeners added and not yet removed, observers still observing, timers and animation frames still to come: a
+ * component that is gone must have none of them.
+ */
 const page = {
   listeners: [] as Heard[],
   observers: new Set<object>(),
+  /** Timers and frames that have neither run nor been cancelled, by handle, each with the call that asked for it. */
+  timers: new Map<unknown, string>(),
   watching: false,
 };
+/** The timers and frames the page's own code is still waiting for. */
+const waiting = () => [...page.timers.values()];
+const TIMERS = [
+  ["setTimeout", "clearTimeout"],
+  ["setInterval", "clearInterval"],
+  ["requestAnimationFrame", "cancelAnimationFrame"],
+] as const;
 const captureOf = (options: unknown) =>
   typeof options === "boolean" ? options : typeof options === "object" && options !== null && "capture" in options;
 
@@ -70,7 +80,33 @@ beforeEach(() => {
   warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
   page.listeners = [];
   page.observers = new Set();
+  page.timers = new Map();
   page.watching = false;
+
+  // over the fake clock: who is waiting for a timer or a frame, and for which
+  const scope = globalThis as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const [set, clear] of TIMERS) {
+    const start = scope[set];
+    const stop = scope[clear];
+    scope[set] = (fn, ...rest) => {
+      const from = new Error().stack?.split("\n")[2] ?? "";
+      let handle: unknown;
+      handle = start(
+        (...args: unknown[]) => {
+          if (set !== "setInterval") page.timers.delete(handle);
+          return (fn as (...args: unknown[]) => unknown)(...args);
+        },
+        ...rest,
+      );
+      // jsdom keeps house with timers of its own (the selection, where focus goes): they are not the page's
+      if (!from.includes("node_modules/jsdom/")) page.timers.set(handle, `${set} ${from.trim()}`);
+      return handle;
+    };
+    scope[clear] = (handle) => {
+      page.timers.delete(handle);
+      return stop(handle);
+    };
+  }
 
   const add = EventTarget.prototype.addEventListener;
   const remove = EventTarget.prototype.removeEventListener;
@@ -200,7 +236,8 @@ function react<P extends object>(
 function svelte<P extends object>(component: any, initial: P): Mounted<P> {
   const el = host();
   page.watching = true;
-  const instance = mount(ChatHost, { target: el, props: { component, initial } }) as { set(next: Partial<P>): void };
+  const props = { component, initial: initial as Record<string, unknown> };
+  const instance = mount(ChatHost, { target: el, props }) as { set(next: Partial<P>): void };
   flushSync();
   let gone = false;
   const off = () => {
@@ -220,8 +257,18 @@ function svelte<P extends object>(component: any, initial: P): Mounted<P> {
   };
 }
 
-/** Props as both shells take them: the React spelling, with `class` handed to Svelte under its own name. */
-const forSvelte = <P extends { className?: string }>({ className, ...rest }: P) => ({ ...rest, class: className });
+/** Props as both shells take them: the React spelling, with `className` handed to Svelte under its own name. */
+const forSvelte = <P extends { className?: string }>(props: P) => {
+  if (!("className" in props)) return props;
+  const { className, ...rest } = props;
+  return { ...rest, class: className };
+};
+/** A Svelte component mounted with the props of its React twin. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function twin<P extends { className?: string }>(component: any, props: P): Mounted<P> {
+  const at = svelte<object>(component, forSvelte(props));
+  return { ...at, set: (next) => at.set(forSvelte(next)) };
+}
 
 const mountChat = (shell: Shell, props: ChatProps, options?: { strict?: boolean }): Mounted<ChatProps> =>
   shell === "react"
@@ -234,19 +281,15 @@ const mountChat = (shell: Shell, props: ChatProps, options?: { strict?: boolean 
         props,
         options,
       )
-    : svelte(SvelteChat, forSvelte(props));
+    : twin(SvelteChat, props);
 const mountThread = (shell: Shell, props: ChatThreadProps, options?: { strict?: boolean }): Mounted<ChatThreadProps> =>
   shell === "react"
     ? react((p: ChatThreadProps) => <ChatThread {...p} />, props, options)
-    : svelte(SvelteChatThread, forSvelte(props));
+    : twin(SvelteChatThread, props);
 const mountQuestion = (shell: Shell, props: ChatQuestionProps): Mounted<ChatQuestionProps> =>
-  shell === "react"
-    ? react((p: ChatQuestionProps) => <ChatQuestion {...p} />, props)
-    : svelte(SvelteChatQuestion, forSvelte(props));
+  shell === "react" ? react((p: ChatQuestionProps) => <ChatQuestion {...p} />, props) : twin(SvelteChatQuestion, props);
 const mountComposer = (shell: Shell, props: ChatComposerProps): Mounted<ChatComposerProps> =>
-  shell === "react"
-    ? react((p: ChatComposerProps) => <ChatComposer {...p} />, props)
-    : svelte(SvelteChatComposer, forSvelte(props));
+  shell === "react" ? react((p: ChatComposerProps) => <ChatComposer {...p} />, props) : twin(SvelteChatComposer, props);
 
 /* ── a page as a reader meets it ── */
 
@@ -316,7 +359,9 @@ function tab(back = false) {
     ...document.querySelectorAll<HTMLElement>(
       "a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])",
     ),
-  ].filter((el) => !el.hasAttribute("disabled") && el.tabIndex >= 0 && !el.closest("details:not([open]) > :not(summary)"));
+  ].filter(
+    (el) => !el.hasAttribute("disabled") && el.tabIndex >= 0 && !el.closest("details:not([open]) > :not(summary)"),
+  );
   const at = stops.indexOf(document.activeElement as HTMLElement);
   const next = stops[at + (back ? -1 : 1)];
   if (!next) throw new Error("no further tab stop");
@@ -385,7 +430,9 @@ function serialise(root: Element): string[] {
       if (child instanceof HTMLTextAreaElement || child instanceof HTMLSelectElement)
         held.push(`{value=${child.value}}`);
       if (child instanceof HTMLInputElement)
-        held.push(child.type === "checkbox" || child.type === "radio" ? `{checked=${child.checked}}` : `{value=${child.value}}`);
+        held.push(
+          child.type === "checkbox" || child.type === "radio" ? `{checked=${child.checked}}` : `{value=${child.value}}`,
+        );
       if (child instanceof HTMLDetailsElement) held.push(`{open=${child.open}}`);
       if (child === document.activeElement) held.push("{focus}");
       lines.push(`${pad}<${[child.localName, ...attrs, ...held].join(" ")}>`);
@@ -532,7 +579,6 @@ function connect() {
     elicit: (body: unknown) => chat.elicit(body as Parameters<AcpChat["elicit"]>[0]),
   };
 }
-type Connection = ReturnType<typeof connect>;
 
 /** The React page that reads a store with `useChat`, the way the Svelte fixture reads it with `chatState`. */
 function StoreHost({ wired, label, onRead, onRender }: StoreHostProps) {
@@ -598,7 +644,9 @@ function mountStore(shell: Shell, props: StoreHostProps, options?: { strict?: bo
 }
 
 const openIds = (state: ChatState) =>
-  state.items.filter((item): item is Question => item.kind === "question" && item.status === "blocked").map((q) => q.id);
+  state.items
+    .filter((item): item is Question => item.kind === "question" && item.status === "blocked")
+    .map((q) => q.id);
 
 /* ── states made by hand, for components that are handed one ── */
 
@@ -773,10 +821,9 @@ async function play(shell: Shell): Promise<Snapshots> {
   expect(textOf($(shown.el, "[data-part=hint]"))).toBe("Enter sends. Shift+Enter adds a line.");
   expect(box.getAttribute("aria-describedby")).toBe($(shown.el, "[data-part=hint]").id);
   // one menu per option the session offers, named after the option
-  expect([...shown.el.querySelectorAll("[data-chat-header] ~ [role=group]")].map((g) => g.getAttribute("aria-label"))).toEqual([
-    "Mode",
-    "Model",
-  ]);
+  expect(
+    [...shown.el.querySelectorAll("[data-chat-header] ~ [role=group]")].map((g) => g.getAttribute("aria-label")),
+  ).toEqual(["Mode", "Model"]);
   expect(shown.el.querySelectorAll("[data-chat-announcer]")).toHaveLength(2);
   look("empty");
 
@@ -1230,34 +1277,26 @@ const leftListening = () =>
     return `${where}:${event}`;
   });
 
+/**
+ * What each framework leaves on its own account: listeners it puts on single elements, which go with the element,
+ * and Svelte's one listener for forms that are reset, which it keeps for the page. Nothing of Billet's.
+ */
+const FRAMEWORKS_OWN: Record<Shell, string[]> = {
+  react: [
+    "detached <div>:scroll",
+    "detached <textarea>:invalid",
+    "detached <input>:invalid",
+    "detached <details>:toggle",
+  ],
+  svelte: ["detached <div>:scroll", "detached <textarea>:input", "document:reset"],
+};
+/** What is left listening that is not the framework's own. */
+const leftBehind = (shell: Shell) => leftListening().filter((line) => !FRAMEWORKS_OWN[shell].includes(line));
+
 describe.each(SHELLS)("a chat that goes away: %s", (shell) => {
   it.each(["a question open", "a turn running", "nothing going on"] as const)(
     "unmounted with %s, it leaves no listener, timer, frame or observer",
     async (point) => {
-      const live = new Map<unknown, string>();
-      for (const name of ["setTimeout", "requestAnimationFrame", "setInterval", "setImmediate", "requestIdleCallback"] as const) {
-        if (typeof globalThis[name] !== "function") continue;
-        const real = globalThis[name] as (...args: unknown[]) => unknown;
-        (globalThis as Record<string, unknown>)[name] = (...args: unknown[]) => {
-          const fn = args[0] as () => void;
-          let id: unknown;
-          args[0] = () => {
-            live.delete(id);
-            fn();
-          };
-          id = real(...args);
-          live.set(id, `${name} ${new Error().stack!.split("\n").slice(2, 7).join(" | ")}`);
-          return id;
-        };
-      }
-      for (const name of ["clearTimeout", "cancelAnimationFrame", "clearInterval", "clearImmediate", "cancelIdleCallback"] as const) {
-        if (typeof globalThis[name] !== "function") continue;
-        const real = globalThis[name] as (id: unknown) => void;
-        (globalThis as Record<string, unknown>)[name] = (id: unknown) => {
-          live.delete(id);
-          real(id);
-        };
-      }
       const on = begin(shell);
       if (point === "a question open") {
         await on.ask("permission");
@@ -1280,18 +1319,1246 @@ describe.each(SHELLS)("a chat that goes away: %s", (shell) => {
       const copy = on.el.querySelector<HTMLElement>("[data-copy]");
       if (copy) click(copy);
       on.at.update(says("More. "));
-      expect(vi.getTimerCount()).toBeGreaterThan(0);
-      const before = vi.getTimerCount();
+      expect(waiting().length).toBeGreaterThan(0);
       on.shown.unmount();
       await settle();
-      console.info("TIMERS", shell, point, before, vi.getTimerCount(), [...live.values()]);
       expect(on.at.listening()).toBe(0);
-      expect(vi.getTimerCount()).toBe(0);
+      expect(waiting()).toEqual([]);
       expect(page.observers.size).toBe(0);
-      expect(leftListening()).toEqual([]);
+      expect(leftBehind(shell)).toEqual([]);
       // the store goes on without it
       expect(() => on.at.update(says("Nobody reads this."))).not.toThrow();
-      expect(vi.getTimerCount()).toBe(0);
+      expect(waiting()).toEqual([]);
     },
   );
+});
+
+describe.each(SHELLS)("a chat while text streams: %s", (shell) => {
+  it("typing in the composer and in a question's form goes on while 300 pieces of text arrive", async () => {
+    const on = begin(shell);
+    const { id } = await on.ask("form");
+    const form = $<HTMLFormElement>(card(on.el, id), "form");
+    const field = $<HTMLInputElement>(form, "input:not([type=checkbox])");
+    const list = $(on.el, "ol[data-chat]");
+    const rows = [...list.children];
+    act(() => field.focus());
+    type(field, "release");
+    field.setSelectionRange(2, 5);
+    // from here on, nothing may touch the form: not a node, not an attribute, not a character
+    const touched: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => void touched.push(...records));
+    watch.observe(form, { subtree: true, childList: true, attributes: true, characterData: true });
+    const reads = on.reads();
+    const renders = on.renders();
+    let frames = 0;
+    for (let i = 0; i < 300; i++) {
+      on.at.update(says(`piece ${i} `));
+      // five pieces to a frame, as a fast agent sends them
+      if (i % 5 === 4) {
+        frame();
+        frames++;
+        touched.push(...watch.takeRecords());
+      }
+      if (i === 99) {
+        // a third of the way: the reader is still where they were, and types over what they selected
+        expect(document.activeElement).toBe(field);
+        expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+        field.setRangeText("LEA");
+        act(() => void field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" })));
+        field.setSelectionRange(3, 3);
+        // React answers a keystroke by writing the field's own `type` and `name` again, to the same values: that
+        // is the keystroke's doing, not the stream's, and it is not counted
+        const own = watch.takeRecords();
+        expect(own.every((r) => r.type === "attributes" && r.target === field)).toBe(true);
+      }
+      if (i === 199) {
+        expect(document.activeElement).toBe(field);
+        expect([field.selectionStart, field.selectionEnd]).toEqual([3, 3]);
+        act(() => on.box.focus());
+        type(on.box, "And then the docs");
+        on.box.setSelectionRange(4, 8);
+      }
+    }
+    await settle();
+    touched.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(
+      touched.map(
+        (r) => `${r.type} ${r.attributeName ?? ""} on <${(r.target as Element).localName ?? r.target.nodeName}>`,
+      ),
+    ).toEqual([]);
+    // the same nodes, holding what was typed, with the caret where it was left
+    expect($(card(on.el, id), "form")).toBe(form);
+    expect($(form, "input:not([type=checkbox])")).toBe(field);
+    expect(field.value).toBe("reLEAse");
+    expect($(on.el, "textarea")).toBe(on.box);
+    expect(on.box.value).toBe("And then the docs");
+    expect([on.box.selectionStart, on.box.selectionEnd]).toEqual([4, 8]);
+    expect(document.activeElement).toBe(on.box);
+    // every piece arrived, in rows that were there before, and the page was drawn once per frame
+    expect(textOf([...on.el.querySelectorAll("[data-role=agent]")].pop()!)).toContain("piece 299");
+    expect([...list.children].slice(0, rows.length).every((row, i) => row === rows[i])).toBe(true);
+    expect(frames).toBe(60);
+    expect(on.reads() - reads).toBe(frames);
+    if (shell === "react") expect(on.renders() - renders).toBe(frames);
+    // and the answer is what was typed
+    wait();
+    click(button(card(on.el, id), "Send answer"));
+    await settle();
+    expect(openIds(on.at.chat.get())).toEqual([]);
+  });
+
+  it("draws nothing for a store that says the same thing twice", () => {
+    const on = begin(shell);
+    const reads = on.reads();
+    on.at.chat.update((state) => state);
+    frame(3);
+    expect(on.reads()).toBe(reads);
+  });
+});
+
+describe("React StrictMode", () => {
+  it("mounts everything twice and still listens once, answers once and says things once", async () => {
+    const on = begin("react", { strict: true });
+    expect(on.at.listening()).toBe(1);
+    const answered = vi.spyOn(on.at.wired, "onAnswer");
+    const { answer, id } = await on.ask("permission");
+    expect(on.el.querySelectorAll("[data-chat-announcer]")).toHaveLength(2);
+    expect([...on.el.querySelectorAll("[data-chat-announcer=assertive] > *")].map(textOf)).toEqual([
+      "Agent asks: Run `git push --force`",
+    ]);
+    wait();
+    click(button(card(on.el, id), "Allow"));
+    await settle();
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(answer.response).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+    frame(2);
+    await settle();
+    expect(document.activeElement).toBe(on.box);
+    on.at.end();
+    await settle();
+    frame();
+    type(on.box, "Again");
+    press("Enter");
+    expect(on.at.requests.filter((r) => r.method === "session/prompt")).toHaveLength(2);
+    expect(on.box.value).toBe("");
+    frame();
+    // pieces are drawn once per frame here too
+    const reads = on.reads();
+    for (let i = 0; i < 20; i++) on.at.update(says(`w${i} `, "msg_2"));
+    frame();
+    expect(on.reads() - reads).toBe(1);
+    on.shown.unmount();
+    await settle();
+    expect(on.at.listening()).toBe(0);
+    expect(waiting()).toEqual([]);
+    expect(page.observers.size).toBe(0);
+    expect(leftBehind("react")).toEqual([]);
+  });
+
+  it("holds a thread, a question and a composer on their own", () => {
+    const state = askForm(say(running(), "Text."), "Name it");
+    const id = lastId(state);
+    const onAnswer = vi.fn();
+    const thread = mountThread("react", { items: state.items, turn: state.turn, onAnswer }, { strict: true });
+    wait();
+    type($<HTMLInputElement>(thread.el, "input:not([type=checkbox])"), "main");
+    click(button(thread.el, "Send answer"));
+    expect(onAnswer.mock.calls).toEqual([[id, { type: "form", values: { name: "main", draft: false } }]]);
+    const onSubmit = vi.fn();
+    const composer = react(
+      (p: ChatComposerProps) => <ChatComposer {...p} />,
+      { turn: "idle", label: "Message", onSubmit },
+      { strict: true },
+    );
+    const box = $<HTMLTextAreaElement>(composer.el, "textarea");
+    act(() => box.focus());
+    type(box, "Hello");
+    press("Enter");
+    expect(onSubmit.mock.calls).toEqual([["Hello"]]);
+  });
+});
+
+/* ── the thread on its own ── */
+
+const BRANCH: SchemaField = { type: "text", key: "name", label: "Branch name", required: true, default: "main" };
+const AS_DRAFT: SchemaField = {
+  type: "boolean",
+  key: "draft",
+  label: "Open as a draft",
+  required: false,
+  default: true,
+};
+const BASE: SchemaField = {
+  type: "select",
+  key: "base",
+  label: "Base",
+  required: true,
+  default: "b3",
+  // more than a handful of choices: a native select
+  options: Array.from({ length: 8 }, (_, i) => ({ value: `b${i}`, label: `Base ${i}` })),
+};
+const LONG = Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n");
+/** A turn with a tool that waits for permission: the tool's id and its question's. */
+function permissionState() {
+  let state = say(running(), "Text.");
+  state = upsertTool(state, {
+    toolCallId: "call_1",
+    title: "Run the tests",
+    toolKind: "execute",
+    status: "running",
+    input: { command: "npm test" },
+  });
+  const toolId = lastId(state);
+  state = openQuestion(state, { title: "Run the tests", ask: { type: "options", options: ALLOW }, toolId, turn: 1 });
+  return { state, toolId, id: lastId(state) };
+}
+
+describe.each(SHELLS)("ChatThread: %s", (shell) => {
+  const base = { turn: "running" as const, onAnswer: nothing };
+
+  it("draws the transcript, and says so when there is none", () => {
+    const at = mountThread(shell, { ...base, turn: "idle", items: [] });
+    expect($(at.el, "ol[data-chat]").children).toHaveLength(1);
+    expect(textOf($(at.el, "[data-item=empty]"))).toBe("No messages yet");
+    at.set({ empty: "Ask the agent for something" });
+    expect(textOf($(at.el, "[data-item=empty]"))).toBe("Ask the agent for something");
+    const state = say(running("Ship it"), "# Plan\n\nFirst the **tests**.");
+    at.set({ items: state.items, turn: state.turn, agent: { name: "Builder" }, label: "Transcript", level: 4 });
+    const list = $(at.el, "ol[data-chat]");
+    expect(list.getAttribute("aria-label")).toBe("Transcript");
+    expect([...list.children].map((li) => (li as HTMLElement).dataset.item)).toEqual(["message", "author", "message"]);
+    expect(textOf($(at.el, "[data-item=author]"))).toBe("Builder");
+    // the agent's own headings fit under the level the page gave
+    const heading = $(at.el, "[data-role=agent] [role=heading]");
+    expect([heading.textContent, heading.getAttribute("aria-level")]).toEqual(["Plan", "4"]);
+    expect($(at.el, "[data-role=agent] strong").textContent).toBe("tests");
+    at.set({ className: "max-w-prose" });
+    expect($(at.el, "ol[data-chat]").classList.contains("max-w-prose")).toBe(true);
+  });
+
+  it("keeps the rows it has drawn while the transcript grows", () => {
+    let state = say(running(), "First.");
+    const at = mountThread(shell, { ...base, items: state.items });
+    const list = $(at.el, "ol[data-chat]");
+    const reply = $(at.el, "[data-role=agent]");
+    const paragraph = $(reply, "p");
+    state = say(state, " Second.");
+    at.set({ items: state.items });
+    // the message that grew is the same row; the text in it is new
+    expect($(at.el, "[data-role=agent]")).toBe(reply);
+    expect(textOf(reply)).toBe("First. Second.");
+    const rows = [...list.children];
+    state = askAllow(state, "Allow the push?");
+    state = say(state, "Waiting.", "m2");
+    at.set({ items: state.items });
+    expect($(at.el, "ol[data-chat]")).toBe(list);
+    expect([...list.children].slice(0, rows.length)).toEqual(rows);
+    expect(rows.every((row, i) => list.children[i] === row)).toBe(true);
+    expect(list.children.length).toBe(rows.length + 2);
+    expect($(reply, "p")).toBe(paragraph);
+    // rendering again with nothing new changes nothing at all
+    const touched: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => void touched.push(...records));
+    watch.observe(at.el, { subtree: true, childList: true, attributes: true, characterData: true });
+    at.set({ items: state.items });
+    at.set({ onAnswer: () => {} });
+    touched.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(touched).toEqual([]);
+  });
+
+  it("what is typed in a question's form survives 50 pieces of text: nothing in the form is touched", () => {
+    let state = askForm(say(running(), "Text."), "Where does it go?", [BRANCH, AS_DRAFT, BASE]);
+    const id = lastId(state);
+    const at = mountThread(shell, { ...base, items: state.items });
+    const form = $<HTMLFormElement>(card(at.el, id), "form");
+    const name = $<HTMLInputElement>(form, "input:not([type=checkbox])");
+    const draft = $<HTMLInputElement>(form, "input[type=checkbox]");
+    const pick = $<HTMLSelectElement>(form, "select");
+    // what the agent proposed is there from the start
+    expect([name.value, draft.checked, pick.value]).toEqual(["main", true, "b3"]);
+    act(() => name.focus());
+    type(name, "tenance");
+    click(draft);
+    act(() => {
+      pick.value = "b6";
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    act(() => name.focus());
+    name.setSelectionRange(2, 6);
+    const touched: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => void touched.push(...records));
+    watch.observe(form, { subtree: true, childList: true, attributes: true, characterData: true });
+    for (let i = 0; i < 50; i++) {
+      state = say(state, `piece ${i} `, "m2");
+      at.set({ items: state.items });
+    }
+    touched.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(touched).toEqual([]);
+    expect($(card(at.el, id), "form")).toBe(form);
+    expect([...form.querySelectorAll("input, select")]).toEqual([name, draft, pick]);
+    expect([name.value, draft.checked, pick.value]).toEqual(["maintenance", false, "b6"]);
+    expect([name.selectionStart, name.selectionEnd]).toEqual([2, 6]);
+    expect(document.activeElement).toBe(name);
+    expect(textOf([...at.el.querySelectorAll("[data-role=agent]")].pop()!)).toContain("piece 49");
+    // the controls are the page's own: a reset gives back what the agent proposed
+    act(() => form.reset());
+    expect([name.value, draft.checked, pick.value]).toEqual(["main", true, "b3"]);
+  });
+
+  it("answers a choice, and a form once it has no mistakes", () => {
+    let state = askAllow(say(running(), "Text."), "Allow the push?");
+    const first = lastId(state);
+    state = askForm(state, "Name it", [NAME, DRAFT]);
+    const second = lastId(state);
+    const onAnswer = vi.fn();
+    const at = mountThread(shell, { ...base, items: state.items, onAnswer });
+    // the oldest question holds the one primary button
+    expect(primaries(at.el)).toEqual([button(card(at.el, first), "Allow")]);
+    click(button(card(at.el, first), "Reject"));
+    expect(onAnswer).not.toHaveBeenCalled();
+    wait();
+    click(button(card(at.el, first), "Reject"));
+    expect(onAnswer.mock.calls).toEqual([[first, { type: "option", optionId: "no" }]]);
+    // the thread draws what it is given: the answer shows when the state says so
+    expect(card(at.el, first).dataset.status).toBe("blocked");
+    state = settleQuestion(state, first, "answered", { type: "option", optionId: "no" });
+    at.set({ items: state.items });
+    expect(card(at.el, first).dataset.status).not.toBe("blocked");
+    expect(textOf($(card(at.el, first), "[data-part=outcome]"))).toContain("Reject");
+    expect(primaries(at.el)).toEqual([button(card(at.el, second), "Send answer")]);
+
+    const form = card(at.el, second);
+    const name = $<HTMLInputElement>(form, "input:not([type=checkbox])");
+    wait();
+    click(button(form, "Send answer"));
+    frame(2);
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    const error = $(form, "[data-part=error]");
+    expect(textOf(error)).toBe("Enter an answer");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(name.getAttribute("aria-describedby")!.split(" ")).toContain(error.id);
+    expect(document.activeElement).toBe(name);
+    // still there after the transcript moves on, gone once the field is changed
+    state = say(state, "More.", "m2");
+    at.set({ items: state.items });
+    expect(textOf($(form, "[data-part=error]"))).toBe("Enter an answer");
+    type(name, "release");
+    expect(form.querySelector("[data-part=error]")).toBeNull();
+    expect(name.hasAttribute("aria-invalid")).toBe(false);
+    expect($(form, "input:not([type=checkbox])")).toBe(name);
+    wait();
+    click(button(form, "Send answer"));
+    expect(onAnswer.mock.calls[1]).toEqual([second, { type: "form", values: { name: "release", draft: false } }]);
+    click(button(form, "Skip"));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    wait();
+    click(button(form, "Skip"));
+    expect(onAnswer.mock.calls[2]).toEqual([second, { type: "decline" }]);
+  });
+
+  it("a permission that is answered keeps the detail the reader opened", () => {
+    const { state, toolId, id } = permissionState();
+    const at = mountThread(shell, { ...base, items: state.items });
+    const block = $(at.el, `[data-tool=${toolId}]`);
+    const outer = $<HTMLDetailsElement>(block, "details");
+    const input = $<HTMLDetailsElement>(block, "details details");
+    expect(card(block, id).dataset.status).toBe("blocked");
+    // a tool that waits on the reader is open; they open its input too
+    expect(outer.open).toBe(true);
+    act(() => {
+      input.open = true;
+      input.dispatchEvent(new Event("toggle"));
+    });
+    let next = settleQuestion(state, id, "answered", { type: "option", optionId: "yes" });
+    at.set({ items: next.items });
+    next = upsertTool(next, {
+      toolCallId: "call_1",
+      status: "done",
+      content: [{ type: "parts", parts: [{ type: "text", text: "12 passed" }] }],
+    });
+    at.set({ items: next.items });
+    expect($(at.el, `[data-tool=${toolId}]`)).toBe(block);
+    expect(block.dataset.status).toBe("done");
+    expect($(block, "details")).toBe(outer);
+    expect($(block, "details details")).toBe(input);
+    expect([outer.open, input.open]).toEqual([true, true]);
+    expect(card(block, id).dataset.outcome).toBe("answered");
+    expect(textOf(block)).toContain("12 passed");
+  });
+
+  it("Show all lifts an item's limit, and it stays lifted", () => {
+    let state = upsertTool(say(running(), "Text."), {
+      toolCallId: "call_2",
+      title: "Print the log",
+      toolKind: "execute",
+      status: "done",
+      output: LONG,
+    });
+    const toolId = lastId(state);
+    const at = mountThread(shell, { ...base, items: state.items });
+    const block = $(at.el, `[data-tool=${toolId}]`);
+    act(() => void ($<HTMLDetailsElement>(block, "details").open = true));
+    const more = $(block, "[data-expand]");
+    expect(more.getAttribute("data-expand")).toBe(toolId);
+    expect(textOf(block)).not.toContain("line 5 ");
+    click(more);
+    expect(block.querySelector("[data-expand]")).toBeNull();
+    expect(textOf(block)).toContain("line 0 line 1");
+    expect(textOf(block)).toContain("line 299");
+    state = say(state, "Done.", "m2");
+    at.set({ items: state.items });
+    expect(block.querySelector("[data-expand]")).toBeNull();
+    expect(textOf($(at.el, `[data-tool=${toolId}]`))).toContain("line 299");
+  });
+
+  it("starts over when another transcript is put in its place", () => {
+    const first = askForm(say(running(), "Text."), "Name it", [NAME]);
+    const id = lastId(first);
+    const at = mountThread(shell, { ...base, items: first.items });
+    wait();
+    click(button(card(at.el, id), "Send answer"));
+    frame(2);
+    expect(card(at.el, id).querySelector("[data-part=error]")).not.toBeNull();
+    const list = $(at.el, "ol[data-chat]");
+    const oldTitle = $(card(at.el, id), "[data-part=title]").id;
+    const oldField = $(card(at.el, id), "input");
+    type(oldField as HTMLInputElement, "half an answer");
+    // another session whose question has the same id: not the same question
+    const other = askForm(say(running("Else"), "Other."), "Name the tag", [NAME]);
+    expect(lastId(other)).toBe(id);
+    at.set({ items: other.items });
+    const fresh = card(at.el, id);
+    expect($(at.el, "ol[data-chat]")).not.toBe(list);
+    expect(textOf($(fresh, "[data-part=title]"))).toBe("Name the tag");
+    expect(fresh.querySelector("[data-part=error]")).toBeNull();
+    const field = $<HTMLInputElement>(fresh, "input");
+    expect(field).not.toBe(oldField);
+    expect(field.value).toBe("");
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
+    // no id of the old transcript is used again
+    expect($(fresh, "[data-part=title]").id).not.toBe(oldTitle);
+    expect(new Set([...at.el.querySelectorAll("[id]")].map((el) => el.id)).size).toBe(
+      at.el.querySelectorAll("[id]").length,
+    );
+    // and it works: the new question answers
+    const onAnswer = vi.fn();
+    at.set({ onAnswer });
+    type(field, "v2");
+    wait();
+    click(button(fresh, "Send answer"));
+    expect(onAnswer.mock.calls).toEqual([[id, { type: "form", values: { name: "v2" } }]]);
+  });
+
+  it("is attached once: a new handler is used at once, and rendering again makes no question deaf", () => {
+    const state = askAllow(say(running(), "Text."), "Allow the push?");
+    const id = lastId(state);
+    const first = vi.fn();
+    const second = vi.fn();
+    const at = mountThread(shell, { ...base, items: state.items, onAnswer: first });
+    const root = $(at.el, "ol[data-chat]").parentElement!;
+    const heard = () => page.listeners.filter((l) => l.target === root).length;
+    const before = heard();
+    expect(before).toBeGreaterThan(4);
+    wait();
+    const adds = vi.mocked(EventTarget.prototype.addEventListener).mock.calls.length;
+    at.set({ onAnswer: second, items: say(state, "More.", "m2").items });
+    expect(heard()).toBe(before);
+    expect(
+      vi
+        .mocked(EventTarget.prototype.addEventListener)
+        .mock.contexts.slice(adds)
+        .filter((target) => target === root),
+    ).toEqual([]);
+    // straight away: attaching again would have started the wait that drops a press too soon after a card appears
+    click(button(card(at.el, id), "Allow"));
+    expect(first).not.toHaveBeenCalled();
+    expect(second.mock.calls).toEqual([[id, { type: "option", optionId: "yes" }]]);
+  });
+
+  it("hands links and copies to the app when it asks for them", async () => {
+    const { state, toolId } = permissionState();
+    const linked = say(state, "See [the docs](https://example.com/docs?a=1).", "m2");
+    const onOpen = vi.fn();
+    const onCopy = vi.fn();
+    const at = mountThread(shell, { ...base, items: linked.items, onOpen, onCopy });
+    const link = $<HTMLAnchorElement>(at.el, "[data-role=agent] a[href]");
+    const pressed = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+    act(() => void link.dispatchEvent(pressed));
+    expect(pressed.defaultPrevented).toBe(true);
+    expect(onOpen.mock.calls).toEqual([["https://example.com/docs?a=1"]]);
+    const copy = $(at.el, `[data-tool=${toolId}] [data-copy]`);
+    click(copy);
+    await settle();
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onCopy.mock.calls[0][0]).toContain("npm test");
+    expect(copy.hasAttribute("data-copied")).toBe(true);
+    // a handler that arrives later is the one used
+    const later = vi.fn();
+    at.set({ onOpen: later });
+    act(() => void link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends focus to the composer it is told of, after the last answer", async () => {
+    const state = askAllow(say(running(), "Text."), "Allow the push?");
+    const id = lastId(state);
+    const composer = document.body.appendChild(document.createElement("textarea"));
+    const at = mountThread(shell, { ...base, items: state.items, composer: () => composer });
+    wait();
+    click(button(card(at.el, id), "Allow"));
+    at.set({ items: settleQuestion(state, id, "answered", { type: "option", optionId: "yes" }).items });
+    frame(2);
+    await settle();
+    expect(document.activeElement).toBe(composer);
+  });
+
+  it("leaves nothing behind when it is unmounted", async () => {
+    const { state } = permissionState();
+    const at = mountThread(shell, { ...base, items: state.items });
+    wait();
+    click($(at.el, "[data-copy]"));
+    click(button(at.el, "Allow"));
+    expect(page.listeners.length).toBeGreaterThan(4);
+    at.unmount();
+    await settle();
+    expect(waiting()).toEqual([]);
+    expect(page.observers.size).toBe(0);
+    expect(leftBehind(shell)).toEqual([]);
+  });
+});
+
+/* ── a question on its own ── */
+
+const optionsQuestion = (more: Partial<Question> = {}): Question => ({
+  kind: "question",
+  id: "q1",
+  title: "Allow the push?",
+  ask: { type: "options", options: ALLOW },
+  status: "blocked",
+  ...more,
+});
+
+describe.each(SHELLS)("ChatQuestion: %s", (shell) => {
+  it("draws a choice and answers it; the first answer is primary only where it is told so", () => {
+    const onAnswer = vi.fn();
+    const at = mountQuestion(shell, { question: optionsQuestion(), onAnswer });
+    const group = card(at.el, "q1");
+    expect(group.getAttribute("role")).toBe("group");
+    expect(textOf(document.getElementById(group.getAttribute("aria-labelledby")!)!)).toBe("Allow the push?");
+    expect([...group.querySelectorAll("button")].map(textOf)).toEqual(["Allow", "Reject"]);
+    expect(primaries(at.el)).toEqual([]);
+    at.set({ primary: true });
+    expect(primaries(at.el)).toEqual([button(group, "Allow")]);
+    wait();
+    click(button(group, "Allow"));
+    expect(onAnswer.mock.calls).toEqual([["q1", { type: "option", optionId: "yes" }]]);
+    // it draws what it is given: the answer shows when the question says so
+    at.set({
+      question: optionsQuestion({
+        status: "done",
+        outcome: "answered",
+        answer: { type: "option", optionId: "yes" },
+        answerLabel: "Allow",
+      }),
+      className: "max-w-md",
+    });
+    const ended = card(at.el, "q1");
+    expect(ended.dataset.outcome).toBe("answered");
+    expect(ended.querySelectorAll("button")).toHaveLength(0);
+    expect(textOf($(ended, "[data-part=outcome]"))).toContain("Allow");
+    expect(ended.classList.contains("max-w-md")).toBe(true);
+  });
+
+  it("keeps a form's mistakes, shows them under its fields, and lets go of them", () => {
+    const onAnswer = vi.fn();
+    const question = optionsQuestion({ title: "Name it", ask: { type: "form", fields: [NAME, DRAFT] } });
+    const at = mountQuestion(shell, { question, onAnswer });
+    const group = card(at.el, "q1");
+    const name = $<HTMLInputElement>(group, "input:not([type=checkbox])");
+    wait();
+    click(button(group, "Send answer"));
+    frame(2);
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(textOf($(group, "[data-part=error]"))).toBe("Enter an answer");
+    expect(document.activeElement).toBe(name);
+    // drawn again by its parent: the message and what was typed stay
+    type(name, " ");
+    expect(group.querySelector("[data-part=error]")).toBeNull();
+    wait();
+    click(button(group, "Send answer"));
+    frame(2);
+    expect(textOf($(group, "[data-part=error]"))).toBe("Enter an answer");
+    at.set({ onAnswer });
+    expect(textOf($(group, "[data-part=error]"))).toBe("Enter an answer");
+    type(name, "main");
+    expect(group.querySelector("[data-part=error]")).toBeNull();
+    expect($(group, "input:not([type=checkbox])")).toBe(name);
+    wait();
+    click(button(group, "Send answer"));
+    expect(onAnswer.mock.calls).toEqual([["q1", { type: "form", values: { name: " main", draft: false } }]]);
+  });
+
+  it("answers a yes or no, and opens a page through the app", async () => {
+    const onAnswer = vi.fn();
+    const onOpen = vi.fn();
+    const confirm = optionsQuestion({ title: "Delete the branch?", ask: { type: "form", fields: [] } });
+    const at = mountQuestion(shell, { question: confirm, onAnswer, onOpen });
+    expect([...card(at.el, "q1").querySelectorAll("button")].map(textOf)).toEqual(["Confirm", "Decline"]);
+    wait();
+    click(button(at.el, "Confirm"));
+    expect(onAnswer.mock.calls).toEqual([["q1", { type: "form", values: {} }]]);
+
+    // another question in its place: the same controller serves it, with no wait of its own to sit out
+    const page = optionsQuestion({
+      id: "q2",
+      title: "Sign in to the registry",
+      ask: { type: "url", url: "https://example.com/authorize?state=abc", host: "example.com" },
+    });
+    at.set({ question: page });
+    wait();
+    click(button(at.el, "Open example.com in your browser"));
+    await settle();
+    expect(onOpen.mock.calls).toEqual([["https://example.com/authorize?state=abc"]]);
+    expect(onAnswer.mock.calls[1]).toEqual(["q2", { type: "accept" }]);
+    // the page is open and has not reported back: it can be opened again, or let go
+    at.set({ question: { ...page, status: "idle", outcome: "awaiting", answer: { type: "accept" } } });
+    expect([...card(at.el, "q2").querySelectorAll("button")].map(textOf)).toEqual(["Open again", "Dismiss"]);
+    wait();
+    click(button(at.el, "Open again"));
+    await settle();
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    wait();
+    click(button(at.el, "Dismiss"));
+    expect(onAnswer.mock.calls[2]).toEqual(["q2", { type: "cancel" }]);
+    // and a form in its place is read as the form it is now, not as the question the card started with
+    at.set({ question: optionsQuestion({ id: "q3", title: "Name it", ask: { type: "form", fields: [NAME] } }) });
+    type($<HTMLInputElement>(card(at.el, "q3"), "input"), "main");
+    wait();
+    click(button(at.el, "Send answer"));
+    expect(onAnswer.mock.calls[3]).toEqual(["q3", { type: "form", values: { name: "main" } }]);
+  });
+
+  it("leaves nothing behind when it is unmounted", async () => {
+    const at = mountQuestion(shell, { question: optionsQuestion(), onAnswer: nothing });
+    expect(page.listeners.length).toBeGreaterThan(3);
+    at.unmount();
+    await settle();
+    expect(waiting()).toEqual([]);
+    expect(page.observers.size).toBe(0);
+    expect(leftBehind(shell)).toEqual([]);
+  });
+});
+
+/* ── the plan ── */
+
+describe.each(SHELLS)("ChatPlan: %s", (shell) => {
+  const mountPlan = (props: {
+    entries: { title: string; status: "done" | "running" | "queued" }[];
+    className?: string;
+  }) => (shell === "react" ? react((p: typeof props) => <ChatPlan {...p} />, props) : twin(SvelteChatPlan, props));
+
+  it("draws the plan as a strip that opens, and nothing at all for no plan", () => {
+    const at = mountPlan({ entries: [] });
+    expect(at.el.querySelector("*")).toBeNull();
+    at.set({
+      entries: [
+        { title: "Rebase on main", status: "done" },
+        { title: "Push the branch", status: "running" },
+        { title: "Open the pull request", status: "queued" },
+      ],
+      className: "border-t",
+    });
+    const strip = $<HTMLDetailsElement>(at.el, "details");
+    expect(strip.classList.contains("border-t")).toBe(true);
+    expect(strip.open).toBe(false);
+    expect(textOf($(strip, "summary [data-part=current]"))).toBe("Running: Push the branch");
+    expect(textOf($(strip, "summary [data-part=value]"))).toContain("1 of 3 done");
+    expect([...strip.querySelectorAll("ol > li")].map(textOf)).toEqual([
+      "Done: Rebase on main",
+      "Running: Push the branch",
+      "Queued: Open the pull request",
+    ]);
+    expect($(strip, "li[aria-current=step]").textContent).toContain("Push the branch");
+    // the reader opens it; the plan moving on does not close it
+    act(() => void (strip.open = true));
+    at.set({
+      entries: [
+        { title: "Rebase on main", status: "done" },
+        { title: "Push the branch", status: "done" },
+        { title: "Open the pull request", status: "running" },
+      ],
+    });
+    expect($(at.el, "details")).toBe(strip);
+    expect(strip.open).toBe(true);
+    expect(textOf($(strip, "summary [data-part=current]"))).toBe("Running: Open the pull request");
+  });
+});
+
+/* ── the composer ── */
+
+describe.each(SHELLS)("ChatComposer: %s", (shell) => {
+  const parts = (at: { el: HTMLElement }) => ({
+    box: $<HTMLTextAreaElement>(at.el, "textarea"),
+    action: $<HTMLButtonElement>(at.el, "[data-part=action]"),
+    hint: $(at.el, "[data-part=hint]"),
+  });
+
+  it("holds its own text: Enter sends it and empties the box, Shift+Enter is a new line", () => {
+    const onSubmit = vi.fn();
+    const onChange = vi.fn();
+    const at = mountComposer(shell, {
+      turn: "idle",
+      label: "Message the agent",
+      defaultValue: "Fix",
+      onSubmit,
+      onChange,
+    });
+    const { box, action, hint } = parts(at);
+    expect(box.value).toBe("Fix");
+    expect(box.getAttribute("aria-label")).toBe("Message the agent");
+    expect(box.rows).toBe(1);
+    expect(box.getAttribute("enterkeyhint")).toBe("send");
+    expect(box.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(hint.textContent!.trim()).toBe("Enter sends. Shift+Enter adds a line.");
+    expect([textOf(action), action.type, action.disabled]).toEqual(["Send", "button", false]);
+    expect(primaries(at.el)).toEqual([action]);
+    act(() => box.focus());
+    type(box, " the tests");
+    expect(onChange).toHaveBeenLastCalledWith("Fix the tests");
+    // a new line is the browser's to add
+    expect(press("Enter", { shiftKey: true })).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(press("Enter")).toBe(false);
+    expect(onSubmit.mock.calls).toEqual([["Fix the tests"]]);
+    expect(box.value).toBe("");
+    expect(onChange).toHaveBeenLastCalledWith("");
+    expect(document.activeElement).toBe(box);
+    // nothing to send: nothing is sent, by key or by button
+    press("Enter");
+    type(box, "   ");
+    press("Enter");
+    click(action);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    // the parent rendering again does not put the first text back
+    type(box, "x");
+    at.set({ label: "Message" });
+    expect(box.value).toBe("   x");
+    expect(box.getAttribute("aria-label")).toBe("Message");
+  });
+
+  it("shows the text its parent holds, and tells the parent of every change", () => {
+    const onSubmit = vi.fn();
+    const heard: string[] = [];
+    // eslint-disable-next-line prefer-const
+    let at: Mounted<ChatComposerProps>;
+    const onChange = (text: string) => {
+      heard.push(text);
+      at.set({ value: text });
+    };
+    at = mountComposer(shell, { turn: "idle", label: "Message", value: "Draft", onSubmit, onChange });
+    const { box, action } = parts(at);
+    expect(box.value).toBe("Draft");
+    act(() => box.focus());
+    type(box, " one");
+    expect(heard).toEqual(["Draft one"]);
+    expect(box.value).toBe("Draft one");
+    // the parent changes it (a draft restored, a template chosen)
+    at.set({ value: "From outside" });
+    expect(box.value).toBe("From outside");
+    click(action);
+    expect(onSubmit.mock.calls).toEqual([["From outside"]]);
+    // emptied through the parent, like every other change
+    expect(heard).toEqual(["Draft one", ""]);
+    expect(box.value).toBe("");
+    expect($(at.el, "textarea")).toBe(box);
+  });
+
+  it("keeps the text when the send is refused, and puts it back when the send fails", async () => {
+    const results: unknown[] = [false];
+    const onSubmit = vi.fn((_text: string) => results.shift());
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit });
+    const { box } = parts(at);
+    act(() => box.focus());
+    type(box, "First");
+    // refused outright: the text never leaves
+    press("Enter");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe("First");
+    // sent, then it fails: the box is emptied at once and the text comes back
+    let fail!: (reason: Error) => void;
+    results.push(new Promise((_, reject) => void (fail = reject)));
+    press("Enter");
+    expect(box.value).toBe("");
+    fail(new Error("offline"));
+    await settle();
+    expect(box.value).toBe("First");
+    // the same for a send that resolves to false, and what was typed meanwhile is kept under it
+    let answer!: (sent: boolean) => void;
+    results.push(new Promise((resolve) => void (answer = resolve)));
+    press("Enter");
+    expect(box.value).toBe("");
+    type(box, "Second");
+    answer(false);
+    await settle();
+    expect(box.value).toBe("First\nSecond");
+    // and one that goes through leaves the box as the reader has it
+    results.push(Promise.resolve(undefined));
+    press("Enter");
+    type(box, "Third");
+    await settle();
+    expect(box.value).toBe("Third");
+    expect(onSubmit.mock.calls.map(([text]) => text)).toEqual(["First", "First", "First", "First\nSecond"]);
+  });
+
+  it("is one button: Send becomes Stop under the reader's focus, and stops", () => {
+    const onSubmit = vi.fn();
+    const onStop = vi.fn();
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit, onStop });
+    const { box, action, hint } = parts(at);
+    type(box, "Go");
+    click(action);
+    expect(onSubmit.mock.calls).toEqual([["Go"]]);
+    expect(document.activeElement).toBe(action);
+    const icon = $(action, "svg").innerHTML;
+    at.set({ turn: "running" });
+    // the same element, so the focus is still on it; only what it says and shows has changed
+    expect($(at.el, "[data-part=action]")).toBe(action);
+    expect(document.activeElement).toBe(action);
+    expect(textOf(action)).toBe("Stop");
+    expect($(action, "svg").innerHTML).not.toBe(icon);
+    expect(action.disabled).toBe(false);
+    // Stop is never the orange button
+    expect(primaries(at.el)).toEqual([]);
+    expect(hint.textContent!.trim()).toBe("The agent is working. Your message stays here until it is done.");
+    // the press that sent is not a Stop
+    click(action);
+    expect(onStop).not.toHaveBeenCalled();
+    wait();
+    click(action);
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    // while the agent works, the next message can be written, and it stays
+    act(() => box.focus());
+    type(box, "And then");
+    // Enter sends nothing now, and does not break the line either: it will send again when the turn is over
+    expect(press("Enter")).toBe(false);
+    expect(press("Enter", { shiftKey: true })).toBe(true);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe("And then");
+    at.set({ turn: "idle" });
+    expect(textOf(action)).toBe("Send");
+    expect($(at.el, "[data-part=action]")).toBe(action);
+    // the press that stopped is not a Send: the draft is not sent by a slow double press
+    click(action);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    wait();
+    click(action);
+    expect(onSubmit.mock.calls[1]).toEqual(["And then"]);
+    expect(box.value).toBe("");
+  });
+
+  it("gives the orange to a question that waits", () => {
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: nothing, questions: 1 });
+    const { action } = parts(at);
+    expect(textOf(action)).toBe("Send");
+    expect(primaries(at.el)).toEqual([]);
+    at.set({ questions: 0 });
+    expect(primaries(at.el)).toEqual([action]);
+  });
+
+  it("sends on Ctrl+Enter when asked to, and says so", () => {
+    const onSubmit = vi.fn();
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit, submitOn: "mod-enter" });
+    const { box, hint } = parts(at);
+    expect(hint.textContent!.trim()).toBe("Enter adds a line. Ctrl+Enter sends.");
+    expect(box.getAttribute("enterkeyhint")).toBe("enter");
+    act(() => box.focus());
+    type(box, "Go");
+    expect(press("Enter")).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    expect(onSubmit.mock.calls).toEqual([["Go"]]);
+    // changed while mounted: the same controller reads it
+    at.set({ submitOn: "enter" });
+    expect(hint.textContent!.trim()).toBe("Enter sends. Shift+Enter adds a line.");
+    type(box, "Again");
+    expect(press("Enter")).toBe(false);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes a text area's own attributes on, and is switched off as a whole", () => {
+    const at = mountComposer(shell, {
+      turn: "idle",
+      label: "Message",
+      onSubmit: nothing,
+      placeholder: "Ask for a change",
+      name: "prompt",
+      className: "mt-2",
+    });
+    const { box, action } = parts(at);
+    expect([box.placeholder, box.name]).toEqual(["Ask for a change", "prompt"]);
+    expect((at.el.firstElementChild as HTMLElement).classList.contains("mt-2")).toBe(true);
+    expect(box.classList.contains("mt-2")).toBe(false);
+    at.set({ disabled: true });
+    expect([box.disabled, action.disabled]).toEqual([true, true]);
+  });
+
+  it("leaves nothing behind when it is unmounted", async () => {
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: nothing });
+    const { box, action } = parts(at);
+    expect(page.listeners.filter((l) => l.target === box || l.target === action).length).toBeGreaterThan(1);
+    at.unmount();
+    await settle();
+    expect(waiting()).toEqual([]);
+    expect(page.observers.size).toBe(0);
+    expect(leftBehind(shell)).toEqual([]);
+  });
+});
+
+describe("ChatComposer, each shell's own way to hold it", () => {
+  it("React: start and end are nodes inside the frame, and ref is the text area", () => {
+    const ref = { current: null as HTMLTextAreaElement | null };
+    const at = react((p: ChatComposerProps) => <ChatComposer {...p} />, {
+      turn: "idle",
+      label: "Message",
+      onSubmit: nothing,
+      ref,
+      start: <span data-slot="start">+</span>,
+      end: <span data-slot="end">@</span>,
+    });
+    const box = $(at.el, "textarea");
+    expect(ref.current).toBe(box);
+    const frame = box.parentElement!;
+    expect(frame.contains($(at.el, "[data-slot=start]"))).toBe(true);
+    expect(frame.contains($(at.el, "[data-slot=end]"))).toBe(true);
+    expect($(at.el, "[data-slot=start]").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition($(at.el, "[data-slot=end]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(frame.contains($(at.el, "[data-part=action]"))).toBe(false);
+  });
+
+  it("Svelte: start and end are snippets inside the frame, value and element are bindable", async () => {
+    const onSubmit = vi.fn();
+    const el = host();
+    page.watching = true;
+    const slot = (name: string, text: string) =>
+      createRawSnippet(() => ({ render: () => `<span data-slot="${name}">${text}</span>` }));
+    const instance = mount(ChatComposerBound, {
+      target: el,
+      props: {
+        text: "Draft",
+        turn: "idle",
+        label: "Message",
+        onSubmit,
+        start: slot("start", "+"),
+        end: slot("end", "@"),
+      },
+    }) as { get(): string | undefined; set(next: string): void; box(): HTMLTextAreaElement | undefined };
+    flushSync();
+    cleanups.push(() => void unmount(instance));
+    const box = $<HTMLTextAreaElement>(el, "textarea");
+    expect(instance.box()).toBe(box);
+    const frame = box.parentElement!;
+    expect(frame.contains($(el, "[data-slot=start]"))).toBe(true);
+    expect(frame.contains($(el, "[data-slot=end]"))).toBe(true);
+    expect($(el, "[data-slot=start]").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition($(el, "[data-slot=end]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // bound both ways
+    expect(box.value).toBe("Draft");
+    type(box, " one");
+    expect(instance.get()).toBe("Draft one");
+    instance.set("From outside");
+    flushSync();
+    expect(box.value).toBe("From outside");
+    act(() => box.focus());
+    press("Enter");
+    expect(onSubmit.mock.calls).toEqual([["From outside"]]);
+    expect(instance.get()).toBe("");
+    expect(box.value).toBe("");
+    // a send that fails puts the text back into the parent's value too
+    let fail!: (reason: Error) => void;
+    onSubmit.mockImplementationOnce(() => new Promise((_, reject) => void (fail = reject)));
+    type(box, "Lost?");
+    press("Enter");
+    expect(instance.get()).toBe("");
+    fail(new Error("offline"));
+    await settle();
+    expect(instance.get()).toBe("Lost?");
+    expect(box.value).toBe("Lost?");
+  });
+});
+
+/* ── a chat handed its state ── */
+
+describe.each(SHELLS)("Chat: %s", (shell) => {
+  const handlers = { onSubmit: nothing, onStop: nothing, onAnswer: nothing };
+  /** jsdom lays nothing out: the scroller is told its size, and the reader scrolls it. */
+  function scrollable(el: HTMLElement) {
+    const scroller = $(el, "[role=region]");
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1000 });
+    return {
+      scroller,
+      scrollTo(top: number) {
+        act(() => {
+          scroller.scrollTop = top;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        flushSync();
+      },
+    };
+  }
+
+  it("is named by its label until the session has a title, and fits the outline it is given", () => {
+    const state = say(running(), "# Plan\n\nText.");
+    const at = mountChat(shell, { ...handlers, state, label: "Build agent", level: 2, className: "max-w-xl" });
+    const panel = $(at.el, "section");
+    expect(panel.classList.contains("max-w-xl")).toBe(true);
+    expect($(at.el, "h2[data-part=title]").textContent).toBe("Build agent");
+    expect($(at.el, "[role=region]").getAttribute("aria-label")).toBe("Build agent");
+    // the agent's headings come one level under the chat's own
+    expect($(at.el, "[data-role=agent] [role=heading]").getAttribute("aria-level")).toBe("3");
+    // no agent named: the rows and the box say what they can
+    expect(textOf($(at.el, "[data-item=author]"))).toBe("Agent");
+    expect($(at.el, "textarea").getAttribute("aria-label")).toBe("Message");
+    at.set({ state: { ...state, title: "Ship the fix", agent: { name: "Claude" } } });
+    expect($(at.el, "h2[data-part=title]").textContent).toBe("Ship the fix");
+    // the transcript keeps the name the app gave it: a title can be anything, and two chats may share one
+    expect($(at.el, "[role=region]").getAttribute("aria-label")).toBe("Build agent");
+    expect(textOf($(at.el, "[data-item=author]"))).toBe("Claude");
+    expect($(at.el, "textarea").getAttribute("aria-label")).toBe("Message Claude");
+    at.set({ agent: { name: "Builder" } });
+    expect(textOf($(at.el, "[data-item=author]"))).toBe("Builder");
+    expect($<HTMLTextAreaElement>(at.el, "textarea").placeholder).toBe("Message Builder");
+    at.set({ level: undefined });
+    expect($(at.el, "h3[data-part=title]").textContent).toBe("Ship the fix");
+    expect($(at.el, "[data-role=agent] [role=heading]").getAttribute("aria-level")).toBe("4");
+  });
+
+  it("offers the session's options only when it can change them", () => {
+    const options = [
+      {
+        id: "mode",
+        label: "Mode",
+        category: "mode",
+        kind: "select" as const,
+        value: "ask",
+        choices: [
+          { value: "ask", label: "Ask first" },
+          { value: "code", label: "Write code" },
+        ],
+      },
+    ];
+    const state = { ...say(running(), "Text."), options };
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    expect(at.el.querySelector("[data-menu]")).toBeNull();
+    const onOptionChange = vi.fn();
+    at.set({ onOptionChange });
+    const mode = $(at.el, "[role=group][aria-label=Mode]");
+    click($(mode, "button[aria-haspopup=menu]"));
+    click($(mode, "[role=menu] [data-id=code]"));
+    expect(onOptionChange.mock.calls).toEqual([["mode", "code"]]);
+    // it shows what the state says, not what was pressed
+    expect(textOf($(mode, "button[aria-haspopup=menu]"))).toBe("Ask first");
+    at.set({ state: { ...state, options: [{ ...options[0], value: "code" }] } });
+    expect(textOf($(mode, "button[aria-haspopup=menu]"))).toBe("Write code");
+  });
+
+  it("has one primary button at a time: the oldest question's, else Send", () => {
+    // a question asked outside a turn: the agent is idle, and Send would be orange if nothing waited
+    let state = askAllow(createChatState(), "Allow the hook to run?");
+    const first = lastId(state);
+    state = askAllow(state, "And the other one?");
+    const second = lastId(state);
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const send = button(at.el, "Send");
+    expect(primaries(at.el)).toEqual([button(card(at.el, first), "Allow")]);
+    at.set({ state: (state = settleQuestion(state, first, "answered", { type: "option", optionId: "yes" })) });
+    expect(primaries(at.el)).toEqual([button(card(at.el, second), "Allow")]);
+    at.set({ state: (state = settleQuestion(state, second, "answered", { type: "option", optionId: "no" })) });
+    expect(primaries(at.el)).toEqual([send]);
+    // while the agent works nothing is orange but the work
+    at.set({ state: startTurn(state, 1, [{ type: "text", text: "Go" }]) });
+    expect(primaries(at.el)).toEqual([]);
+    expect(textOf($(at.el, "[data-part=action]"))).toBe("Stop");
+  });
+
+  it("starts the composer with a draft, and says how it changes", () => {
+    const onDraftChange = vi.fn();
+    const onSubmit = vi.fn();
+    const state = createChatState();
+    const at = mountChat(shell, {
+      ...handlers,
+      onSubmit,
+      onDraftChange,
+      state,
+      label: "Chat",
+      draft: "Half a thought",
+    });
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    expect(box.value).toBe("Half a thought");
+    act(() => box.focus());
+    type(box, ", finished");
+    expect(onDraftChange).toHaveBeenLastCalledWith("Half a thought, finished");
+    // the chat rendering again does not bring the first draft back
+    at.set({ state: { ...state, title: "Renamed" } });
+    expect(box.value).toBe("Half a thought, finished");
+    press("Enter");
+    expect(onSubmit.mock.calls).toEqual([["Half a thought, finished"]]);
+    expect(onDraftChange).toHaveBeenLastCalledWith("");
+    expect(box.value).toBe("");
+  });
+
+  it("two chats on a page are two regions with their own names and ids", () => {
+    const state = askForm(say(running(), "Text."), "Name it", [NAME]);
+    const first = mountChat(shell, { ...handlers, state, label: "Build agent" });
+    const second = mountChat(shell, { ...handlers, state, label: "Review agent" });
+    const names = [...document.querySelectorAll("[role=region]")].map((el) => el.getAttribute("aria-label"));
+    expect(names).toEqual(["Build agent", "Review agent"]);
+    const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+    expect(ids.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(ids).size).toBe(ids.length);
+    // each label points at a field of its own chat
+    for (const at of [first, second]) {
+      const label = $<HTMLLabelElement>(at.el, "label[for]");
+      expect(at.el.contains(document.getElementById(label.htmlFor))).toBe(true);
+    }
+  });
+
+  it("shows where to go while the reader is somewhere else in the transcript", () => {
+    let state = say(running(), "Text.");
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    // at the end: nothing stands over the transcript
+    scrollTo(1000);
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+    scrollTo(300);
+    const latest = $(at.el, "[data-chat-jump]");
+    expect(textOf(latest)).toBe("Latest");
+    expect(latest.hasAttribute("data-jump-end")).toBe(true);
+    // a question opens while the reader is away: the button leads to it, and nothing moves under them
+    state = askAllow(state, "Allow the push?");
+    const id = lastId(state);
+    at.set({ state });
+    expect(scroller.scrollTop).toBe(300);
+    const needs = $(at.el, "[data-chat-jump]");
+    expect(textOf(needs)).toBe("Needs you");
+    expect(needs.getAttribute("data-jump-question")).toBe(id);
+    expect(document.activeElement).not.toBe(questionControl(card(at.el, id)));
+    click(needs);
+    frame(2);
+    expect(document.activeElement).toBe(questionControl(card(at.el, id)));
+    // the row over the composer goes to the same place
+    act(() => $<HTMLElement>(at.el, "textarea").focus());
+    click(button(at.el, "Show the question"));
+    frame(2);
+    expect(document.activeElement).toBe(questionControl(card(at.el, id)));
+    // back at the end, the button goes away
+    state = settleQuestion(state, id, "answered", { type: "option", optionId: "yes" });
+    at.set({ state });
+    scrollTo(300);
+    click($(at.el, "[data-chat-jump]"));
+    expect(scroller.scrollTop).toBe(1000);
+    act(() => void scroller.dispatchEvent(new Event("scroll")));
+    flushSync();
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+  });
+
+  it("brings a question that opens in front of a reader who is following, and not of one who is not", () => {
+    let state = say(running(), "Text.");
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    scrollTo(900);
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+    // the view is the first 100 px of the page; every card is drawn 300 tall, 500 down the transcript
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this === scroller) return { top: 0, bottom: 100 } as DOMRect;
+      if (this.hasAttribute("data-question"))
+        return { top: 500 - scroller.scrollTop, bottom: 800 - scroller.scrollTop } as DOMRect;
+      return real.call(this);
+    });
+    state = askAllow(state, "Allow the push?");
+    at.set({ state });
+    // its start is in view, and the transcript no longer runs away under it
+    expect(scroller.scrollTop).toBe(500);
+    expect($(at.el, "[data-chat-jump]")).not.toBeNull();
+    // a second question while the reader is up there moves nothing
+    scrollTo(200);
+    state = askAllow(state, "And the tag?");
+    at.set({ state });
+    expect(scroller.scrollTop).toBe(200);
+  });
+
+  it("goes to the end when the reader sends a message, wherever they were reading", () => {
+    let state = finish(say(running(), "Text."));
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    scrollTo(1000);
+    scrollTo(300);
+    expect($(at.el, "[data-chat-jump]")).not.toBeNull();
+    // what the agent adds leaves a reader who is away where they are
+    at.set({ state: (state = { ...state, title: "Renamed" }) });
+    expect(scroller.scrollTop).toBe(300);
+    // what they send themselves is what they look for next
+    at.set({ state: (state = startTurn(state, 2, [{ type: "text", text: "And now this" }])) });
+    expect(scroller.scrollTop).toBe(1000);
+    act(() => void scroller.dispatchEvent(new Event("scroll")));
+    flushSync();
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+    // and only that step: the answer streaming in does not pull a reader who went up again
+    scrollTo(300);
+    at.set({ state: (state = say(state, "Sure.", "m2")) });
+    expect(scroller.scrollTop).toBe(300);
+  });
+
+  it("says aloud what happened, once, and nothing for what the reader did", () => {
+    let state = say(running(), "Text.");
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const said = (level: string) => [...at.el.querySelectorAll(`[data-chat-announcer=${level}] > *`)].map(textOf);
+    // nothing for the state it arrived with, nor for text as it comes
+    at.set({ state: (state = say(state, " More.")) });
+    expect([said("polite"), said("assertive")]).toEqual([[], []]);
+    state = askAllow(state, "Allow the push?");
+    const id = lastId(state);
+    at.set({ state });
+    expect(said("assertive")).toEqual(["Agent asks: Allow the push?"]);
+    // rendering again with the same state says nothing twice
+    at.set({ label: "Chat with the agent" });
+    at.set({ state });
+    expect(said("assertive")).toEqual(["Agent asks: Allow the push?"]);
+    at.set({ state: (state = settleQuestion(state, id, "answered", { type: "option", optionId: "yes" })) });
+    expect(said("polite")).toEqual([]);
+    at.set({ state: (state = finish(state)) });
+    expect(said("polite")).toEqual(["Agent finished. Text."]);
+    // a message is taken out again once it has been read out
+    wait(10_000);
+    expect([said("polite"), said("assertive")]).toEqual([[], []]);
+  });
+
+  it("starts the transcript over when another session's state is handed to it", () => {
+    const first = askForm(say(running(), "Text."), "Name it", [NAME]);
+    const id = lastId(first);
+    const at = mountChat(shell, { ...handlers, state: first, label: "Chat" });
+    wait();
+    click(button(card(at.el, id), "Send answer"));
+    frame(2);
+    expect(card(at.el, id).querySelector("[data-part=error]")).not.toBeNull();
+    const list = $(at.el, "ol[data-chat]");
+    const box = $(at.el, "textarea");
+    const other = askAllow(say(running("Else"), "Other."), "Delete the branch?");
+    at.set({ state: other });
+    expect($(at.el, "ol[data-chat]")).not.toBe(list);
+    expect(at.el.querySelector("[data-part=error]")).toBeNull();
+    expect(textOf($(card(at.el, id), "[data-part=title]"))).toBe("Delete the branch?");
+    // the frame around it is the same frame: the composer and what is in it stay
+    expect($(at.el, "textarea")).toBe(box);
+    // of what the other session holds, only the question that waits is said
+    expect([...at.el.querySelectorAll("[data-chat-announcer=assertive] > *")].map(textOf)).toEqual([
+      "Agent asks: Delete the branch?",
+    ]);
+  });
 });

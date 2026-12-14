@@ -67,6 +67,9 @@
     ...rest
   }: Props = $props();
   const id = $props.id();
+  // The text while nobody else holds it. A value that is not bound lasts only until the parent renders again, so it
+  // cannot be the one place the text lives.
+  let own = $state(untrack(() => defaultValue) ?? "");
   const now = $derived(composerState({ turn, questions }));
   // what the pointer and the keyboard are is only known in the page
   let coarse = $state(false);
@@ -124,14 +127,13 @@
         enterkeyhint={composerEnterKey(submitOn, coarse)}
         {disabled}
         bind:value={
-          () => value ?? defaultValue ?? "",
+          () => value ?? own,
           (text) => {
-            value = text;
+            own = value = text;
             onChange?.(text);
           }
         }
-        class={CHAT_COMPOSER.control}
-      ></textarea>
+        class={CHAT_COMPOSER.control}></textarea>
     </InputGroup>
     <button bind:this={button} type="button" data-part="action" {disabled} class={CHAT_COMPOSER.action(now.variant)}>
       <View node={icon({ name: now.icon })} />{now.label}

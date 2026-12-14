@@ -18,7 +18,9 @@ import {
   chatJump,
   chatOpened,
   chatOptionMenus,
+  chatSent,
   chatSummary,
+  followChat,
   followQuestion,
   HIDDEN_FRAME_MS,
   questionInView,
@@ -462,6 +464,8 @@ describe("CHAT", () => {
     const root = CHAT.root().split(" ");
     expect(root).toContain("[&>[data-part=header]>[data-part=title]]:truncate");
     expect(root).toContain("[&>[data-part=header]>[data-part=title]]:min-w-0");
+    // a menu in the header opens over the transcript: the header stands above the body, which is drawn after it
+    expect(root).toContain("[&>[data-part=header]]:z-2");
   });
 });
 
@@ -855,6 +859,39 @@ describe("on a page", () => {
       // a question the page does not show yet moves nothing either
       followQuestion(at.scroller, before, ask(before, "Allow?"), true);
       expect(at.scroller.scrollTop).toBe(500);
+    });
+
+    it("followChat takes a reader who sent a message to the end, wherever they were, and follows again", () => {
+      const before = finish(say(running(), "Text."));
+      const at = followed(before);
+      // the reader went up to read
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      expect(at.pinned).toEqual([false]);
+      const next = startTurn(before, 2, [{ type: "text", text: "And now this" }]);
+      at.set(next);
+      followChat(at.scroller, before, next, false);
+      expect(at.scroller.scrollTop).toBe(1000);
+      expect(at.pinned).toEqual([false, true]);
+      // nothing was sent: a reader who is away stays away
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      const more = say(next, "Sure.", "m2");
+      at.set(more);
+      followChat(at.scroller, next, more, false);
+      expect(at.scroller.scrollTop).toBe(200);
+      expect(() => followChat(null, before, next, true)).not.toThrow();
+    });
+
+    it("followChat keeps a question that opened in front of a reader who is following", () => {
+      const before = say(running(), "Text.");
+      const at = followed(before);
+      const next = ask(before, "Allow?");
+      at.set(next);
+      at.place(at.card(lastId(next)), 700, 60);
+      at.scroller.scrollTop = 900;
+      followChat(at.scroller, before, next, true);
+      expect(at.scroller.scrollTop).toBe(700);
     });
 
     it("takes a chat that arrives with a question open to it", () => {
@@ -1528,6 +1565,53 @@ describe("chatOpened", () => {
     expect(() => chatOpened(odd, ask(base, "Allow?"))).not.toThrow();
     expect(chatOpened(base, { ...base, items: undefined } as unknown as ChatState)).toBeNull();
     expect(() => chatOpened({ ...base, items: undefined } as unknown as ChatState, ask(base, "Allow?"))).not.toThrow();
+  });
+});
+
+describe("chatSent", () => {
+  const base = say(running(), "Text.");
+  const done = finish(base);
+  const again = (state: ChatState, turn = 2) => startTurn(state, turn, [{ type: "text", text: "And now this" }]);
+
+  it("is true for the step in which the reader's message arrived", () => {
+    expect(chatSent(done, again(done))).toBe(true);
+    expect(chatSent(createChatState(), running())).toBe(true);
+    // the agent answered before the page was drawn again: it is still the step the message came in
+    expect(chatSent(done, say(again(done), "Sure.", "m2"))).toBe(true);
+    // a turn that began and ended inside one step
+    expect(chatSent(done, endTurn(say(again(done), "Sure.", "m2"), 2, { kind: "stop", reason: "end_turn" }))).toBe(
+      true,
+    );
+  });
+
+  it("is false for every other step", () => {
+    const sent = again(done);
+    expect(chatSent(sent, sent)).toBe(false);
+    expect(chatSent(sent, say(sent, "Sure.", "m2"))).toBe(false);
+    expect(chatSent(base, ask(base, "Allow?"))).toBe(false);
+    expect(chatSent(base, done)).toBe(false);
+    expect(chatSent(sent, { ...sent, title: "Renamed" })).toBe(false);
+    // a turn with nothing in it (the app started one for the agent) is not a message
+    expect(chatSent(done, startTurn(done, 2, []))).toBe(false);
+    // what the agent echoes of the reader's words is not a new message of theirs
+    expect(chatSent(sent, appendChunk(sent, "user", { type: "text", text: "And now this" }))).toBe(false);
+  });
+
+  it("is false on the first state, while history is replayed, and for another transcript", () => {
+    const sent = again(done);
+    expect(chatSent(null, sent)).toBe(false);
+    expect(chatSent(undefined, sent)).toBe(false);
+    expect(chatSent(done, { ...sent, loading: true })).toBe(false);
+    expect(chatSent({ ...done, loading: true }, sent)).toBe(false);
+    const other = startTurn(createChatState(), 1, [{ type: "text", text: "Another session" }]);
+    expect(chatSent(done, other)).toBe(false);
+  });
+
+  it("lives with states that hold anything", () => {
+    const odd = { ...base, items: [null, 5, { kind: "message", id: "x" }] } as unknown as ChatState;
+    expect(() => chatSent(base, odd)).not.toThrow();
+    expect(() => chatSent(odd, again(done))).not.toThrow();
+    expect(chatSent(base, { ...base, items: undefined } as unknown as ChatState)).toBe(false);
   });
 });
 
