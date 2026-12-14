@@ -28,7 +28,10 @@ export interface StatusLampProps {
   status: Status;
   /** Show the status name next to the lamp. Default true; when false it is still read by screen readers. */
   showLabel?: boolean;
-  /** Override the visible text, e.g. "Running · 3m". */
+  /**
+   * The words for the status, in place of its name: "Running · 3m", or your own state ("Needs you"). Shown, or read
+   * by screen readers when `showLabel` is false: the same words either way.
+   */
   label?: string;
   size?: "sm" | "md";
   class?: string;
@@ -54,6 +57,6 @@ export function statusLamp({ status, showLabel = true, label, size = "md", class
     ),
     showLabel
       ? h("span", { class: "label text-ink" }, label ?? meta.label)
-      : h("span", { class: "sr-only" }, meta.label),
+      : h("span", { class: "sr-only" }, label ?? meta.label),
   );
 }

@@ -325,6 +325,36 @@ You own the files, so anything can be edited. Short of that: every component tak
 <Panel level={2} title="…" /> // heading level fits your page outline
 ```
 
+### Your states, in six words
+
+Every part speaks the same six statuses, so a lamp, a card, a station and a chart all agree. Map your own states
+onto them at the edge of your app by what the reader must do, and keep your own words in `label`, which a lamp
+shows, or reads out when its label is hidden:
+
+| Your state                           | Status    | Why                                                                   |
+| ------------------------------------ | --------- | --------------------------------------------------------------------- |
+| needs you, awaiting approval         | `blocked` | it cannot go on until something outside it happens: here, the reader  |
+| waiting on another job, rate-limited | `blocked` | the same, and the label says what it waits for (`"Waiting on WO-12"`) |
+| in review, scheduled                 | `queued`  | it will go on by itself                                               |
+| broken, stalled with an error        | `failed`  | something went wrong that someone must look at                        |
+| merged, shipped                      | `done`    |                                                                       |
+
+`blocked` covers "waiting on you" and "waiting on something else", and the label tells them apart. If your readers
+must tell them apart at a glance, put the ones waiting on them in a place of their own (a queue of
+`AttentionCard`s) rather than adding a seventh status: the colour would mean two things and the queue already says
+"yours".
+
+### A toast or a callout
+
+- A **toast** (`createToaster()`, `<Toaster>`) reports the result of something the reader just did and needs nothing
+  more from them: "Retried WO-1093", "Saved". It goes by itself after five seconds; a failed one stays until
+  dismissed. Nothing on the page should depend on it being read.
+- A **callout** (`<Callout>`) is a state of the page that lasts: a failure with a way out ("Retry"), a warning, a
+  decision to make. It sits next to what it is about and stays until that changes or the reader dismisses it.
+
+When an action fails, use both only if the reader may have moved on: the toast says it failed, the callout at the
+place says what to do.
+
 ## Chat over ACP
 
 A chat for one session with a coding agent that speaks the Agent Client Protocol (ACP, protocol version 1): what

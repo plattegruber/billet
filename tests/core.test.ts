@@ -10,6 +10,7 @@ import { nextSort, sortRows, type TableRow } from "../src/core/ui/data-table";
 import { blockWhilePending } from "../src/core/ui/button";
 import { resolveTab } from "../src/core/ui/tabs";
 import { createToaster } from "../src/core/ui/toast";
+import { statusLamp } from "../src/core/ui/status-lamp";
 
 describe("vnode", () => {
   it("drops null, undefined and false; flattens children; stringifies numbers", () => {
@@ -44,6 +45,18 @@ describe("status vocabulary", () => {
   });
   it("only running work is active (motion means compute)", () => {
     expect(STATUSES.filter((s) => STATUS_META[s].active)).toEqual(["running"]);
+  });
+});
+
+describe("statusLamp", () => {
+  it("says the same words whether they are shown or only read: your label, else the status's name", () => {
+    expect(toHtml(statusLamp({ status: "blocked", label: "Needs you" }))).toContain(">Needs you</span>");
+    const hidden = toHtml(statusLamp({ status: "blocked", label: "Needs you", showLabel: false }));
+    expect(hidden).toContain('<span class="sr-only">Needs you</span>');
+    expect(hidden).not.toContain("Blocked");
+    expect(toHtml(statusLamp({ status: "blocked", showLabel: false }))).toContain(
+      '<span class="sr-only">Blocked</span>',
+    );
   });
 });
 
