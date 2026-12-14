@@ -20,6 +20,7 @@ import {
   questionInView,
   type ChatAnnouncement,
 } from "../src/core/chat/chat";
+import { createAcpChat } from "../src/core/chat/acp-chat";
 import {
   addNotice,
   appendChunk,
@@ -347,6 +348,16 @@ describe("chatOptionMenus", () => {
     expect(chatOptionMenus(undefined as never)).toEqual([]);
     const odd = [null, { kind: "select", category: "mode" }, { ...options[0], choices: [null, { value: 5 }] }];
     expect(chatOptionMenus(odd as never)).toEqual([]);
+    // a long name is cut on the trigger (the header has one line for it) and whole in the menu
+    const wordy = "Claude Opus with the long context window and extended thinking";
+    const long = [{ ...options[0], value: "ask", choices: [{ value: "ask", label: wordy }] }] as ChatOption[];
+    const [menu] = chatOptionMenus(long);
+    expect(menu.label).toBe("Claude Opus with the long…");
+    expect(menu.items[0].label).toBe(wordy);
+    const unbroken = [{ ...options[0], value: "ask", choices: [{ value: "ask", label: "x".repeat(300) }] }];
+    expect(chatOptionMenus(unbroken as ChatOption[])[0].label).toBe(`${"x".repeat(28)}…`);
+    const astral = [{ ...options[0], value: "ask", choices: [{ value: "ask", label: `${"x".repeat(27)}𝒳𝒳` }] }];
+    expect(chatOptionMenus(astral as ChatOption[])[0].label).toBe(`${"x".repeat(27)}…`);
     // a value offered twice is one item
     const twice = [
       { ...options[0], choices: [...(options[0] as { choices: object[] }).choices, { value: "ask", label: "Again" }] },
@@ -361,6 +372,9 @@ describe("chatAttention", () => {
   it("is not there while nobody is waited on", () => {
     expect(chatAttention(chatSummary(running()))).toBeNull();
     expect(chatAttention(chatSummary(createChatState()))).toBeNull();
+    // a summary somebody made by hand: a count without a question to go to is no row
+    expect(chatAttention({ ...chatSummary(ask(running(), "Allow?")), oldestQuestionId: null })).toBeNull();
+    expect(chatAttention({ ...chatSummary(ask(running(), "Allow?")), questions: 0 })).toBeNull();
   });
 
   it("names the oldest question and carries the button that goes to it", () => {
@@ -384,6 +398,10 @@ describe("chatAttention", () => {
     state = ask(ask(state, "Second?"), "Third?");
     const more = chatAttention(chatSummary(state))!;
     expect(text(one(more, attr("data-part", "label")))).toBe("Waiting on you +2 more: ");
+    // "+2 more" is one piece: in a narrow row it goes to the next line whole
+    const count = one(more, attr("data-part", "value"));
+    expect(text(count)).toBe("+2 more");
+    expect(classes(count)).toEqual(expect.arrayContaining(["num", "whitespace-nowrap"]));
     expect(one(more, (node) => node.tag === "button").attrs["data-jump-question"]).toBe(id);
   });
 });
@@ -434,6 +452,10 @@ describe("CHAT", () => {
     for (const name of ["header", "scroll", "thread", "jump", "attention", "footer"] as const)
       expect(CHAT[name], name).toEqual(expect.any(String));
     expect(CHAT.scroll).toContain("overflow-y-auto");
+    // the Panel's title is the agent's to choose (a session title): one line, never wider than the panel
+    const root = CHAT.root().split(" ");
+    expect(root).toContain("[&>[data-part=header]>[data-part=title]]:truncate");
+    expect(root).toContain("[&>[data-part=header]>[data-part=title]]:min-w-0");
   });
 });
 
@@ -622,6 +644,20 @@ describe("on a page", () => {
       at.composer.click();
       expect(at.scroller.scrollTop).toBe(0);
       stray.remove();
+    });
+
+    it("answers only what is inside its root", () => {
+      const at = frame("react", say(running(), "Text."));
+      cleanups.push(attachJump(at.root, { scroller: () => at.scroller }));
+      // the page around the chat has a jump of its own, for something else
+      document.body.setAttribute("data-jump-end", "");
+      at.composer.click();
+      at.scroller.click();
+      document.body.removeAttribute("data-jump-end");
+      expect(at.scroller.scrollTop).toBe(0);
+      // its own button still works
+      at.jump()!.click();
+      expect(at.scroller.scrollTop).toBe(1000);
     });
 
     it("takes off the listener it put on, and nothing jumps afterwards", () => {
@@ -1097,13 +1133,32 @@ describe("chatAnnouncements", () => {
     ],
     ["the start of a replay", base, { ...asked, loading: true }, []],
     ["a chat that was reset", asked, createChatState(), []],
-    ["another session altogether", asked, ask(createChatState(), "Allow something else?"), []],
+    // another transcript in place of the last one: nothing in it just happened, but what is open in it waits now
+    [
+      "another session altogether",
+      asked,
+      ask(createChatState(), "Allow something else?"),
+      [assertive("Agent asks: Allow something else?")],
+    ],
     // generated ids start over after a reset, so the new transcript can hold ids the old one had
-    ["a new chat whose ids start over", asked, ask(running(), "Allow something else?"), []],
+    [
+      "a new chat whose ids start over",
+      asked,
+      ask(running(), "Allow something else?"),
+      [assertive("Agent asks: Allow something else?")],
+    ],
     [
       "another session with more in it",
       base,
       { ...asked, items: asked.items.map((item) => ({ ...item, id: `x-${item.id}` })) },
+      [assertive("Agent asks: Allow npm test?")],
+    ],
+    ["another session with nothing open", asked, finish(tool(say(running(), "Other."), "c9", "failed")), []],
+    // it opens with the same words, so item by item it could be this one grown: its count gives it away
+    [
+      "another session that began the same way, counted from further back",
+      { ...running(), seq: 40 },
+      addNotice(running(), { status: "failed", title: "Connection lost" }),
       [],
     ],
   ])("%s", (_name, prev, next, expected) => {
@@ -1160,6 +1215,96 @@ describe("chatAnnouncements", () => {
     const heard = coarse.slice(1).flatMap((next, i) => chatAnnouncements(coarse[i], next));
     expect(heard.filter((message) => message.text === "Agent asks: Allow step 1?")).toHaveLength(1);
     expect(heard.filter((message) => message.text.startsWith("Agent finished."))).toHaveLength(2);
+  });
+
+  it("says a turn that began and finished between two readings of the state", () => {
+    // a shell reads the state once a frame: a quick turn is over before it looks again
+    const idle = finish(base);
+    let quick = startTurn(idle, 2, [{ type: "text", text: "And the version?" }]);
+    quick = say(quick, "It is 1.2. Nothing else changed.", "m9");
+    expect(chatAnnouncements(idle, finish(quick, 2))).toEqual([polite("Agent finished. It is 1.2.")]);
+    // from the very first state, too
+    const first = finish(say(running(), "Hello.", "m1"));
+    expect(chatAnnouncements(createChatState(), first)).toEqual([polite("Agent finished. Hello.")]);
+    // one that left a notice says the notice only
+    const stopped = endTurn(quick, 2, { kind: "stop", reason: "max_tokens" });
+    expect(chatAnnouncements(idle, stopped)).toEqual([polite("Stopped: output limit reached")]);
+    // while it still runs, nothing; and a reader's message that only arrived in a replay is not a turn
+    expect(chatAnnouncements(idle, quick)).toEqual([]);
+    const replayed = appendChunk(idle, "user", { type: "text", text: "From history" });
+    expect(chatAnnouncements(idle, replayed)).toEqual([]);
+  });
+
+  it("says nothing of another session's past when it takes the place of this one, though their ids are alike", async () => {
+    // two real sessions: each counts its ids from one
+    const sessionOf = async (prompts: string[], end: string) => {
+      const chat = createAcpChat();
+      chat.start({ sessionId: "s" });
+      for (const [n, prompt] of prompts.entries()) {
+        const turn = chat.prompt(prompt, () => {
+          chat.sessionUpdate({
+            sessionId: "s",
+            update: { sessionUpdate: "tool_call", toolCallId: `c${n}`, title: `Run ${n}`, status: "failed" },
+          });
+          chat.sessionUpdate({
+            sessionId: "s",
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Reply ${n}.` } },
+          });
+          return Promise.resolve({ stopReason: end });
+        });
+        await turn;
+      }
+      return chat;
+    };
+    const short = await sessionOf(["One"], "end_turn");
+    const long = await sessionOf(["Two", "Three", "Four"], "max_tokens");
+    const shared = long.get().items.filter((item) => short.get().items.some((other) => other.id === item.id));
+    expect(shared.length).toBeGreaterThan(0);
+    expect(long.get().items.filter((item) => item.kind === "notice")).toHaveLength(3);
+    // the other store handed to the same chat
+    expect(chatAnnouncements(short.get(), long.get())).toEqual([]);
+    expect(chatAnnouncements(long.get(), short.get())).toEqual([]);
+    // a stored session put into the same store
+    const before = short.get();
+    short.reset(JSON.parse(JSON.stringify(long.get())) as ChatState);
+    expect(short.get().seq).toBeGreaterThanOrEqual(before.seq);
+    expect(chatAnnouncements(before, short.get())).toEqual([]);
+    // and what happens in it from then on is said as ever
+    const then = short.get();
+    short.update((state) => addNotice(state, { status: "idle", title: "Reconnected" }));
+    expect(chatAnnouncements(then, short.get())).toEqual([polite("Reconnected")]);
+  });
+
+  it("says nothing when the same transcript comes back as new objects", () => {
+    // a session stored and loaded again: every item is another object, none of them is news
+    let state = tool(asked, "c1", "failed");
+    state = settleQuestion(state, askedId, "withdrawn");
+    state = ask(state, "Allow the rest?");
+    state = addNotice(state, { status: "failed", title: "Connection lost", detail: "Timed out" });
+    const again = JSON.parse(JSON.stringify(state)) as ChatState;
+    expect(again.items).not.toBe(state.items);
+    expect(chatAnnouncements(state, again)).toEqual([]);
+    const ended = endTurn(state, 1, { kind: "stop", reason: "max_tokens" });
+    expect(chatAnnouncements(ended, JSON.parse(JSON.stringify(ended)) as ChatState)).toEqual([]);
+  });
+
+  it("cuts a title nobody could listen to the end of", () => {
+    const wordy = `Run ${"a very long command ".repeat(40)}`;
+    const said = (state: ChatState) => chatAnnouncements(base, state)[0].text;
+    for (const [state, lead] of [
+      [ask(base, wordy), "Agent asks: "],
+      [tool(base, "c1", "failed", wordy), "Tool failed: "],
+      [addNotice(base, { status: "idle", title: wordy }), ""],
+    ] as const) {
+      const text = said(state);
+      expect(text.startsWith(`${lead}Run a very long command`)).toBe(true);
+      expect(text.length).toBeLessThanOrEqual(lead.length + 161);
+      expect(text.endsWith("…")).toBe(true);
+    }
+    const detailed = said(addNotice(base, { status: "failed", title: "Failed", detail: "x".repeat(5000) }));
+    expect(detailed).toBe(`Failed. ${"x".repeat(160)}…`);
+    // the summary keeps the whole title: the row that shows it cuts it to its width
+    expect(chatSummary(ask(base, wordy)).oldestQuestionTitle).toBe(wordy.trim());
   });
 
   it("says the first sentence of the reply as plain words of a length that can be listened to", () => {

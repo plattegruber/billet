@@ -106,13 +106,21 @@ const COPIED_MS = 1500;
 /** Clicks a controller has already answered, so one further out (a page-wide one around a shell's own) leaves them. */
 const answered = new WeakSet<Event>();
 
+export interface CopyHandlers {
+  /** Called with the text once it has been copied. */
+  onCopy?: (text: string) => void;
+  /** Copies the text, in place of the page's clipboard (a webview may refuse that one). Throw or reject: not copied. */
+  write?: (text: string) => void | Promise<void>;
+}
+
 /**
  * Make every copy button inside `root` work (one call can serve a whole page or transcript). A click on `[data-copy]`
  * copies the text of the nearest `[data-copy-source]`, then marks the button `data-copied` and names it "Copied" for
- * a moment. Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest one
- * answers the click and the others stay out of it. Returns a cleanup function.
+ * a moment. The text goes to the page's clipboard, or to `write` when there is one (read at every press, so it may
+ * come and go). Where the clipboard is unavailable or refuses, nothing happens. When roots are nested, the nearest
+ * one answers the click and the others stay out of it. Returns a cleanup function.
  */
-export function attachCopy(root: HTMLElement, on: { onCopy?: (text: string) => void } = {}): () => void {
+export function attachCopy(root: HTMLElement, on: CopyHandlers = {}): () => void {
   const pending = new Map<Element, { timer: ReturnType<typeof setTimeout>; label: string | null }>();
   let live = true;
   const restore = (button: Element) => {
@@ -138,10 +146,12 @@ export function attachCopy(root: HTMLElement, on: { onCopy?: (text: string) => v
     answered.add(e);
     const text = sourceOf(button)?.textContent;
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
-    if (text === null || text === undefined || typeof clipboard?.writeText !== "function") return;
+    const write =
+      on.write ?? (typeof clipboard?.writeText === "function" ? (t: string) => clipboard.writeText(t) : null);
+    if (text === null || text === undefined || !write) return;
     let written: Promise<void>;
     try {
-      written = Promise.resolve(clipboard.writeText(text));
+      written = Promise.resolve(write(text));
     } catch {
       return;
     }

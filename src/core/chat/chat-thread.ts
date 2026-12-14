@@ -43,6 +43,8 @@ const ROW_AUTHOR = "flex min-w-0 items-center gap-2 pt-2 first:pt-0";
 /** A notice's words are the agent's or an error's: kept whole, broken rather than let out of the column. */
 const NOTICE = "[&_[data-part=title]]:wrap-anywhere [&_[data-part=detail]]:wrap-anywhere";
 const AGENT = "Agent";
+/** How many rows may arrive in one step and still each enter (`animate-enter`): more than this is not a row arriving. */
+const ENTER_MAX = 12;
 
 /** Form mistakes of a thread: by question id, then by field key. What `chatThread` takes as `errors`. */
 export type ChatErrors = Record<string, Record<string, string>>;
@@ -103,6 +105,42 @@ const same = (a: readonly unknown[], b: readonly unknown[]): boolean => {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 };
+
+/* ── one transcript, or another in its place ── */
+
+/** The reader's words as a message opens with them. They are never rewritten: a message only ever adds to them. */
+function opening(item: ChatMessage): string | undefined {
+  const first = Array.isArray(item.parts) ? item.parts[0] : undefined;
+  return first?.type === "text" && typeof first.text === "string" ? first.text : undefined;
+}
+
+/**
+ * Pure helper: whether `next` is the transcript `prev` a step later, rather than another transcript put in its place
+ * (the chat was reset, a stored session was loaded, another store was handed in). A transcript only grows: every item
+ * of `prev` is still in its place and is the same thing (a message from the same side, the reader's own words
+ * unchanged; the same tool call; the same question; the same notice). Ids alone do not tell: every session counts
+ * its ids from one. When it is another transcript, nothing in it has just happened: forget what was held for the old
+ * one (`errors`, `expanded`), and mount the thread anew or draw it under another `idPrefix`, so no field is reused.
+ */
+export function chatContinues(prev: ChatItem[], next: ChatItem[]): boolean {
+  if (!Array.isArray(prev) || !Array.isArray(next) || next.length < prev.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    const was = prev[i];
+    const now = next[i];
+    if (was === now) continue;
+    if (typeof was !== "object" || was === null || typeof now !== "object" || now === null) return false;
+    if (was.id !== now.id || was.kind !== now.kind) return false;
+    if (was.kind === "message") {
+      const to = now as ChatMessage;
+      if (was.from !== to.from) return false;
+      const words = was.from === "user" ? opening(was) : undefined;
+      if (words !== undefined && opening(to)?.startsWith(words) !== true) return false;
+    } else if (was.kind === "tool") {
+      if (was.toolCallId !== (now as ChatTool).toolCallId) return false;
+    } else if (was.kind !== "thought" && was.title !== (now as ChatQuestion | ChatNotice).title) return false;
+  }
+  return true;
+}
 
 /* ── where each item goes ── */
 
@@ -387,7 +425,8 @@ const ACTIVITY = h(
  * - While `turn` is `running` and nothing else shows work (no live text, no running tool) and nothing waits on the
  *   reader, a last row `data-item="activity"` holds the cursor. With no items and no turn: the `empty` state.
  * - With a `cache`, a row whose item and surroundings did not change is the identical VNode as last time, the same
- *   props give the identical root, and rows that arrive after the first call enter once (`animate-enter`).
+ *   props give the identical root, and rows that arrive after the first call enter once (`animate-enter`): a few at
+ *   a time, in the transcript that was there (`chatContinues`). Another transcript in its place is drawn from nothing.
  */
 export function chatThread(props: ChatThreadProps): VNode {
   const { items, turn, agent, label, level, idPrefix, errors, expanded, empty, loading, cache } = props;
@@ -407,7 +446,18 @@ export function chatThread(props: ChatThreadProps): VNode {
   }
   const at: Drawing = { props, layout: arrange(items), running: turn === "running" };
   const { layout } = at;
-  const fresh = memory !== undefined && memory.drawn && loading !== true;
+  let fresh = memory !== undefined && memory.drawn && loading !== true;
+  // another transcript in place of the one drawn last time: none of its rows has just arrived, and a row that
+  // happens to have the id of an old one is not that row
+  const before = memory?.last?.props[0] as ChatItem[] | undefined;
+  const replaced = before !== undefined && before !== items && !chatContinues(before, items);
+  if (replaced) fresh = false;
+  if (memory && fresh) {
+    // rows arrive a few at a time; a screenful at once is a transcript being put in place, and does not enter
+    let arriving = 0;
+    for (const item of layout.top) if (!memory.rows.has(item.id) && ++arriving > ENTER_MAX) break;
+    if (arriving > ENTER_MAX) fresh = false;
+  }
   let remembered = 0;
   /**
    * The row for `key`: the one drawn last time while what it reads is unchanged. `item` is what it is drawn from, `a`
@@ -429,7 +479,7 @@ export function chatThread(props: ChatThreadProps): VNode {
       return known.node;
     }
     // a row keeps how it arrived: drawn again, it is still the same element
-    const enter = known ? known.enter : fresh;
+    const enter = known && !replaced ? known.enter : fresh;
     const node = draw(at, item, enter, key);
     memory.rows.set(key, { item, a, b, deps, node, enter, used: memory.calls, epoch: memory.epoch });
     return node;
@@ -518,8 +568,10 @@ export function questionCard(root: ParentNode, questionId: string): HTMLElement 
   return null;
 }
 
-const COPIED_MS = 1500;
 const isCoarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches === true;
+/** A control text is typed into: focus on it raises the keyboard of a phone over what the reader is looking at. */
+const TYPED =
+  "textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset])";
 
 /**
  * Make a transcript drawn by `chatThread` work. One call serves everything inside `root`, including what is drawn
@@ -533,10 +585,11 @@ const isCoarse = () => typeof matchMedia === "function" && matchMedia("(pointer:
  * - Copy buttons copy (`attachCopy`). With `onCopy`, the text is handed to it instead of the page's clipboard.
  * - "Show all" (`[data-expand]`) reports `onExpand(itemId)`.
  * - Focus is never left on nothing. After the reader answers from inside a card, it goes to the first control of
- *   the next open question, else to the `composer` (not where the pointer is a finger: that would raise the
- *   keyboard), else to the line the question left behind. When the card that holds focus ends some other way (the
- *   agent withdrew it, the turn ended), focus goes to that line. When "Show all" goes away under it, focus goes to
- *   the row it opened from. Focus is never moved because a question appeared, and never while it is somewhere else.
+ *   the next open question, else to the `composer`, else to the line the question left behind (where the pointer is a
+ *   finger, a field or the composer is passed over: focus there would raise the keyboard). When the card that holds
+ *   focus ends some other way (the agent withdrew it, the turn ended), focus goes to that line. When "Show all" goes
+ *   away under it, focus goes to the row it opened from. Focus is never moved because a question appeared, and never
+ *   while it is somewhere else.
  *
  * Returns a cleanup function.
  */
@@ -604,9 +657,12 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
     const card = questionCard(root, id);
     let target: HTMLElement | null = null;
     if (mine) {
+      const coarse = isCoarse();
       const next = on.items().find((item) => isOpenQuestion(item) && item.id !== id);
       const nextCard = next && questionCard(root, next.id);
-      target = (nextCard && questionControl(nextCard)) || (isCoarse() ? null : (on.composer?.() ?? null));
+      const control = nextCard ? questionControl(nextCard) : null;
+      // under a finger, nothing that takes typed text is focused for the reader: not a field, not the composer
+      target = coarse ? (control && !control.matches(TYPED) ? control : null) : control || (on.composer?.() ?? null);
     }
     target ??= card && (card.querySelector<HTMLElement>("[data-part=outcome]") ?? questionControl(card));
     target?.focus();
@@ -644,44 +700,6 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
     },
   });
 
-  /* copy, with the app's own way of copying */
-
-  const copied = new Map<Element, { timer: ReturnType<typeof setTimeout>; label: string | null }>();
-  const uncopy = (button: Element) => {
-    const was = copied.get(button);
-    if (!was) return;
-    clearTimeout(was.timer);
-    copied.delete(button);
-    button.removeAttribute("data-copied");
-    if (was.label === null) button.removeAttribute("aria-label");
-    else button.setAttribute("aria-label", was.label);
-  };
-  const copy = (button: Element, write: NonNullable<ChatHandlers["onCopy"]>) => {
-    let source: Element | null = null;
-    // the closest ancestor that holds a source: the button's own block
-    for (let scope = button.parentElement; scope && !source; scope = scope === root ? null : scope.parentElement)
-      source = scope.matches("[data-copy-source]") ? scope : scope.querySelector("[data-copy-source]");
-    const text = source?.textContent;
-    if (text === null || text === undefined) return;
-    let written: Promise<void>;
-    try {
-      written = Promise.resolve(write(text));
-    } catch {
-      return;
-    }
-    written.then(
-      () => {
-        if (!live) return;
-        const label = copied.has(button) ? copied.get(button)!.label : button.getAttribute("aria-label");
-        clearTimeout(copied.get(button)?.timer);
-        button.setAttribute("data-copied", "");
-        button.setAttribute("aria-label", "Copied");
-        copied.set(button, { label, timer: setTimeout(() => uncopy(button), COPIED_MS) });
-      },
-      () => {},
-    );
-  };
-
   /* presses */
 
   const click = (e: MouseEvent) => {
@@ -698,13 +716,8 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
       if (back) frame(() => frame(() => void (!more.isConnected && adrift() && back.isConnected && back.focus())));
       return;
     }
-    const button = inRoot("[data-copy]");
-    if (button) {
-      if (!on.onCopy) return; // the page's clipboard: `attachCopy`, below
-      // the app copies: the controller for the page's clipboard, here and further out, stays out of it
-      e.stopImmediatePropagation();
-      return copy(button, (text) => on.onCopy!(text));
-    }
+    // a copy button is `attachCopy`'s, below
+    if (inRoot("[data-copy]")) return;
     const link = inRoot<HTMLAnchorElement>("a[href]");
     if (!link || !on.onOpen || e.defaultPrevented || e.button !== 0) return;
     if ((link.getAttribute("href") ?? "").startsWith("#")) return;
@@ -734,8 +747,12 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
   root.addEventListener("change", edit);
   root.addEventListener("focusin", focusin);
   root.addEventListener("focusout", focusout);
-  // after `click`, so a press the app copies never reaches it
-  const offCopy = attachCopy(root);
+  const offCopy = attachCopy(root, {
+    // read when a button is pressed: without one, the page's clipboard is used
+    get write() {
+      return on.onCopy ? (text: string) => on.onCopy!(text) : undefined;
+    },
+  });
   return () => {
     live = false;
     observer?.disconnect();
@@ -744,7 +761,6 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
       else clearTimeout(handle);
     }
     frames.clear();
-    [...copied.keys()].forEach(uncopy);
     offQuestions();
     offCopy();
     root.removeEventListener("click", click);

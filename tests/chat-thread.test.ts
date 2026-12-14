@@ -26,6 +26,7 @@ import {
 import { ANSWER_GUARD_MS } from "../src/core/chat/chat-question";
 import {
   attachChat,
+  chatContinues,
   chatThread,
   createThreadCache,
   openErrors,
@@ -37,6 +38,7 @@ import {
   type ChatHandlers,
   type ChatThreadProps,
 } from "../src/core/chat/chat-thread";
+import { attachCopy } from "../src/core/ui/code-block";
 import type { SchemaField } from "../src/core/ui/schema-fields";
 import { toHtml, type VChild, type VNode } from "../src/core/vnode";
 import { render } from "../src/react/view";
@@ -189,6 +191,30 @@ describe("chatThread: the list", () => {
     expect(text(rowOf(view, "n3"))).toBe("Idle: Notice");
     expect(() => thread(undefined as unknown as ChatItem[])).not.toThrow();
     expect(() => toHtml(view)).not.toThrow();
+  });
+
+  it("keeps every row's key its own when an id reads like a key the thread makes", () => {
+    // only a hand-made transcript has such ids; a renderer must still never see one key twice
+    const odd = [message("author:m3", "One"), user("m2", "Go"), message("m3", "Two"), message("empty", "Three")];
+    const cache = createThreadCache();
+    const view = chatThread({ items: odd, turn: "idle", idPrefix: P, cache });
+    const keys = rows(view).map((row) => row.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.filter((key) => key === "author:m3")).toHaveLength(1);
+    expect(shape(view).filter((name) => name.startsWith("message:"))).toEqual([
+      "message:author:m3",
+      "message:m2",
+      "message:m3",
+      "message:empty",
+    ]);
+    // and its memory does not take one row for the other
+    expect(chatThread({ items: [...odd], turn: "idle", idPrefix: P, cache })).toBe(view);
+    expect(toHtml(view)).toBe(toHtml(chatThread({ items: odd, turn: "idle", idPrefix: P })));
+    for (const id of ["activity", "empty"]) {
+      const running = chatThread({ items: [user(id, "Go")], turn: "running", idPrefix: P });
+      const all = rows(running).map((row) => row.key);
+      expect(new Set(all).size).toBe(all.length);
+    }
   });
 
   it("writes out marks that would reorder a notice or the agent's name", () => {
@@ -766,7 +792,7 @@ describe("chatThread: what it remembers", () => {
     state = appendChunk(state, "agent", { type: "text", text: " grows" }, { messageId: "last" });
     started = performance.now();
     const after = draw(state, { cache });
-    const warm = performance.now() - started;
+    let warm = performance.now() - started;
 
     expect(after).not.toBe(before);
     expect(rows(after)).toHaveLength(rows(before).length);
@@ -777,6 +803,13 @@ describe("chatThread: what it remembers", () => {
     expect(text(rows(after)[last])).toBe("The last answer grows");
     expect(draw(state, { cache })).toBe(after);
     if (n >= 500) {
+      // one drawing can be held up by anything (a collection, a busy machine): the best of a few is what it costs
+      for (let i = 0; i < 8; i++) {
+        state = appendChunk(state, "agent", { type: "text", text: " on" }, { messageId: "last" });
+        started = performance.now();
+        draw(state, { cache });
+        warm = Math.min(warm, performance.now() - started);
+      }
       // the cost is the tail's, not the transcript's (generous: the first drawing is some hundred times dearer)
       expect(warm).toBeLessThan(cold / 4);
       expect(warm).toBeLessThan(100);
@@ -865,6 +898,32 @@ describe("chatThread: what it remembers", () => {
     expect(rows(again)[3]).toBe(rows(running)[3]);
     const back = chatThread({ items, turn: "idle", idPrefix: P, cache });
     expect(redrawn(idle, back)).toEqual([]);
+  });
+
+  it("hands back the very list when no row changed, so a renderer has nothing to compare", () => {
+    const items = [user("m1", "Go"), tool("t2"), question("q3")];
+    const cache = createThreadCache();
+    const first = chatThread({ items, turn: "idle", idPrefix: P, cache, label: "Conversation" });
+    expect(chatThread({ items, turn: "idle", idPrefix: P, cache, label: "Conversation" })).toBe(first);
+    // a copy of the list, a turn word that shows nothing else, sets that hold nothing for these rows
+    const same = chatThread({
+      items: [...items],
+      turn: "done",
+      idPrefix: P,
+      cache,
+      label: "Conversation",
+      expanded: new Set(["m9"]),
+      errors: { q9: { name: "Needed" } },
+    });
+    expect(same).toBe(first);
+    // what the list itself reads makes a new list of the same rows
+    const named = chatThread({ items, turn: "idle", idPrefix: P, cache, label: "Other" });
+    expect(named).not.toBe(first);
+    expect(rows(named)).toEqual(rows(first));
+    rows(named).forEach((row, i) => expect(row).toBe(rows(first)[i]));
+    const styled = chatThread({ items, turn: "idle", idPrefix: P, cache, label: "Other", class: "gap-8" });
+    expect(styled).not.toBe(named);
+    expect(classes(styled)).toContain("gap-8");
   });
 
   it("draws text that was arriving again when the turn stops under it, at the top level and inside a tool", () => {
@@ -997,6 +1056,75 @@ describe("chatThread: what it remembers", () => {
       expect(rowOf(anew, "m2")).not.toBe(rowOf(live, "m2"));
     });
 
+    it("do not enter when another transcript is put in place of the one that was drawn", () => {
+      // two sessions count their ids from one: the second holds ids the first had, and more
+      const one = [user("m1", "Fix the build"), message("m2", "On it.")];
+      const other = [user("m1", "Write the notes"), message("m2", "Here."), tool("t3"), message("m4", "Done.")];
+      const cache = createThreadCache();
+      chatThread({ items: one, turn: "idle", idPrefix: P, cache });
+      const arrived = chatThread({ items: [...one, message("m3", "More.")], turn: "idle", idPrefix: P, cache });
+      expect(entering(arrived)).toEqual(["m3"]);
+      const swapped = chatThread({ items: other, turn: "idle", idPrefix: P, cache });
+      expect(entering(swapped)).toEqual([]);
+      // nothing of the old transcript is left in it: it is drawn as a thread that never saw the other
+      expect(toHtml(swapped)).toBe(toHtml(chatThread({ items: other, turn: "idle", idPrefix: P })));
+      // an id that entered in the old one does not enter again as something else
+      const again = chatThread({
+        items: [user("m1", "A third"), message("m2", "x"), message("m3", "y")],
+        turn: "idle",
+        idPrefix: P,
+        cache,
+      });
+      expect(entering(again)).toEqual([]);
+      // and from there on rows arrive as they always do
+      const on = chatThread({
+        items: [user("m1", "A third"), message("m2", "x"), message("m3", "y"), tool("t4")],
+        turn: "idle",
+        idPrefix: P,
+        cache,
+      });
+      expect(entering(on)).toEqual(["t4"]);
+    });
+
+    it("a row of the new transcript does not take over how the old row with its id arrived", () => {
+      const one = [user("m1", "Fix the build"), message("m2", "On it.")];
+      const cache = createThreadCache();
+      chatThread({ items: one, turn: "idle", idPrefix: P, cache });
+      const arrived = chatThread({ items: [...one, message("m3", "More.")], turn: "idle", idPrefix: P, cache });
+      expect(entering(arrived)).toEqual(["m3"]);
+      // straight to a session that has an m3 of its own, and a tool where the other had a message
+      const other = [user("m1", "Write the notes"), tool("m2"), message("m3", "Here they are.")];
+      const swapped = chatThread({ items: other, turn: "idle", idPrefix: P, cache });
+      expect(entering(swapped)).toEqual([]);
+      expect(toHtml(swapped)).toBe(toHtml(chatThread({ items: other, turn: "idle", idPrefix: P })));
+      // drawn again, it still has not arrived
+      const again = chatThread({ items: [...other], turn: "idle", idPrefix: P, cache });
+      expect(entering(again)).toEqual([]);
+    });
+
+    it("do not enter by the screenful: a dozen rows at once arrive, more are a transcript being put in place", () => {
+      const many = (n: number) => Array.from({ length: n }, (_, i) => message(`m${i + 2}`, `Row ${i}`));
+      const first = [user("m1", "Go")];
+      const few = createThreadCache();
+      chatThread({ items: first, turn: "idle", idPrefix: P, cache: few });
+      const twelve = chatThread({ items: [...first, ...many(12)], turn: "idle", idPrefix: P, cache: few });
+      expect(entering(twelve)).toHaveLength(13); // the agent's name and its twelve rows
+      const lot = createThreadCache();
+      chatThread({ items: first, turn: "idle", idPrefix: P, cache: lot });
+      expect(entering(chatThread({ items: [...first, ...many(13)], turn: "idle", idPrefix: P, cache: lot }))).toEqual(
+        [],
+      );
+      // a stored transcript put into an empty chat
+      const empty = createThreadCache();
+      chatThread({ items: [], turn: "idle", idPrefix: P, cache: empty });
+      const restored = chatThread({ items: [...first, ...many(40)], turn: "idle", idPrefix: P, cache: empty });
+      expect(entering(restored)).toEqual([]);
+      // the first message of an empty chat still enters
+      const one = createThreadCache();
+      chatThread({ items: [], turn: "idle", idPrefix: P, cache: one });
+      expect(entering(chatThread({ items: first, turn: "running", idPrefix: P, cache: one }))).toEqual(["m1"]);
+    });
+
     it("forgets a row whose item is gone: brought back, it is a new row", () => {
       const cache = createThreadCache();
       const kept = user("m1", "Go");
@@ -1008,6 +1136,85 @@ describe("chatThread: what it remembers", () => {
       expect(rowOf(back, "m2")).not.toBe(rowOf(first, "m2"));
       expect(entering(back)).toEqual(["author", "m2"]);
     });
+  });
+});
+
+describe("chatContinues", () => {
+  let state = startTurn(createChatState(), 1, [{ type: "text", text: "Fix the build" }]);
+  state = appendChunk(state, "thought", { type: "text", text: "Hm." }, { messageId: "a" });
+  state = appendChunk(state, "agent", { type: "text", text: "Looking" }, { messageId: "a" });
+  state = upsertTool(state, { toolCallId: "c1", title: "Run npm test", toolKind: "execute", status: "running" });
+  state = openQuestion(state, { title: "Allow npm test?", ask: { type: "options", options: allow } });
+  const questionId = state.items[state.items.length - 1].id;
+  const base = state;
+
+  it.each<[string, (from: ChatState) => ChatState]>([
+    ["nothing", (from) => from],
+    ["a chunk of text", (from) => appendChunk(from, "agent", { type: "text", text: " at it." }, { messageId: "a" })],
+    ["a thought going on", (from) => appendChunk(from, "thought", { type: "text", text: " So." }, { messageId: "a" })],
+    ["a new message", (from) => appendChunk(from, "agent", { type: "text", text: "Next." }, { messageId: "b" })],
+    [
+      "a tool reporting",
+      (from) => upsertTool(from, { toolCallId: "c1", status: "failed", title: "Run npm test -- x" }),
+    ],
+    [
+      "a question answered",
+      (from) => settleQuestion(from, questionId, "answered", { type: "option", optionId: "yes" }),
+    ],
+    ["the turn ending", (from) => endTurn(from, 1, { kind: "stop", reason: "end_turn" })],
+    ["the turn refused", (from) => endTurn(from, 1, { kind: "stop", reason: "refusal" })],
+    [
+      "the turn stopped, and the next begun",
+      (from) =>
+        startTurn(endTurn(from, 1, { kind: "stop", reason: "cancelled" }), 2, [{ type: "text", text: "Again" }]),
+    ],
+  ])("is true for %s", (_name, step) => {
+    const next = step(base);
+    expect(chatContinues(base.items, next.items)).toBe(true);
+    // and with every object made anew, as a state that went through JSON would be
+    expect(chatContinues(base.items, JSON.parse(JSON.stringify(next.items)) as ChatItem[])).toBe(true);
+  });
+
+  it("is true from an empty transcript to anything", () => {
+    expect(chatContinues([], base.items)).toBe(true);
+    expect(chatContinues([], [])).toBe(true);
+  });
+
+  const edit = (index: number, change: Partial<ChatItem>): ChatItem[] =>
+    base.items.map((item, i) => (i === index ? ({ ...item, ...change } as ChatItem) : item));
+  it.each<[string, ChatItem[]]>([
+    ["a shorter one", base.items.slice(0, -1)],
+    ["an empty one", []],
+    ["one whose first prompt is another", edit(0, { parts: [{ type: "text", text: "Write the notes" }] })],
+    ["one where the reader's words were cut", edit(0, { parts: [{ type: "text", text: "Fix" }] })],
+    ["one where a message is from the other side", edit(2, { from: "user" })],
+    ["one with another tool call under the same id", edit(3, { toolCallId: "other" })],
+    ["one with another question under the same id", edit(4, { title: "Allow rm -rf?" })],
+    ["one with another kind of thing under the same id", edit(1, { kind: "notice", status: "idle", title: "Hm." })],
+    ["one whose ids differ", base.items.map((item) => ({ ...item, id: `x${item.id}` }))],
+    ["one in another order", [base.items[1], base.items[0], ...base.items.slice(2)]],
+    ["one with a hole where an item was", [null as unknown as ChatItem, ...base.items.slice(1)]],
+  ])("is false for %s", (_name, next) => {
+    expect(chatContinues(base.items, next)).toBe(false);
+  });
+
+  it("tells two notices apart by what they say, and lets the agent's own text change", () => {
+    const noticed = [...base.items, notice("n9", { title: "Stopped" })];
+    expect(chatContinues(noticed, [...base.items, notice("n9", { title: "Stopped" })])).toBe(true);
+    expect(chatContinues(noticed, [...base.items, notice("n9", { title: "Connection lost" })])).toBe(false);
+    // an app may rewrite what the agent said (its own backend, a correction): that is still the same transcript
+    expect(chatContinues(base.items, edit(2, { parts: [{ type: "text", text: "Rewritten" }] }))).toBe(true);
+    expect(chatContinues(base.items, edit(1, { text: "Other" }))).toBe(true);
+    // a reader's message that opens with a picture has no words to compare
+    const picture = [user("m1", "", { parts: [{ type: "image", src: "data:image/png;base64,AAAA" }] })];
+    expect(chatContinues(picture, [{ ...picture[0] }])).toBe(true);
+  });
+
+  it("lives with anything", () => {
+    for (const junk of [null, undefined, 5, "x", {}])
+      expect(chatContinues(junk as unknown as ChatItem[], junk as unknown as ChatItem[])).toBe(false);
+    const odd = [{ kind: "message", id: "m1", from: "user" } as ChatItem];
+    expect(chatContinues(odd, [{ ...odd[0] }])).toBe(true);
   });
 });
 
@@ -1286,6 +1493,10 @@ describe("attachChat", () => {
       expect(press(below).defaultPrevented).toBe(false);
       expect(press(docs, { button: 1 }).defaultPrevented).toBe(false);
       expect(onOpen).toHaveBeenCalledTimes(1);
+      // a press something nearer has already dealt with is not opened a second time
+      docs.addEventListener("click", (e) => e.preventDefault(), { once: true });
+      expect(press(docs).defaultPrevented).toBe(true);
+      expect(onOpen).toHaveBeenCalledTimes(1);
     });
 
     it("leaves links to the browser when there is no onOpen, and reads the handler when the press comes", () => {
@@ -1404,6 +1615,22 @@ describe("attachChat", () => {
       expect(writeText).not.toHaveBeenCalled();
     });
 
+    it("lets the press go on to whoever else listens, and a controller further out does not copy it again", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      const onCopy = vi.fn();
+      const at = page("react", fenced(), { onCopy });
+      // a page-wide controller around the chat, and a listener of the app's own
+      cleanups.push(attachCopy(document.body));
+      const heard = vi.fn();
+      at.host.addEventListener("click", heard);
+      at.list.querySelector<HTMLElement>("[data-copy]")!.click();
+      await settle();
+      expect(onCopy.mock.calls).toEqual([["npm test\n"]]);
+      expect(writeText).not.toHaveBeenCalled();
+      expect(heard).toHaveBeenCalledTimes(1);
+    });
+
     it("puts the button back as it was when it is taken off while the button says Copied", async () => {
       const at = page("react", fenced(), { onCopy: () => {} });
       const copy = at.list.querySelector<HTMLElement>("[data-copy]")!;
@@ -1461,6 +1688,18 @@ describe("attachChat", () => {
       frames();
       expect(document.activeElement).toBe(at.composer);
     });
+
+    it("does not fetch back a reader who went somewhere else before the row was drawn again", () => {
+      const at = page("react", long());
+      at.list.querySelector("details")!.open = true;
+      const more = at.list.querySelector<HTMLElement>("[data-expand]")!;
+      more.focus();
+      more.click();
+      expect(more.isConnected).toBe(false);
+      at.composer.focus();
+      frames();
+      expect(document.activeElement).toBe(at.composer);
+    });
   });
 
   describe("focus", () => {
@@ -1503,6 +1742,64 @@ describe("attachChat", () => {
       expect(document.activeElement).toBe(line);
       expect(line.getAttribute("tabindex")).toBe("-1");
     });
+
+    it.each<Renderer>(["react", "svelte"])(
+      "under a finger, does not put focus in a field of the next question (%s)",
+      async (renderer) => {
+        vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("coarse") }));
+        let state = startTurn(createChatState(), 1, []);
+        state = ask(state, "Allow the first?");
+        const first = lastId(state);
+        state = ask(state, "Allow the second?");
+        const second = lastId(state);
+        state = openQuestion(state, { title: "Name the branch", ask: { type: "form", fields: [nameField] } });
+        const form = lastId(state);
+        const at = page(renderer, state);
+        wait();
+        // the next question is a stack of buttons: focus goes on to it, as with a keyboard
+        const allowed = at.button("Allow", at.card(first));
+        allowed.focus();
+        allowed.click();
+        frames();
+        await settle();
+        expect(document.activeElement).toBe(questionControl(at.card(second)));
+        wait();
+        // the next one opens with a text field: focus there would raise the keyboard over it
+        (document.activeElement as HTMLElement).click();
+        frames();
+        await settle();
+        expect(at.answers.map(([id]) => id)).toEqual([first, second]);
+        expect(at.card(form).contains(document.activeElement)).toBe(false);
+        expect(document.activeElement).toBe(at.card(second).querySelector("[data-part=outcome]"));
+      },
+    );
+
+    it.each<Renderer>(["react", "svelte"])(
+      "with a keyboard, goes on into the field of the next question, then to the composer (%s)",
+      async (renderer) => {
+        let state = startTurn(createChatState(), 1, []);
+        state = ask(state, "Allow the first?");
+        const first = lastId(state);
+        state = openQuestion(state, { title: "Name the branch", ask: { type: "form", fields: [nameField] } });
+        const form = lastId(state);
+        const at = page(renderer, state);
+        wait();
+        const allowed = at.button("Allow", at.card(first));
+        allowed.focus();
+        allowed.click();
+        frames();
+        await settle();
+        const input = at.card(form).querySelector<HTMLInputElement>("input")!;
+        expect(document.activeElement).toBe(input);
+        wait();
+        input.value = "fix/it";
+        at.card(form).querySelector<HTMLFormElement>("form")!.requestSubmit();
+        frames();
+        await settle();
+        expect(at.answers[1]).toEqual([form, { type: "form", values: { name: "fix/it" } }]);
+        expect(document.activeElement).toBe(at.composer);
+      },
+    );
 
     it("goes to the line the question left when there is no composer", () => {
       const { state, ids } = asking(1);
@@ -1617,6 +1914,23 @@ describe("attachChat", () => {
       expect(document.activeElement).toBe(at.card(ids[0]).querySelector("[data-part=outcome]"));
     });
 
+    it("does not put focus back on a control that lost it without a word, when the transcript changes", async () => {
+      // a browser takes focus off a control that is disabled or hidden under it, and tells nobody
+      const { state, ids } = asking(1);
+      const at = page("react", state);
+      const reject = at.button("Reject", at.card(ids[0]));
+      reject.focus();
+      reject.addEventListener("focusout", (e) => e.stopPropagation(), { once: true });
+      reject.blur();
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      at.set(appendChunk(at.state, "agent", { type: "text", text: "More. " }, { messageId: "m" }));
+      await settle();
+      frames();
+      expect(reject.isConnected).toBe(true);
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it("leaves focus where it is while the transcript grows around the card that holds it", async () => {
       const { state, ids } = asking(1);
       const at = page("react", state);
@@ -1643,6 +1957,8 @@ describe("attachChat", () => {
       const list = host.querySelector<HTMLElement>("ol")!;
       const added = vi.spyOn(list, "addEventListener");
       const removed = vi.spyOn(list, "removeEventListener");
+      const observed = vi.spyOn(MutationObserver.prototype, "observe");
+      const unobserved = vi.spyOn(MutationObserver.prototype, "disconnect");
       const before = vi.getTimerCount();
       const onAnswer = vi.fn();
       const onOpen = vi.fn();
@@ -1654,6 +1970,10 @@ describe("attachChat", () => {
       expect(pairs(removed.mock.calls)).toHaveLength(added.mock.calls.length);
       for (const pair of pairs(added.mock.calls)) expect(pairs(removed.mock.calls)).toContainEqual(pair);
       expect(vi.getTimerCount()).toBe(before);
+      // and stops watching the list
+      expect(observed.mock.calls.length).toBeGreaterThan(0);
+      expect(observed.mock.calls.every(([node]) => node === list)).toBe(true);
+      for (const observer of observed.mock.contexts) expect(unobserved.mock.contexts.includes(observer)).toBe(true);
 
       [...list.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Allow")!.click();
       expect(onAnswer).not.toHaveBeenCalled();

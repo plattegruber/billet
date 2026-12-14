@@ -72,7 +72,8 @@ export function menu({
         role: "menu",
         "aria-label": label,
         class: cn(
-          "absolute z-30 hidden min-w-44 animate-enter data-open:block rounded-sm border border-ink bg-surface p-1 shadow-plate",
+          // as wide as its longest item, up to what a narrow screen has: past that an item wraps rather than leaving the page
+          "absolute z-30 hidden w-max max-w-[min(24rem,calc(100vw-1rem))] min-w-44 animate-enter data-open:block rounded-sm border border-ink bg-surface p-1 shadow-plate",
           MENU_SIDE[side],
           align === "end" ? "right-0" : "left-0",
         ),
@@ -109,7 +110,7 @@ export function menu({
                   "stroke-width": 1.5,
                 }),
             ),
-          h("span", { class: "flex-1 whitespace-nowrap" }, item.label),
+          h("span", { class: "min-w-0 flex-1 break-words" }, item.label),
           item.kbd && h("kbd", { key: "kbd", class: KBD_CLASS }, item.kbd),
         ),
       ]),

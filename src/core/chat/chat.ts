@@ -16,7 +16,7 @@ import { statusGlyph, statusLamp } from "../ui/status-lamp";
 import { h, type VChild, type VNode } from "../vnode";
 import { isOpenQuestion, type ChatItem, type ChatOption, type ChatQuestion, type ChatState } from "./chat-model";
 import { planProgress } from "./chat-plan";
-import { questionCard, questionControl } from "./chat-thread";
+import { chatContinues, questionCard, questionControl } from "./chat-thread";
 
 /* ── classes ── */
 
@@ -36,6 +36,8 @@ export const CHAT = {
       "[&>[data-part=footer]]:items-stretch [&>[data-part=footer]]:py-2.5",
       // a narrow panel: the title keeps the first line, and what stands beside it wraps under it
       "[&>[data-part=header]]:flex-wrap [&>[data-part=header]]:gap-y-1",
+      // the title is the agent's to choose: one line of it, cut short rather than let out of the panel
+      "[&>[data-part=header]>[data-part=title]]:min-w-0 [&>[data-part=header]>[data-part=title]]:truncate",
       "[&>[data-part=header]>[data-part=actions]]:min-w-0 [&>[data-part=header]>[data-part=actions]]:flex-wrap",
       "[&>[data-part=header]>[data-part=actions]]:justify-end [&>[data-part=header]>[data-part=actions]]:gap-y-1",
       className,
@@ -87,6 +89,7 @@ export interface ChatSummary {
   questions: number;
   /** The question that has waited longest: the one the jump buttons go to. */
   oldestQuestionId: string | null;
+  /** Its title on one line, as the row above the composer shows it. */
   oldestQuestionTitle: string | null;
 }
 
@@ -100,6 +103,14 @@ const isStatus = (value: unknown): value is Status => typeof value === "string" 
 /** One line of someone else's words: marks that reorder letters written out, line breaks and runs of spaces closed up. */
 const line = (value: unknown): string =>
   typeof value === "string" ? showMarks(value).replace(/\s+/g, " ").trim() : "";
+/** Words kept to `max` characters and marked as cut: at a space where one is near, never inside a character. */
+function cut(words: string, max: number): string {
+  if (words.length <= max) return words;
+  const head = words.slice(0, max);
+  const whole = /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head;
+  const space = whole.lastIndexOf(" ");
+  return `${(space >= max / 2 ? whole.slice(0, space) : whole).trimEnd()}…`;
+}
 const amount = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
 
@@ -227,11 +238,14 @@ export interface ChatOptionMenu {
   id: string;
   /** The option's name ("Mode"): the menu's accessible context. */
   name: string;
-  /** The trigger's text: the current choice ("Code"), or the option's name when nothing is chosen. */
+  /** The trigger's text: the current choice ("Code"), or the option's name when nothing is chosen. Cut short when long. */
   label: string;
   /** One item per choice; an item's `id` is the choice's value. The current one is `checked`. */
   items: MenuItem[];
 }
+
+/** The longest a menu's trigger reads, in characters. */
+const TRIGGER_MAX = 28;
 
 /**
  * Pure helper: the session options a header offers as menus (the select options whose category is `mode` or
@@ -264,7 +278,8 @@ export function chatOptionMenus(options: ChatOption[]): ChatOptionMenu[] {
     }
     if (items.length === 0) continue;
     const name = line(option.label) || option.id;
-    menus.push({ id: option.id, name, label: current || name, items });
+    // the header has one line for it; the whole name stands in the menu, beside its tick
+    menus.push({ id: option.id, name, label: cut(current || name, TRIGGER_MAX), items });
   }
   return menus;
 }
@@ -296,7 +311,13 @@ export function chatAttention(summary: ChatSummary): VNode | null {
         "span",
         { "data-part": "label", class: "label text-ink-2" },
         "Waiting on you",
-        more > 0 && h("span", { key: "more", "data-part": "value", class: "num" }, ` +${formatNumber(more)} more`),
+        more > 0 && " ",
+        more > 0 &&
+          h(
+            "span",
+            { key: "more", "data-part": "value", class: "num whitespace-nowrap" },
+            `+${formatNumber(more)} more`,
+          ),
         h("span", { class: "sr-only" }, ": "),
       ),
       h("span", { "data-part": "title", class: "truncate text-sm text-ink" }, summary.oldestQuestionTitle ?? ""),
@@ -418,6 +439,10 @@ export interface ChatAnnouncement {
 }
 
 const SENTENCE_MAX = 160;
+/** Someone else's words at a length that can be listened to. */
+const brief = (words: string): string => cut(words, SENTENCE_MAX);
+/** What a question, a tool or a notice is called when it is said aloud. */
+const named = (value: unknown, fallback: string): string => brief(line(value)) || fallback;
 const flat = (node: VChild): string => (typeof node === "string" ? node : node.children.map(flat).join(""));
 /** The first paragraph, heading or list entry in drawn prose. */
 function firstProse(node: VChild): string | null {
@@ -441,47 +466,50 @@ function lastReply(items: ChatItem[]): string {
     // through the same reader as the transcript, so what is said is what is shown, without the markup
     const prose = line(firstProse(markdown({ text: written })) ?? "");
     const end = /[.!?](?=\s|$)/.exec(prose);
-    const sentence = end ? prose.slice(0, end.index + 1) : prose;
-    if (sentence.length <= SENTENCE_MAX) return sentence;
-    const cut = sentence.slice(0, SENTENCE_MAX);
-    return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), SENTENCE_MAX / 2)).trimEnd()}…`;
+    return brief(end ? prose.slice(0, end.index + 1) : prose);
   }
   return "";
 }
+
+/** The questions that wait on the reader now, each said as it would have been when it opened. */
+const asking = (items: ChatItem[]): ChatAnnouncement[] =>
+  items
+    .filter((item) => typeof item === "object" && item !== null && isOpenQuestion(item))
+    .map((item) => ({ text: `Agent asks: ${named(item.title, "Question")}`, level: "assertive" as const }));
 
 /**
  * Pure helper: what to say aloud for the step from one state to the next. A question that opened ("Agent asks: …",
  * assertive, one message each), a question the agent withdrew or that was cancelled under the reader, a page that
  * reported back, tools that failed (together, in one message), a notice (a turn that stopped early or failed), and a
  * turn that finished: "Agent finished." and the first sentence of its reply. Nothing for text as it arrives, for a
- * tool starting, for the plan, or for what the reader did themselves; nothing while history is replayed (when the
- * replay ends, only the questions still open are said), on the first state, or when the transcript was replaced. Agent-supplied words have direction marks written out.
+ * tool starting, for the plan, or for what the reader did themselves; nothing on the first state. While history is
+ * replayed nothing is said, and when the replay ends, or another transcript stands in place of the last one
+ * (`chatContinues`), only the questions still open are. Agent-supplied words have direction marks written out and
+ * are cut to a length that can be listened to.
  */
 export function chatAnnouncements(prev: ChatState | null | undefined, next: ChatState): ChatAnnouncement[] {
   if (!prev || prev === next || next.loading === true) return [];
   if (!Array.isArray(prev.items) || !Array.isArray(next.items)) return [];
   // The replay is over. What it brought is history, except a question that is still open: that one waits on the
   // reader now, and was not said while it was replayed.
-  if (prev.loading === true)
-    return next.items
-      .filter((item) => typeof item === "object" && item !== null && isOpenQuestion(item))
-      .map((item) => ({ text: `Agent asks: ${line(item.title) || "Question"}`, level: "assertive" as const }));
+  if (prev.loading === true) return asking(next.items);
   if (prev.items === next.items && prev.turn === next.turn) return [];
+  // another transcript altogether (the chat was reset, another session loaded): nothing in it just happened
+  if (next.seq < prev.seq || !chatContinues(prev.items, next.items)) return asking(next.items);
   const before = new Map<string, ChatItem>();
   for (const item of prev.items) if (typeof item === "object" && item !== null) before.set(item.id, item);
-  // another transcript altogether (the chat was reset or another session loaded): nothing in it just happened
-  if (next.seq < prev.seq) return [];
-  if (prev.items.length > 0 && !next.items.some((item) => before.has(item?.id))) return [];
 
   const out: ChatAnnouncement[] = [];
   const failed: string[] = [];
   let noticed = false;
+  // a turn that began and ended since the last state was read (a shell reads once a frame) has finished all the same
+  let began = false;
   for (const item of next.items) {
     if (typeof item !== "object" || item === null) continue;
     const was = before.get(item.id);
     if (was === item) continue;
     if (item.kind === "question") {
-      const title = line(item.title) || "Question";
+      const title = named(item.title, "Question");
       const old = was?.kind === "question" ? was : undefined;
       if (!old) {
         if (isOpenQuestion(item)) out.push({ text: `Agent asks: ${title}`, level: "assertive" });
@@ -496,21 +524,21 @@ export function chatAnnouncements(prev: ChatState | null | undefined, next: Chat
         out.push({ text: `Page finished: ${title}`, level: "polite" });
     } else if (item.kind === "tool") {
       if (item.status === "failed" && !(was?.kind === "tool" && was.status === "failed"))
-        failed.push(line(item.title) || "Tool call");
+        failed.push(named(item.title, "Tool call"));
     } else if (item.kind === "notice" && !was) {
-      const title = line(item.title) || "Notice";
-      const detail = line(item.detail);
+      const title = named(item.title, "Notice");
+      const detail = brief(line(item.detail));
       noticed = true;
       out.push({
         text: detail === "" ? title : `${title}. ${detail}`,
         level: item.status === "failed" ? "assertive" : "polite",
       });
-    }
+    } else if (item.kind === "message" && !was && item.from === "user" && typeof item.turn === "number") began = true;
   }
   if (failed.length === 1) out.push({ text: `Tool failed: ${failed[0]}`, level: "polite" });
   else if (failed.length > 1) out.push({ text: `${formatNumber(failed.length)} tools failed`, level: "polite" });
   // a turn that stopped early or failed has left a notice, which has just been said
-  if (prev.turn === "running" && next.turn !== "running" && !noticed) {
+  if ((prev.turn === "running" || began) && next.turn !== "running" && !noticed) {
     const reply = lastReply(next.items);
     out.push({ text: reply === "" ? "Agent finished." : `Agent finished. ${reply}`, level: "polite" });
   }

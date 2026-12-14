@@ -7,7 +7,7 @@ import { h, toHtml, type VNode } from "../src/core/vnode";
 import { agentCard } from "../src/core/ui/agent-card";
 import { buttonClass } from "../src/core/ui/button";
 import { CALLOUT, callout, calloutRole } from "../src/core/ui/callout";
-import { attachCopy, CODE_INLINE_CLASS, codeBlock } from "../src/core/ui/code-block";
+import { attachCopy, CODE_INLINE_CLASS, codeBlock, type CopyHandlers } from "../src/core/ui/code-block";
 import { cursor, CURSOR_CLASS } from "../src/core/ui/cursor";
 import { diff, diffLines, diffStat, type DiffHunk } from "../src/core/ui/diff";
 import { DISCLOSURE, disclosure, isSummaryPress } from "../src/core/ui/disclosure";
@@ -371,7 +371,7 @@ describe("codeBlock", () => {
 describe("attachCopy", () => {
   const stubClipboard = (writeText: (text: string) => unknown) =>
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  const setup = (on?: { onCopy?: (text: string) => void }) => {
+  const setup = (on?: CopyHandlers) => {
     const root = document.createElement("div");
     root.innerHTML =
       toHtml(codeBlock({ code: "first", copy: true })) + toHtml(codeBlock({ code: "second\nblock", copy: true }));
@@ -522,6 +522,85 @@ describe("attachCopy", () => {
     buttons[1].click();
     await settle();
     expect(outer.mock.calls).toEqual([["second\nblock"]]);
+  });
+  it("hands the text to `write` in place of the page's clipboard, and marks the button only when that worked", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    const write = vi.fn<(text: string) => void | Promise<void>>(() => Promise.resolve());
+    const onCopy = vi.fn();
+    const { buttons } = setup({ write, onCopy });
+    buttons[1].click();
+    await settle();
+    expect(write.mock.calls).toEqual([["second\nblock"]]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(buttons[1].getAttribute("aria-label")).toBe("Copied");
+    expect(onCopy.mock.calls).toEqual([["second\nblock"]]);
+    // one that returns nothing has copied too
+    write.mockImplementationOnce(() => undefined);
+    buttons[0].click();
+    await settle();
+    expect(buttons[0].hasAttribute("data-copied")).toBe(true);
+    expect(onCopy).toHaveBeenCalledTimes(2);
+  });
+  it("leaves the button alone when `write` rejects or throws, and never falls back to the clipboard", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    const write = vi.fn<(text: string) => void | Promise<void>>(() => Promise.reject(new Error("refused")));
+    const onCopy = vi.fn();
+    const { buttons } = setup({ write, onCopy });
+    buttons[0].click();
+    await settle();
+    write.mockImplementationOnce(() => {
+      throw new Error("refused");
+    });
+    expect(() => buttons[0].click()).not.toThrow();
+    await settle();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(buttons[0].hasAttribute("data-copied")).toBe(false);
+    expect(buttons[0].getAttribute("aria-label")).toBe("Copy");
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+  it("reads `write` when the button is pressed, and copies with it where the page has no clipboard at all", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const write = vi.fn();
+    const on: CopyHandlers = {};
+    const { buttons } = setup(on);
+    buttons[0].click();
+    await settle();
+    expect(buttons[0].hasAttribute("data-copied")).toBe(false);
+    on.write = write;
+    buttons[0].click();
+    await settle();
+    expect(write.mock.calls).toEqual([["first"]]);
+    expect(buttons[0].hasAttribute("data-copied")).toBe(true);
+    // and when it goes away again, the page's clipboard is asked
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    on.write = undefined;
+    buttons[1].click();
+    await settle();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls).toEqual([["second\nblock"]]);
+  });
+  it("a controller with `write` answers for its own blocks; one further out does not copy them again", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    const write = vi.fn();
+    const { root, buttons } = setup();
+    disposers.push(attachCopy(root.firstElementChild as HTMLElement, { write }));
+    // other listeners on the way up still hear the press
+    const heard = vi.fn();
+    document.body.addEventListener("click", heard);
+    disposers.push(() => document.body.removeEventListener("click", heard));
+    buttons[0].click();
+    await settle();
+    expect(write.mock.calls).toEqual([["first"]]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(heard).toHaveBeenCalledTimes(1);
+    buttons[1].click();
+    await settle();
+    expect(writeText.mock.calls).toEqual([["second\nblock"]]);
   });
   it("ignores clicks that are not on a copy button", async () => {
     const writeText = vi.fn(() => Promise.resolve());
