@@ -253,7 +253,7 @@ export function diff({ path: named, hunks, oldText, newText, context, label, cla
   const gutter = cn(GUTTER, GUTTER_WIDTH[Math.min(String(last).length, GUTTER_WIDTH.length - 1)]);
   return h(
     "div",
-    { class: cn("min-w-0 overflow-hidden rounded-sm border border-line bg-sunk", className) },
+    { class: cn("relative min-w-0 overflow-hidden rounded-sm border border-line bg-sunk", className) },
     h(
       "div",
       { "data-part": "header", class: "flex min-h-8 items-center gap-3 border-b border-line px-3" },
@@ -275,7 +275,7 @@ export function diff({ path: named, hunks, oldText, newText, context, label, cla
         tabindex: list.length ? 0 : undefined,
         // the ring is inset: the well clips anything drawn outside it
         class:
-          "num overflow-x-auto text-xs leading-5 outline-none [tab-size:4] focus-visible:focus-ring focus-visible:-outline-offset-2",
+          "relative num overflow-x-auto text-xs leading-5 outline-none [tab-size:4] focus-visible:focus-ring focus-visible:-outline-offset-2",
       },
       list.length === 0
         ? h(

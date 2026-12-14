@@ -233,6 +233,40 @@ describe("factoryFloor", () => {
   it("is deterministic: same data, same markup", () => {
     expect(html([{ id: "WO-1", at: "plan" }])).toBe(html([{ id: "WO-1", at: "plan" }]));
   });
+  it("holds every label inside its frame at any size: labels are drawn at a fixed size, the floor is not", () => {
+    /** Each label's box as drawn: the first rect of a group that holds a title. */
+    const labelBoxes = (node: VNode): [number, number, number, number][] => {
+      const out: [number, number, number, number][] = [];
+      const visit = (n: VNode) => {
+        const kids = n.children.filter((c): c is VNode => typeof c !== "string");
+        const rect = kids.find((c) => c.tag === "rect" && c.attrs.width !== undefined);
+        if (kids.some((c) => c.tag === "text" && c.key === "title") && rect) {
+          const [x, y, w, hgt] = ["x", "y", "width", "height"].map((k) => Number(rect.attrs[k]));
+          out.push([x, y, x + w, y + hgt]);
+        }
+        kids.forEach(visit);
+      };
+      visit(node);
+      return out;
+    };
+    for (const layout of ["line", "u"] as const)
+      for (const unit of [8, 13, 20, 32, 48]) {
+        const svg = isoScene(factoryFloor({ stations: stations.slice(0, 4), layout, unit }), "t");
+        const [minX, minY, width, height] = String(svg.attrs.viewBox).split(" ").map(Number);
+        const boxes = labelBoxes(svg);
+        expect(boxes, `${layout} at ${unit}`).toHaveLength(4);
+        for (const [x0, y0, x1, y1] of boxes) {
+          expect(x0, `${layout} at ${unit}: left`).toBeGreaterThanOrEqual(minX);
+          expect(y0, `${layout} at ${unit}: top`).toBeGreaterThanOrEqual(minY);
+          expect(x1, `${layout} at ${unit}: right`).toBeLessThanOrEqual(minX + width);
+          expect(y1, `${layout} at ${unit}: bottom`).toBeLessThanOrEqual(minY + height);
+        }
+      }
+  });
+  it("leaves the frame of a scene without labels as it was", () => {
+    const svg = isoScene({ extent: [4, 3, 2], label: "Box", parts: [isoBox({ at: [0, 0, 0], size: [1, 1, 1] })] }, "t");
+    expect(svg.attrs.viewBox).toBe("-99.1 -80.0 226.0 208.0");
+  });
 });
 
 describe("rover depth bands", () => {

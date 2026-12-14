@@ -34,6 +34,26 @@ export interface IsoPart {
    * (-1 = before them all). See `isoRover`, which shows one copy per position in the order that it passes through.
    */
   expand?: (objects: IsoBounds[]) => { after: number; part: IsoPart }[];
+  /**
+   * The box this part draws on screen, `[minX, minY, maxX, maxY]` in pixels, when it can reach past the scene's
+   * world extent: something drawn at a fixed size whatever the `unit`, such as a label. The scene widens its frame
+   * to hold it. Parts drawn in world units leave this out.
+   */
+  screen?: (ctx: IsoCtx) => ScreenBox;
+}
+
+/** A box on screen in pixels: `[minX, minY, maxX, maxY]`. */
+export type ScreenBox = [number, number, number, number];
+
+/** The union of the screen boxes of these parts and of the parts in their groups, or null when none has one. */
+function screenOf(parts: IsoChild[], ctx: IsoCtx): ScreenBox | null {
+  let box: ScreenBox | null = null;
+  for (const p of flatten(parts)) {
+    const b = p && p.screen?.(ctx);
+    if (!b || !b.every(Number.isFinite)) continue;
+    box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b;
+  }
+  return box;
 }
 
 /** A part's footprint on the ground: its far corner and its near corner. */
@@ -170,6 +190,8 @@ export function isoGroup({ at = [0, 0, 0], size = [0, 0], depth, key }: IsoGroup
     depth,
     key,
     render: (ctx) => h("g", null, renderParts(parts, { ...ctx, offset: add(ctx.offset, at) })),
+    screen: (ctx) =>
+      screenOf(parts, { ...ctx, offset: add(ctx.offset, at) }) ?? [Infinity, Infinity, -Infinity, -Infinity],
   };
 }
 
@@ -233,11 +255,14 @@ export function isoScene(
   id: string,
 ): VNode {
   const [w, d, hgt] = extent;
-  const minX = -d * ISO_COS * unit - padding;
-  const maxX = w * ISO_COS * unit + padding;
-  const minY = -hgt * unit - padding;
-  const maxY = (w + d) * ISO_SIN * unit + padding;
   const pid = id.replace(/[^a-zA-Z0-9_-]/g, "");
+  const ctx: IsoCtx = { unit, pid, offset: [0, 0, 0] };
+  // the world extent, widened to hold what is drawn at a fixed size (labels), with the same margin all round
+  const drawn = screenOf(parts, ctx);
+  const minX = Math.min(-d * ISO_COS * unit, drawn ? drawn[0] : Infinity) - padding;
+  const maxX = Math.max(w * ISO_COS * unit, drawn ? drawn[2] : -Infinity) + padding;
+  const minY = Math.min(-hgt * unit, drawn ? drawn[1] : Infinity) - padding;
+  const maxY = Math.max((w + d) * ISO_SIN * unit, drawn ? drawn[3] : -Infinity) + padding;
   return h(
     "svg",
     {
@@ -250,6 +275,6 @@ export function isoScene(
       "stroke-linecap": "round",
     },
     scenePatterns(pid),
-    renderParts(parts, { unit, pid, offset: [0, 0, 0] }),
+    renderParts(parts, ctx),
   );
 }

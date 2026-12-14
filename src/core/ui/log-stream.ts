@@ -32,7 +32,7 @@ const LOG_LEVEL: Record<NonNullable<LogLine["level"]>, { mark: string; tone: Ton
 /** Classes for the scrolling log container (`role="log"`, focusable). */
 export const logStreamClass = (className?: string) =>
   cn(
-    "num overflow-y-auto bg-sunk px-3 py-2 text-xs leading-5 text-ink-2 outline-none focus-visible:focus-ring",
+    "relative num overflow-y-auto bg-sunk px-3 py-2 text-xs leading-5 text-ink-2 outline-none focus-visible:focus-ring",
     className,
   );
 

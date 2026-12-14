@@ -453,16 +453,19 @@ export interface IsoLabelProps {
 
 /** A callout. Labels are drawn flat, facing the reader, above everything else: the drawing is isometric, the words never are. */
 export function isoLabel({ at, title, detail, status, rise = 26, side = "right", key }: IsoLabelProps): IsoPart {
+  const glyph = status ? 14 : 0;
+  const w = Math.max(title.length * 6.9, (detail?.length ?? 0) * 6.1) + 14 + glyph;
+  const hgt = detail ? 31 : 19;
+  /** Where the label's point and box are on screen: a fixed size in pixels, whatever the unit. */
+  const place = (ctx: IsoCtx) => {
+    const [ax, ay] = project(add(ctx.offset, at), ctx.unit);
+    return { ax, ay, bx: side === "right" ? ax : ax - w, by: ay - rise - hgt };
+  };
   return part(
     at,
     [0, 0],
     (ctx) => {
-      const [ax, ay] = project(add(ctx.offset, at), ctx.unit);
-      const glyph = status ? 14 : 0;
-      const w = Math.max(title.length * 6.9, (detail?.length ?? 0) * 6.1) + 14 + glyph;
-      const hgt = detail ? 31 : 19;
-      const bx = side === "right" ? ax : ax - w;
-      const by = ay - rise - hgt;
+      const { ax, ay, bx, by } = place(ctx);
       const tone: Tone = status ? STATUS_META[status].tone : "neutral";
       return h(
         "g",
@@ -494,7 +497,14 @@ export function isoLabel({ at, title, detail, status, rise = 26, side = "right",
           h("text", { key: "detail", x: bx + 9 + glyph, y: by + 25, class: "num fill-ink-2 text-[10px]" }, detail),
       );
     },
-    { layer: 1, key },
+    {
+      layer: 1,
+      key,
+      screen: (ctx) => {
+        const { ay, bx, by } = place(ctx);
+        return [bx, by, bx + w, ay + 2];
+      },
+    },
   );
 }
 

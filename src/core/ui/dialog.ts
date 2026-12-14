@@ -33,7 +33,7 @@ export const DIALOG = {
   header: "flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-4 py-2",
   title: "label text-ink",
   close: "ml-auto",
-  body: "min-h-0 flex-auto overflow-y-auto p-4 text-sm leading-6 text-ink-2",
+  body: "relative min-h-0 flex-auto overflow-y-auto p-4 text-sm leading-6 text-ink-2",
   footer: "flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3",
 };
 

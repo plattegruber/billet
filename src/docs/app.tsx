@@ -116,7 +116,7 @@ export function App() {
             <span className="label text-lg font-bold tracking-[0.18em]">Billet</span>
           </a>
           {/* more links than a tablet has room for: the row scrolls sideways instead of widening the page */}
-          <nav className="label ml-4 hidden min-w-0 gap-3 overflow-x-auto px-1 py-2 whitespace-nowrap text-ink-3 [scrollbar-width:none] md:flex xl:gap-4">
+          <nav className="relative label ml-4 hidden min-w-0 gap-3 overflow-x-auto px-1 py-2 whitespace-nowrap text-ink-3 [scrollbar-width:none] md:flex xl:gap-4">
             <a href="./svelte.html" className="text-signal-ink outline-none focus-visible:focus-ring">
               Svelte →
             </a>
@@ -190,7 +190,7 @@ export function App() {
               </>
             }
           >
-            <div className="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
+            <div className="relative tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
               <FactoryFloor
                 title="LINE 1 — MAIN"
                 rovers={1}
@@ -858,7 +858,7 @@ export function App() {
 
           <div className="grid gap-4 lg:grid-cols-5">
             <Panel code="I-09" title="Compose your own cell" flush className="lg:col-span-3">
-              <div className="tx-grid flex h-full items-center justify-center overflow-x-auto p-3 text-ink">
+              <div className="relative tx-grid flex h-full items-center justify-center overflow-x-auto p-3 text-ink">
                 <IsoScene
                   extent={[11, 7.4, 2.6]}
                   unit={30}
@@ -956,7 +956,7 @@ export function App() {
             </Panel>
           </div>
           <Panel code="I-11" title="A yard: rovers, a crane and buildings" flush className="mt-4">
-            <div className="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
+            <div className="relative tx-grid flex justify-center overflow-x-auto p-3 text-ink">
               <IsoScene
                 {...yardScene({
                   run,
@@ -1049,7 +1049,9 @@ function Part({ name, note, children }: { name: string; note: string; children: 
 
 function Code({ children }: { children: string }) {
   return (
-    <pre className="num h-full overflow-x-auto bg-sunk p-3.5 text-[11.5px] leading-[18px] text-ink-2">{children}</pre>
+    <pre className="relative num h-full overflow-x-auto bg-sunk p-3.5 text-[11.5px] leading-[18px] text-ink-2">
+      {children}
+    </pre>
   );
 }
 

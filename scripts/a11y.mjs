@@ -46,7 +46,33 @@ let total = 0;
 let judged = 0;
 let unjudged = 0;
 
+/**
+ * Visually hidden text (`sr-only`) is positioned absolutely. Inside a scroller that is not positioned it is placed
+ * against something outside the scroller, at its place in the whole unscrolled content, and the page (or a region
+ * that clips) grows by the length of that content. This finds every scroller that holds such text without being
+ * the box it is placed against, whatever the length of its content today.
+ */
+const unanchoredScrollers = (page) =>
+  page.evaluate(() => {
+    const clips = (el) => {
+      const { overflowX, overflowY } = getComputedStyle(el);
+      return overflowX !== "visible" || overflowY !== "visible";
+    };
+    const found = new Set();
+    for (const hidden of document.querySelectorAll(".sr-only")) {
+      if (getComputedStyle(hidden).position !== "absolute") continue;
+      let scroller = hidden.parentElement;
+      while (scroller && !clips(scroller)) scroller = scroller.parentElement;
+      // the box it is placed against: its nearest positioned ancestor, or the page
+      if (scroller && !scroller.contains(hidden.offsetParent)) found.add(scroller);
+    }
+    return [...found].map((el) => el.outerHTML.slice(0, 120));
+  });
+
 async function audit(page, name) {
+  const grown = await unanchoredScrollers(page);
+  for (const line of grown)
+    console.log(`\n${name}  a scroller holds visually hidden text and is not positioned: ${line}`);
   await page.addScriptTag({ content: axeSource });
   const first = await page.evaluate(
     (tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
@@ -68,7 +94,7 @@ async function audit(page, name) {
       );
     if (v.nodes.length > 6) console.log(`   … and ${v.nodes.length - 6} more`);
   }
-  return violations.reduce((n, v) => n + v.nodes.length, 0);
+  return grown.length + violations.reduce((n, v) => n + v.nodes.length, 0);
 }
 
 /** The chat on a page: the panel whose own header holds the chat's status. */

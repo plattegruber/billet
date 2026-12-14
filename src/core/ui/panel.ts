@@ -34,7 +34,7 @@ export const PANEL = {
       "relative z-1",
       !layout.flush && "p-3.5",
       column(layout) && "min-h-0 flex-1",
-      layout.scroll && "overflow-y-auto outline-none focus-visible:focus-ring focus-visible:-outline-offset-2",
+      layout.scroll && "relative overflow-y-auto outline-none focus-visible:focus-ring focus-visible:-outline-offset-2",
     ),
   /** Bottom edge for totals, a legend or the panel's own actions. */
   footer: "relative z-1 flex min-h-10 shrink-0 items-center gap-2 border-t border-line px-3.5 py-2",

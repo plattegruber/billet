@@ -4,14 +4,42 @@ const PALETTE =
   "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 const UTIL = "bg|text|border|ring|fill|stroke|from|via|to|outline|decoration|divide|shadow|accent|caret";
 
-/** [name, which files, pattern, why] */
+/** `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`; any other length is not a colour. */
+const HEX = /#([0-9a-fA-F]{3,8})\b(?![\w-])/g;
+const HEX_LENGTHS = new Set([3, 4, 6, 8]);
+/**
+ * What comes just before a value that is surely a colour: an arbitrary class (`bg-[`), a custom property, or a
+ * property or attribute that takes one (`fill="`, `color: "`, `"stroke":`).
+ */
+const COLOUR_PLACE =
+  /(?:\[|--[\w-]+\s*:\s*|(?:colou?r|fill|stroke|background|bg|border|shadow|outline|accent|caret|decoration|stop-color|flood-color|lighting-color)[\w-]*["'`]?\s*[:=]\s*["'`]?)$/i;
+
+/**
+ * Raw colours on a line: functional notation anywhere, a hex value with a letter in it anywhere, and a hex value
+ * of digits only where it is plainly a colour. `"#431"` in sample data is an issue number, not a colour.
+ */
+function rawColours(line) {
+  const found = [...line.matchAll(/\b(?:rgb|hsl|oklch|oklab)a?\(/g)].map((m) => m[0]);
+  for (const m of line.matchAll(HEX)) {
+    if (!HEX_LENGTHS.has(m[1].length)) continue;
+    if (/[a-fA-F]/.test(m[1]) || COLOUR_PLACE.test(line.slice(0, m.index))) found.push(m[0]);
+  }
+  return found;
+}
+
+const SCROLLER = /\boverflow-(?:x-|y-)?(?:auto|scroll)\b/;
+const POSITIONED = /(?:^|[\s"'`])(?:relative|absolute|fixed|sticky)(?=$|[\s"'`])/;
+/** A class string that makes a scroller and does not position it, as written in one string on the line. */
+function unanchoredScrollers(line) {
+  return [...line.matchAll(/"[^"]*"|'[^']*'|`[^`]*`/g)]
+    .map((m) => m[0])
+    .filter((text) => SCROLLER.test(text) && !POSITIONED.test(text))
+    .map((text) => text.match(SCROLLER)[0]);
+}
+
+/** [name, which files, pattern or a function from a line to what it found, why] */
 export const RULES = [
-  [
-    "raw-colour",
-    (f) => !f.endsWith("billet.css"),
-    /#[0-9a-fA-F]{3,8}\b(?![\w-])|\b(?:rgb|hsl|oklch|oklab)a?\(/g,
-    "Rule 1: colours live in billet.css; use a token",
-  ],
+  ["raw-colour", (f) => !f.endsWith("billet.css"), rawColours, "Rule 1: colours live in billet.css; use a token"],
   [
     "palette-class",
     () => true,
@@ -61,6 +89,12 @@ export const RULES = [
     "Library files import a specific file, never a barrel",
   ],
   [
+    "scroll-anchor",
+    (f) => /\/(core|react|svelte|docs|docs-svelte|demo)\//.test(f),
+    unanchoredScrollers,
+    "A scroller is positioned (`relative`), or the visually hidden text inside it is placed outside it and the page scrolls",
+  ],
+  [
     "shell-geometry",
     (f) => /\/(react|svelte)\//.test(f),
     /\bMath\.(?:sin|cos|atan2|hypot)\b/g,
@@ -94,7 +128,8 @@ export function checkLine(rel, line) {
   const out = [];
   for (const [name, applies, pattern, why] of RULES) {
     if (!applies(rel)) continue;
-    for (const m of line.matchAll(pattern)) out.push({ name, match: m[0], why });
+    const found = typeof pattern === "function" ? pattern(line) : [...line.matchAll(pattern)].map((m) => m[0]);
+    for (const match of found) out.push({ name, match, why });
   }
   if (/^src\/(core|react|svelte|styles)\//.test(rel))
     for (const match of slowMotion(line))

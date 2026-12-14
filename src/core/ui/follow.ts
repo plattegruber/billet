@@ -24,7 +24,10 @@ const followers = new WeakMap<Element, Follower>();
 
 /** Classes for a scroll container that follows its end (`attachFollow`): focusable, so the keyboard can scroll it. */
 export const followClass = (className?: string) =>
-  cn("min-h-0 overflow-y-auto outline-none focus-visible:focus-ring focus-visible:-outline-offset-2", className);
+  cn(
+    "relative min-h-0 overflow-y-auto outline-none focus-visible:focus-ring focus-visible:-outline-offset-2",
+    className,
+  );
 
 /**
  * Scroll a container to its end. `smooth` glides there, unless the reader asked for reduced motion.

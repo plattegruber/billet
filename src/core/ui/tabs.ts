@@ -8,7 +8,10 @@ import { cn } from "../cn";
 export const TABS = {
   root: (className?: string) => cn("flex min-w-0 flex-col", className),
   list: (className?: string) =>
-    cn("flex gap-0 overflow-x-auto shadow-[inset_0_-1px_0_0_var(--color-line)] [scrollbar-width:none]", className),
+    cn(
+      "relative flex gap-0 overflow-x-auto shadow-[inset_0_-1px_0_0_var(--color-line)] [scrollbar-width:none]",
+      className,
+    ),
   tab: (className?: string) =>
     cn(
       "label group relative shrink-0 cursor-default px-3 py-2.5 whitespace-nowrap text-ink-3 outline-none transition-colors duration-150",

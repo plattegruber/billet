@@ -63,7 +63,7 @@ export function codeBlock({
     "div",
     {
       class: cn(
-        "min-w-0 overflow-hidden rounded-sm border border-line bg-sunk",
+        "relative min-w-0 overflow-hidden rounded-sm border border-line bg-sunk",
         !header && copy && "flex items-start",
         className,
       ),
@@ -93,7 +93,7 @@ export function codeBlock({
         class: cn(
           // the ring is inset: the well clips anything drawn outside it
           "num min-w-0 flex-1 px-3 py-2.5 text-xs leading-5 text-ink-2 outline-none [tab-size:4] focus-visible:focus-ring focus-visible:-outline-offset-2",
-          wrap ? "break-words whitespace-pre-wrap" : "overflow-x-auto",
+          wrap ? "break-words whitespace-pre-wrap" : "relative overflow-x-auto",
         ),
       },
       h("code", null, showMarks(code)),

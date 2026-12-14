@@ -700,6 +700,50 @@ describe("link targets", () => {
   });
 });
 
+describe("an app's own link schemes", () => {
+  const hrefs = (root: VNode) => all(root, "a").map((a) => a.attrs.href);
+
+  it("are refused unless the app names them, then kept wherever a link may be written", () => {
+    const text = "Open [run 42](tower://run/42), <tower://run/43> or [docs](https://example.com).";
+    expect(hrefs(markdown({ text }))).toEqual(["https://example.com"]);
+    expect(textOf(markdown({ text }))).toContain("run 42");
+    expect(hrefs(markdown({ text, schemes: ["tower"] }))).toEqual([
+      "tower://run/42",
+      "tower://run/43",
+      "https://example.com",
+    ]);
+    // any case, with or without the colon
+    expect(hrefs(markdown({ text: "[a](TOWER:x)", schemes: ["Tower:"] }))).toEqual(["TOWER:x"]);
+  });
+
+  it("never let a script or a local file through, whatever the app lists", () => {
+    const schemes = ["javascript", "vbscript", "data", "file", "blob", "filesystem", "about", "JavaScript:"];
+    for (const url of ["javascript:alert(1)", "vbscript:x", "data:text/html,x", "file:///etc/passwd", "about:blank"]) {
+      expect(safeHref(url, schemes), url).toBeNull();
+      expect(hrefs(markdown({ text: `[x](${url})`, schemes })), url).toEqual([]);
+    }
+    // a name that is not a scheme is dropped, not matched loosely
+    expect(safeHref("tower://x", ["tow er", "", "*"])).toBeNull();
+  });
+
+  it("do not open beside the app, and leave safeHref as it was for everyone else", () => {
+    const [link] = all(markdown({ text: "[run](tower://run/42)", schemes: ["tower"] }), "a");
+    expect(link.attrs.target).toBeUndefined();
+    expect(safeHref("tower://run/42")).toBeNull();
+    expect(safeHref("tower://run/42", ["tower"])).toBe("tower://run/42");
+  });
+
+  it("are part of what a growing text was read with: the same text with other schemes is read again", () => {
+    const text = "See [run](tower://run/42) and more";
+    expect(hrefs(markdown({ text: text.slice(0, 26), schemes: ["tower"] }))).toEqual(["tower://run/42"]);
+    expect(hrefs(markdown({ text }))).toEqual([]);
+    expect(hrefs(markdown({ text, schemes: ["tower"] }))).toEqual(["tower://run/42"]);
+    const parse = markdownParser({ schemes: ["tower"] });
+    expect(parse("[a](tower:x)")).toEqual(parseMarkdown("[a](tower:x)", { schemes: ["tower"] }));
+    expect(JSON.stringify(parseMarkdown("[a](tower:x)"))).not.toContain("tower:x");
+  });
+});
+
 describe("image sources", () => {
   it.each([
     ["https://img.example/a.png"],

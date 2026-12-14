@@ -36,6 +36,36 @@ describe("design rule checker", () => {
     expect(names("src/core/ui/x.ts", 'import { useState } from "react";')).toContain("core-framework");
     expect(names("src/react/x.tsx", 'import { cn } from "@/core";')).toContain("alias-import");
   });
+  it("tells a colour from an issue number: digits alone count only where a colour goes", () => {
+    for (const line of [
+      'fill: "#333"',
+      'stroke="#000"',
+      'className="bg-[#111]"',
+      'style={{ color: "#222" }}',
+      '"--accent: #444"',
+      'const ink = "#abc";',
+      'const ink = "#15171c";',
+      "background: rgb(0 0 0)",
+    ])
+      expect(names("src/react/x.tsx", line), line).toContain("raw-colour");
+    for (const line of [
+      'const order = { id: "#431", title: "Retry webhooks" };',
+      'label: "Fixes #1093"',
+      'ref: "#12345"',
+      'href="#section-2"',
+    ])
+      expect(names("src/react/x.tsx", line), line).toEqual([]);
+  });
+  it("wants every scroller positioned, so the visually hidden text inside it stays inside it", () => {
+    expect(names("src/core/ui/x.ts", 'class: "min-h-0 overflow-y-auto"')).toEqual(["scroll-anchor"]);
+    expect(names("src/react/x.tsx", 'className="flex overflow-x-auto"')).toEqual(["scroll-anchor"]);
+    expect(names("src/core/ui/x.ts", 'class: "md:relative overflow-auto"')).toEqual(["scroll-anchor"]);
+    expect(names("src/core/ui/x.ts", 'class: "relative min-h-0 overflow-y-auto"')).toEqual([]);
+    expect(names("src/core/ui/x.ts", 'class: "sticky top-0 overflow-x-auto"')).toEqual([]);
+    expect(names("src/core/ui/x.ts", 'class: "overflow-hidden"')).toEqual([]);
+    // app code outside the library and its docs is the app's own business
+    expect(names("src/factory/app.tsx", 'className="overflow-y-auto"')).toEqual([]);
+  });
   it("catches every font family utility the theme generates, and leaves the type roles alone", () => {
     for (const family of ["font-sans", "font-mono", "font-serif", "font-label"])
       expect(names("src/react/x.tsx", `className="${family} text-lg"`)).toEqual(["font-family"]);

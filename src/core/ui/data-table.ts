@@ -56,7 +56,7 @@ export function dataTable({
 }: DataTableProps): VNode {
   return h(
     "div",
-    { class: cn("overflow-x-auto", className) },
+    { class: cn("relative overflow-x-auto", className) },
     h(
       "table",
       { class: "w-full border-collapse text-left text-sm" },

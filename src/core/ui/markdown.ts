@@ -118,19 +118,53 @@ const MAX_PADDING = 10_000;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 
+/** Schemes a link may always use. */
+const LINK_SCHEMES = new Set(["http", "https", "mailto"]);
+/** Schemes that run something or reach what the page should not: refused, whatever an app allows. */
+const NEVER_SCHEMES = new Set(["javascript", "vbscript", "data", "file", "blob", "filesystem", "about"]);
+const NO_SCHEMES: ReadonlySet<string> = new Set();
+
+/**
+ * More schemes to allow, as a set: names in any case, with or without their colon. One that is not a scheme name
+ * or is in the refused list is dropped.
+ */
+function schemeSet(schemes: readonly string[] | undefined): ReadonlySet<string> {
+  if (!Array.isArray(schemes) || schemes.length === 0) return NO_SCHEMES;
+  const out = new Set<string>();
+  for (const raw of schemes) {
+    const name = typeof raw === "string" ? raw.trim().replace(/:$/, "").toLowerCase() : "";
+    if (/^[a-z][a-z0-9+.-]*$/.test(name) && !NEVER_SCHEMES.has(name)) out.add(name);
+  }
+  return out;
+}
+
+/** The schemes the parse in progress allows besides the usual ones (parsing is synchronous; see `withSchemes`). */
+let parsing: ReadonlySet<string> = NO_SCHEMES;
+function withSchemes<T>(schemes: ReadonlySet<string>, run: () => T): T {
+  const before = parsing;
+  parsing = schemes;
+  try {
+    return run();
+  } finally {
+    parsing = before;
+  }
+}
+
 /**
  * The link target to use for `url`, or `null` when it must not become a link. Allowed: `http:`, `https:`, `mailto:`
- * (in any letter case) and relative or fragment targets. Refused: every other scheme (`javascript:`, `data:`,
- * `vbscript:`, `file:` …), anything containing a control character, and a relative target whose first segment holds
- * a colon. Surrounding whitespace is dropped and spaces are percent-encoded.
+ * (in any letter case), relative or fragment targets, and the app's own schemes in `schemes` (`["tower"]` keeps
+ * `tower://run/42`). Refused: every other scheme, and always `javascript:`, `vbscript:`, `data:`, `file:`, `blob:`,
+ * `filesystem:` and `about:` even when listed; anything containing a control character; and a relative target whose
+ * first segment holds a colon. Surrounding whitespace is dropped and spaces are percent-encoded.
  */
-export function safeHref(url: string): string | null {
+export function safeHref(url: string, schemes?: readonly string[]): string | null {
+  const allowed = schemes === undefined ? parsing : schemeSet(schemes);
   const target = String(url).trim();
   if (!target || CONTROL.test(target)) return null;
   const scheme = SCHEME.exec(target);
   if (scheme) {
     const name = scheme[1].toLowerCase();
-    if (name !== "http" && name !== "https" && name !== "mailto") return null;
+    if (!LINK_SCHEMES.has(name) && !allowed.has(name)) return null;
   } else {
     const cut = target.search(/[/?#]/);
     if ((cut < 0 ? target : target.slice(0, cut)).includes(":")) return null;
@@ -183,7 +217,8 @@ const WORD = /[A-Za-z0-9]/;
 const ENTITY_BODY = "&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos|nbsp|colon|Tab|NewLine));";
 const ENTITY = new RegExp(ENTITY_BODY, "y");
 const ESCAPED = new RegExp(`\\\\([!-/:-@[-\`{-~])|${ENTITY_BODY}`, "g");
-const AUTOLINK = /<(?:((?:https?:\/\/|mailto:)[^\s<>]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+))>/iy;
+// any scheme, as CommonMark has it; `safeHref` then decides, and a refused one stays text, brackets and all
+const AUTOLINK = /<(?:([a-z][a-z0-9+.-]{1,31}:[^\s<>]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+))>/iy;
 const BARE_URL = /https?:\/\/[^\s<>]+/y;
 /** Inside link text a URL ends where the text does: `[https://a.example](https://b.example)`. */
 const BARE_URL_IN_BRACKETS = /https?:\/\/[^\s<>\]]+/y;
@@ -960,8 +995,12 @@ function parseBlocks(
  * anywhere: an unclosed fence is an open code block, an unclosed emphasis or link is the characters as typed, and a
  * table without its delimiter row is a paragraph. Never throws.
  */
-export function parseMarkdown(text: string): MdBlock[] {
+export function parseMarkdown(text: string, options: MarkdownParseOptions = {}): MdBlock[] {
   if (typeof text !== "string" || text === "") return [];
+  return withSchemes(schemeSet(options.schemes), () => parseWhole(text));
+}
+
+function parseWhole(text: string): MdBlock[] {
   // a byte order mark is not text: left in, it would keep the first line from being a heading or a list
   const lines = text
     .replace(/^\ufeff/, "")
@@ -969,6 +1008,12 @@ export function parseMarkdown(text: string): MdBlock[] {
     .replace(/\0/g, "\ufffd")
     .split("\n");
   return parseBlocks(lines, 0, { padding: MAX_PADDING }, true).blocks;
+}
+
+/** How links are read. */
+export interface MarkdownParseOptions {
+  /** More link schemes to keep, beyond `http`, `https` and `mailto`: an app's own (`["tower"]`). See `safeHref`. */
+  schemes?: readonly string[];
 }
 
 /** What a growing parser keeps between calls. `lines` is its own and grows in place. */
@@ -991,7 +1036,13 @@ const SETTLED_MARGIN = 3;
  * and it reads only the end again: the blocks that can no longer change are the very same objects as last time, so
  * whatever was drawn for them can be kept. Any other text is read from the start. Same result as `parseMarkdown`.
  */
-export function markdownParser(): (text: string) => MdBlock[] {
+export function markdownParser(options: MarkdownParseOptions = {}): (text: string) => MdBlock[] {
+  const schemes = schemeSet(options.schemes);
+  const read = grow();
+  return (text) => withSchemes(schemes, () => read(text));
+}
+
+function grow(): (text: string) => MdBlock[] {
   let prev: Grown | null = null;
   const whole = (text: string): MdBlock[] => {
     const lines = text
@@ -1049,23 +1100,28 @@ export function markdownParser(): (text: string) => MdBlock[] {
 }
 
 /** The messages being drawn now, most recent first: `markdown()` finds the one a text continues. */
-const growing: { text: string; parse: (text: string) => MdBlock[] }[] = [];
+const growing: { text: string; schemes: string; parse: (text: string) => MdBlock[] }[] = [];
 const MAX_GROWING = 16;
 
 /** Parse for drawing: a text that continues one drawn before is read from where that one settled. */
-function parseGrowing(text: string): MdBlock[] {
+function parseGrowing(text: string, schemes?: readonly string[]): MdBlock[] {
   if (typeof text !== "string" || text === "") return [];
+  const allowed = schemeSet(schemes);
+  // what was read with other schemes allowed is not this text's reading
+  const key = [...allowed].sort().join(" ");
   let found = -1;
   for (let k = 0; k < growing.length; k++) {
     const known = growing[k].text;
     if (
+      growing[k].schemes === key &&
       known.length <= text.length &&
       (found < 0 || known.length > growing[found].text.length) &&
       text.startsWith(known)
     )
       found = k;
   }
-  const entry = found < 0 ? { text, parse: markdownParser() } : growing.splice(found, 1)[0];
+  const entry =
+    found < 0 ? { text, schemes: key, parse: markdownParser({ schemes: [...allowed] }) } : growing.splice(found, 1)[0];
   const blocks = entry.parse(text);
   entry.text = text;
   growing.unshift(entry);
@@ -1082,6 +1138,12 @@ export interface MarkdownProps {
   level?: number;
   /** More text is on its way: draws the blinking cursor at the end of the last block. */
   live?: boolean;
+  /**
+   * More link schemes to keep, beyond `http`, `https` and `mailto`: an app's own (`["tower"]` keeps `tower://run/42`
+   * a link). Handle the click yourself; such a link does not open in a new tab. `javascript`, `data`, `file` and the
+   * like are refused whatever this says (see `safeHref`).
+   */
+  schemes?: readonly string[];
   class?: string;
 }
 
@@ -1221,7 +1283,7 @@ function block(node: MdBlock, index: number, level: number, tail: boolean): VInp
           role: "group",
           "aria-label": "Table",
           tabindex: 0,
-          class: "overflow-x-auto outline-none focus-visible:focus-ring",
+          class: "relative overflow-x-auto outline-none focus-visible:focus-ring",
         },
         h(
           "table",
@@ -1273,8 +1335,8 @@ function drawn(node: MdBlock, index: number, level: number, tail: boolean): VInp
  * paragraphs starting at `level`, never fixed `h1`…`h6`. Fenced code is a `codeBlock`. A text that continues one
  * drawn before (a message arriving) is read from where it last settled, and its settled blocks are the same VNodes.
  */
-export function markdown({ text, level = 3, live, class: className }: MarkdownProps): VNode {
-  const blocks = parseGrowing(text);
+export function markdown({ text, level = 3, live, schemes, class: className }: MarkdownProps): VNode {
+  const blocks = parseGrowing(text, schemes);
   const base = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 3;
   return h(
     "div",

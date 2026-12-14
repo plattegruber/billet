@@ -176,7 +176,7 @@
             label={live ? undefined : "Paused"}
           />
         {/snippet}
-        <div class="tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
+        <div class="relative tx-grid flex justify-center overflow-x-auto px-2 py-4 text-ink">
           <FactoryFloor
             rovers={1}
             items={floorItems(sim.orders)}
@@ -552,7 +552,7 @@
     >
       <div class="flex flex-col gap-4">
         <Panel code="I-01" title="Compose your own cell" flush>
-          <div class="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
+          <div class="relative tx-grid flex justify-center overflow-x-auto p-3 text-ink">
             <IsoScene
               extent={[11, 7.4, 2.6]}
               unit={30}
@@ -614,7 +614,7 @@
         </Panel>
 
         <Panel code="I-02" title="A yard: rovers, a crane and buildings" flush>
-          <div class="tx-grid flex justify-center overflow-x-auto p-3 text-ink">
+          <div class="relative tx-grid flex justify-center overflow-x-auto p-3 text-ink">
             <IsoScene
               {...yardScene({
                 run,

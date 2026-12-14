@@ -117,7 +117,12 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
 export function board({ columns, cards, selectedId, movable = false, label, class: className }: BoardProps): VNode {
   return h(
     "div",
-    { role: "group", "aria-label": label, "data-board": "", class: cn("flex gap-3 overflow-x-auto pb-1", className) },
+    {
+      role: "group",
+      "aria-label": label,
+      "data-board": "",
+      class: cn("relative flex gap-3 overflow-x-auto pb-1", className),
+    },
     columns.map((col) => {
       const mine = cards.filter((c) => c.column === col.id);
       const over = col.limit !== undefined && mine.length > col.limit;

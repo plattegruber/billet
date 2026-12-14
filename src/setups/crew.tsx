@@ -318,7 +318,7 @@ export function View() {
         <SetupBar meta={meta} status={lamp.status} statusLabel={lamp.label} dark={dark} setDark={setDark} />
       </header>
       <main className="grid min-h-0 flex-1 md:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_340px]">
-        <aside aria-label="Roster" className="hidden min-h-0 overflow-y-auto border-r border-line md:block">
+        <aside aria-label="Roster" className="relative hidden min-h-0 overflow-y-auto border-r border-line md:block">
           {roster}
         </aside>
         <section aria-label={who === "foreman" ? "Foreman thread" : `${who}'s work`} className="flex min-h-0 flex-col">

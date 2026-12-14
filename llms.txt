@@ -1904,7 +1904,15 @@ export interface IsoPart {
    * (-1 = before them all). See `isoRover`, which shows one copy per position in the order that it passes through.
    */
   expand?: (objects: IsoBounds[]) => { after: number; part: IsoPart }[];
+  /**
+   * The box this part draws on screen, `[minX, minY, maxX, maxY]` in pixels, when it can reach past the scene's
+   * world extent: something drawn at a fixed size whatever the `unit`, such as a label. The scene widens its frame
+   * to hold it. Parts drawn in world units leave this out.
+   */
+  screen?: (ctx: IsoCtx) => ScreenBox;
 }
+
+export type ScreenBox = [number, number, number, number];
 
 export interface IsoBounds {
   min: [x: number, y: number];
@@ -2509,7 +2517,7 @@ export interface LogStreamProps {
 
 ## src/core/ui/markdown.ts
 
-- `safeHref` — The link target to use for `url`, or `null` when it must not become a link. Allowed: `http:`, `https:`, `mailto:` (in any letter case) and relative or fragment targets. Refused: every other scheme (`javascript:`, `data:`, `vbscript:`, `file:` …), anything containing a control character, and a relative target whose first segment holds a colon. Surrounding whitespace is dropped and spaces are percent-encoded.
+- `safeHref` — The link target to use for `url`, or `null` when it must not become a link. Allowed: `http:`, `https:`, `mailto:` (in any letter case), relative or fragment targets, and the app's own schemes in `schemes` (`["tower"]` keeps `tower://run/42`). Refused: every other scheme, and always `javascript:`, `vbscript:`, `data:`, `file:`, `blob:`, `filesystem:` and `about:` even when listed; anything containing a control character; and a relative target whose first segment holds a colon. Surrounding whitespace is dropped and spaces are percent-encoded.
 - `safeImageSrc` — The image source to use for `url`, or `null` when it must not be loaded. Allowed: `http:`, `https:` and `data:image/png|jpeg|gif|webp`. Everything else, relative paths and SVG data included, is refused.
 - `parseMarkdown` — Read Markdown into a tree of blocks. Understands paragraphs, `#` headings, fenced and indented code, block quotes, ordered, unordered and task lists, thematic breaks and GFM tables; inside them code spans, emphasis, strong, `~~strikethrough~~`, links, autolinks, bare URLs, images, backslash escapes, the common entities and hard line breaks. Raw HTML is text. Link and image targets are already vetted (`safeHref`, `safeImageSrc`). The text may stop anywhere: an unclosed fence is an open code block, an unclosed emphasis or link is the characters as typed, and a table without its delimiter row is a paragraph. Never throws.
 - `markdownParser` — A parser that remembers. Hand it a text, then the same text with more at the end (a message that is arriving), and it reads only the end again: the blocks that can no longer change are the very same objects as last time, so whatever was drawn for them can be kept. Any other text is read from the start. Same result as `parseMarkdown`.
@@ -2612,6 +2620,11 @@ export interface MdTable {
 
 export type MdBlock = MdParagraph | MdHeading | MdCodeBlock | MdQuote | MdList | MdRule | MdTable;
 
+export interface MarkdownParseOptions {
+  /** More link schemes to keep, beyond `http`, `https` and `mailto`: an app's own (`["tower"]`). See `safeHref`. */
+  schemes?: readonly string[];
+}
+
 export interface MarkdownProps {
   /** Markdown source. It may stop anywhere: an unfinished fence, link or table is a normal input. */
   text: string;
@@ -2619,6 +2632,12 @@ export interface MarkdownProps {
   level?: number;
   /** More text is on its way: draws the blinking cursor at the end of the last block. */
   live?: boolean;
+  /**
+   * More link schemes to keep, beyond `http`, `https` and `mailto`: an app's own (`["tower"]` keeps `tower://run/42`
+   * a link). Handle the click yourself; such a link does not open in a new tab. `javascript`, `data`, `file` and the
+   * like are refused whatever this says (see `safeHref`).
+   */
+  schemes?: readonly string[];
   class?: string;
 }
 ```

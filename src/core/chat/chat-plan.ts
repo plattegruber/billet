@@ -78,7 +78,7 @@ export function chatPlan({ entries, class: className }: ChatPlanProps): VNode | 
         glyph(current ? statusOf(current) : "done", ""),
         h(
           "span",
-          { "data-part": "current", class: "min-w-0 flex-1 truncate text-sm text-ink" },
+          { "data-part": "current", class: "relative min-w-0 flex-1 truncate text-sm text-ink" },
           h("span", { class: "sr-only" }, `${STATUS_META[current ? statusOf(current) : "done"].label}: `),
           current ? titleOf(current) : "All steps done",
         ),
@@ -97,7 +97,7 @@ export function chatPlan({ entries, class: className }: ChatPlanProps): VNode | 
         // it scrolls once the plan is long, so the keyboard must be able to reach it
         tabindex: 0,
         "aria-label": "Plan",
-        class: "max-h-48 overflow-y-auto outline-none focus-visible:focus-ring",
+        class: "relative max-h-48 overflow-y-auto outline-none focus-visible:focus-ring",
       },
       list.map((entry, i) => {
         const status = statusOf(entry);
