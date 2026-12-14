@@ -25,18 +25,19 @@
   }: Props = $props();
   // The controller reads the props when it needs them, so a new callback, threshold or hold does not start it over:
   // attaching again would pull a reader who had scrolled up back to the end.
-  $effect(() => {
-    const node = element!;
-    return untrack(() =>
-      attachFollow(node, {
+  // The node as it was mounted. `element` is the parent's to bind: a parent that does not bind it and spreads its
+  // props takes it back on its next update, so nothing here reads it again.
+  $effect(() =>
+    untrack(() =>
+      attachFollow(element!, {
         get threshold() {
           return threshold;
         },
         onPinnedChange: (pinned) => onPinnedChange?.(pinned),
         hold: () => hold?.() === true,
       }),
-    );
-  });
+    ),
+  );
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

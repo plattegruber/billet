@@ -26,6 +26,7 @@ import LayoutFollow from "./fixtures/LayoutFollow.svelte";
 import LayoutFrame from "./fixtures/LayoutFrame.svelte";
 import LayoutPanel from "./fixtures/LayoutPanel.svelte";
 import LayoutTabs from "./fixtures/LayoutTabs.svelte";
+import ScrollFollowSpread from "./fixtures/ScrollFollowSpread.svelte";
 import LayoutTabsBound from "./fixtures/LayoutTabsBound.svelte";
 import LayoutTabsGuarded from "./fixtures/LayoutTabsGuarded.svelte";
 import { reactive } from "./fixtures/props.svelte";
@@ -636,6 +637,34 @@ describe.each(SHELLS)("%s ScrollFollow", (shell) => {
     await settle();
     expect(f.node.scrollTop).toBe(0);
     expect(onPinnedChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("svelte ScrollFollow under a parent that spreads its props", () => {
+  it("is attached once and keeps working when the parent's props change (the unbound element is taken back)", () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error ?? event.message);
+    window.addEventListener("error", onError);
+    const el = document.body.appendChild(document.createElement("div"));
+    const host = mount(ScrollFollowSpread, { target: el }) as {
+      set(next: { label?: string; threshold?: number }): void;
+    };
+    flushSync();
+    const node = el.firstElementChild as HTMLElement;
+    const added = vi.spyOn(node, "addEventListener");
+    const set = (next: { label?: string; threshold?: number }) => {
+      host.set(next);
+      flushSync();
+    };
+    expect(() => set({ label: "Log, again" })).not.toThrow();
+    expect(() => set({ threshold: 20 })).not.toThrow();
+    expect(node.getAttribute("aria-label")).toBe("Log, again");
+    // attaching again would pull a reader who had scrolled up back to the end
+    expect(added).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
+    window.removeEventListener("error", onError);
+    void unmount(host);
+    el.remove();
   });
 });
 

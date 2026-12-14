@@ -80,10 +80,13 @@
   });
 
   let button: HTMLButtonElement;
+  // The text area as it was mounted. `element` is the parent's to bind: one that does not bind it, and spreads its
+  // props, takes the value back whenever they change, so nothing here reads it after the start.
+  let box: HTMLTextAreaElement;
   // The controllers read the props when a key or the button is pressed, so they are attached once.
   $effect(() =>
     untrack(() => {
-      const el = element!;
+      const el = (box = element!);
       // the text is the reader's: it is written the way typing writes it, so whoever holds it hears of the change
       const send = (text: string) =>
         sendComposer(text, (sent) => onSubmit(sent), {
@@ -111,7 +114,7 @@
   // a text you changed yourself is sized again where the browser does not do it
   $effect(() => {
     void value;
-    fitComposer(element!);
+    fitComposer(box);
   });
 </script>
 

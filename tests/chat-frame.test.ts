@@ -1668,6 +1668,11 @@ describe("chatSent", () => {
     expect(chatSent({ ...done, loading: true }, sent)).toBe(false);
     const other = startTurn(createChatState(), 1, [{ type: "text", text: "Another session" }]);
     expect(chatSent(done, other)).toBe(false);
+    // another session that is further on: its last prompt is new to this one, and still nothing was sent here
+    const further = again(finish(say(other, "Reply.")));
+    expect(further.items.length).toBeGreaterThan(done.items.length);
+    expect(done.items.some((item) => item.id === further.items[further.items.length - 1].id)).toBe(false);
+    expect(chatSent(done, further)).toBe(false);
   });
 
   it("lives with states that hold anything", () => {

@@ -51,10 +51,14 @@
 
 <script lang="ts">
   // Turns a core VNode (or a list of them) into DOM. Keyed, so elements and their running animations survive updates.
+  import { untrack } from "svelte";
   import { styleToString, type VChild } from "../core/vnode";
   import Self from "./View.svelte";
 
-  let { node, svg = false }: { node: VChild | VChild[]; svg?: boolean } = $props();
+  let { node, svg: inherited = false }: { node: VChild | VChild[]; svg?: boolean } = $props();
+  // Whether this stands inside an <svg> is settled when it is made: it never moves out of one. Read once, so the
+  // elements of a tree do not hang on their parents (a new root would otherwise have every one of them checked again).
+  const svg = untrack(() => inherited);
   const keyOf = (c: VChild, i: number) => (typeof c === "string" ? `t:${i}` : c.key !== undefined ? `k:${c.key}` : `i:${i}`);
 </script>
 

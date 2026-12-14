@@ -1743,13 +1743,28 @@ describe.each(SHELLS)("ChatThread: %s", (shell) => {
     expect(new Set([...at.el.querySelectorAll("[id]")].map((el) => el.id)).size).toBe(
       at.el.querySelectorAll("[id]").length,
     );
+    // a mistake made in the new one is held for it, like the first one's was
+    wait();
+    click(button(fresh, "Send answer"));
+    frame(2);
+    expect(textOf($(card(at.el, id), "[data-part=error]"))).toBe("Enter an answer");
+    expect($(card(at.el, id), "input")).toBe(field);
     // and it works: the new question answers
     const onAnswer = vi.fn();
     at.set({ onAnswer });
     type(field, "v2");
+    expect(at.el.querySelector("[data-part=error]")).toBeNull();
     wait();
     click(button(fresh, "Send answer"));
     expect(onAnswer.mock.calls).toEqual([[id, { type: "form", values: { name: "v2" } }]]);
+    // a third transcript starts over once more: every one has its own fields and ids
+    const third = askForm(say(running("Third"), "Third."), "Name the release", [NAME]);
+    at.set({ items: third.items });
+    const last = $<HTMLInputElement>(card(at.el, id), "input");
+    expect(last).not.toBe(field);
+    expect(last.value).toBe("");
+    expect(last.id).not.toBe(field.id);
+    expect(last.id).not.toBe(oldField.id);
   });
 
   it("is attached once: a new handler is used at once, and rendering again makes no question deaf", () => {
@@ -1930,7 +1945,9 @@ describe.each(SHELLS)("ChatQuestion: %s", (shell) => {
 
     // another question: nothing typed, ticked or marked wrong for the old one is shown for it, and no id is reused
     const ids = [...at.el.querySelectorAll("[id]")].map((el) => el.id);
+    const old = card(at.el, "q1");
     at.set({ question: optionsQuestion({ title: "Name the tag", ask: { type: "form", fields } }) });
+    expect(card(at.el, "q1")).not.toBe(old);
     expect(textOf(card(at.el, "q1"))).toContain("Name the tag");
     expect(at.el.querySelector("[data-part=error]")).toBeNull();
     expect(texts().map((field) => field.value)).toEqual(["", ""]);
@@ -1991,6 +2008,34 @@ describe.each(SHELLS)("ChatQuestion: %s", (shell) => {
     wait();
     click(button(at.el, "Send answer"));
     expect(onAnswer.mock.calls[3]).toEqual(["q3", { type: "form", values: { name: "main" } }]);
+  });
+
+  it("opens a page in a new window itself when the app has no way of its own, and through the app once it has", async () => {
+    const onAnswer = vi.fn();
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const href = "https://example.com/authorize?state=abc";
+    const question = optionsQuestion({ title: "Sign in", ask: { type: "url", url: href, host: "example.com" } });
+    const at = mountQuestion(shell, { question, onAnswer });
+    wait();
+    click(button(at.el, "Open example.com in your browser"));
+    await settle();
+    expect(open.mock.calls).toEqual([[href, "_blank", "noopener,noreferrer"]]);
+    expect(onAnswer.mock.calls).toEqual([["q1", { type: "accept" }]]);
+    // the app gets a way of its own while the card is there: the same controller uses it, and no window is opened
+    const onOpen = vi.fn();
+    at.set({ onOpen, question: { ...question, status: "idle", outcome: "awaiting", answer: { type: "accept" } } });
+    wait();
+    click(button(at.el, "Open again"));
+    await settle();
+    expect(onOpen.mock.calls).toEqual([[href]]);
+    expect(open).toHaveBeenCalledTimes(1);
+    // and loses it again
+    at.set({ onOpen: undefined });
+    wait();
+    click(button(at.el, "Open again"));
+    await settle();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("leaves nothing behind when it is unmounted", async () => {
@@ -2219,6 +2264,38 @@ describe.each(SHELLS)("ChatComposer: %s", (shell) => {
     expect(primaries(at.el)).toEqual([]);
     at.set({ questions: 0 });
     expect(primaries(at.el)).toEqual([action]);
+  });
+
+  it("says what the page it is in can do: a finger has the button, an Apple keyboard has ⌘", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    const touch = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: nothing });
+    frame();
+    expect(parts(touch).hint.textContent!.trim()).toBe("Enter adds a line. The button sends.");
+    expect(parts(touch).box.getAttribute("enterkeyhint")).toBe("enter");
+    touch.unmount();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    const mac = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: nothing, submitOn: "mod-enter" });
+    frame();
+    expect(parts(mac).hint.textContent!.trim()).toBe("Enter adds a line. ⌘+Enter sends.");
+  });
+
+  it("sizes the box again when its text is changed from outside", () => {
+    // a browser that does not size a text area to its text by itself (jsdom says it does), under a parent that
+    // hands its props over as one object, as the hosts of this file do
+    vi.stubGlobal("CSS", { supports: () => false });
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: nothing, value: "One line" });
+    const { box } = parts(at);
+    // jsdom lays nothing out: the box is told how tall its text is
+    let tall = 40;
+    Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => tall });
+    at.set({ value: "One line\nand another" });
+    frame();
+    expect(box.style.height).toBe("40px");
+    tall = 64;
+    at.set({ value: "One line\nand another\nand a third" });
+    frame();
+    expect(box.style.height).toBe("64px");
   });
 
   it("sends on Ctrl+Enter when asked to, and says so", () => {
@@ -2548,6 +2625,94 @@ describe.each(SHELLS)("Chat: %s", (shell) => {
     state = askAllow(state, "And the tag?");
     at.set({ state });
     expect(scroller.scrollTop).toBe(200);
+  });
+
+  it("shows a question that is open when the chat arrives", () => {
+    // the view is 100 px; every card is drawn 300 tall, 500 down the transcript, with more text after it
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("role") === "region") return { top: 0, bottom: 100 } as DOMRect;
+      const scroller = this.closest<HTMLElement>("[role=region]");
+      if (scroller && this.hasAttribute("data-question"))
+        return { top: 500 - scroller.scrollTop, bottom: 800 - scroller.scrollTop } as DOMRect;
+      return real.call(this);
+    });
+    const state = say(askAllow(say(running(), "Text."), "Allow the push?"), "And more text after it.", "m2");
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    // its start is in view: not the end of the transcript, where the question would be out of sight
+    expect($(at.el, "[role=region]").scrollTop).toBe(500);
+    // focus is not moved for a question nobody asked to see
+    expect(
+      card(at.el, lastId(askAllow(say(running(), "Text."), "Allow the push?"))).contains(document.activeElement),
+    ).toBe(false);
+    at.unmount();
+    // a chat with nothing open arrives at its end
+    const plain = mountChat(shell, { ...handlers, state: say(running(), "Text."), label: "Chat" });
+    expect($(plain.el, "[role=region]").scrollTop).toBe(0);
+  });
+
+  it("does not move the transcript under a reader who is inside a question", async () => {
+    let state = askForm(say(running(), "Text."), "Name it", [NAME]);
+    const id = lastId(state);
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    const grow = (height: number) =>
+      Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: height });
+    scrollTo(900);
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+    // the reader is at the end and follows: text that arrives takes them along
+    grow(1200);
+    at.set({ state: (state = say(state, " More.", "m2")) });
+    await settle();
+    expect(scroller.scrollTop).toBe(1200);
+    // they start to fill in the form: what arrives now leaves the card where it is
+    act(() => $<HTMLInputElement>(card(at.el, id), "input").focus());
+    grow(1500);
+    at.set({ state: (state = say(state, " And more.", "m2")) });
+    await settle();
+    expect(scroller.scrollTop).toBe(1200);
+    // they leave it for the composer: the transcript follows again
+    act(() => $<HTMLElement>(at.el, "textarea").focus());
+    grow(1800);
+    at.set({ state: (state = say(state, " The last of it.", "m2")) });
+    await settle();
+    expect(scroller.scrollTop).toBe(1800);
+  });
+
+  it("leads to the end, not to a question the reader already has in front of them", () => {
+    let state = askAllow(say(running(), "Text."), "Allow the push?");
+    const id = lastId(state);
+    const at = mountChat(shell, { ...handlers, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    // the view is the first 100 px; the question's first button is drawn 40 tall, 500 down the transcript
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this === scroller) return { top: 0, bottom: 100 } as DOMRect;
+      if (this === questionControl(card(at.el, id)))
+        return { top: 500 - scroller.scrollTop, bottom: 540 - scroller.scrollTop } as DOMRect;
+      return real.call(this);
+    });
+    const jump = () => $(at.el, "[data-chat-jump]");
+    scrollTo(900);
+    // the reader scrolls up past the question: the button leads to it
+    scrollTo(100);
+    expect(textOf(jump())).toBe("Needs you");
+    expect(jump().getAttribute("data-jump-question")).toBe(id);
+    // they scroll down until its button is in view: nothing to lead to but the end, and the button is the same button
+    const button = jump();
+    scrollTo(480);
+    expect(jump()).toBe(button);
+    expect(textOf(button)).toBe("Latest");
+    expect(button.hasAttribute("data-jump-end")).toBe(true);
+    expect(button.hasAttribute("data-jump-question")).toBe(false);
+    // past it again
+    scrollTo(700);
+    expect(textOf(jump())).toBe("Needs you");
+    // and without a scroll: the transcript is drawn again with the question where the reader is
+    scroller.scrollTop = 470;
+    at.set({ state: (state = say(state, " More.", "m2")) });
+    frame();
+    expect(textOf(jump())).toBe("Latest");
   });
 
   it("goes to the end when the reader sends a message, wherever they were reading", () => {
