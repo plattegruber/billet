@@ -7,3 +7,4 @@ dist-single*/
 package-lock.json
 # whitespace between rendered nodes is significant here
 src/svelte/View.svelte
+.claude/

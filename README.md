@@ -71,8 +71,67 @@ npx shadcn@latest add @billet/react            # everything for React (or @bille
 Items are named `react-<component>`, `svelte-<component>` and `core-<part>`; `registry.json` lists them all.
 Files land in `billet/` inside your source folder and keep their layout (`billet/core`, `billet/react`,
 `billet/svelte`, `billet/styles`). They import each other with relative paths, so you can move the folder.
-Then import `billet/styles/billet.css` once, and edit anything: restyle a token in the CSS, or open a
-component's core file and change its markup.
+Then import `billet/styles/fonts.css` and `billet/styles/billet.css` once, and edit anything: restyle a token in
+the CSS, or open a component's core file and change its markup. `billet.css` tells Tailwind to scan the folder it is
+in (`@source ".."`), so the components' class names are generated wherever the folder sits.
+
+### From a checkout, in a Vite, Electron or Tauri app
+
+To follow Billet as it changes instead of copying it, point your app at a checkout (a sibling folder or a git
+submodule). This is what it takes, and all of it; it was tried in a fresh Vite app for each shell (types, build, and
+the page in Chromium), not inside Electron or Tauri, whose renderers are Vite apps like it.
+
+```ts
+// vite.config.ts (React; for Svelte use svelte() and dedupe ["svelte"])
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { "@billet": fileURLToPath(new URL("../billet/src", import.meta.url)) },
+    // Billet's files import react from the checkout's own node_modules: without this the page has two Reacts and
+    // the first hook fails ("Cannot read properties of null (reading 'useSyncExternalStore')")
+    dedupe: ["react", "react-dom"],
+  },
+});
+```
+
+```css
+/* your app's CSS, once */
+@import "@billet/styles/fonts.css";
+@import "@billet/styles/billet.css";
+```
+
+```jsonc
+// tsconfig.json
+{
+  "compilerOptions": {
+    "paths": {
+      "@billet/*": ["../billet/src/*"],
+      // only when your @types/react is not the checkout's version: one copy of React's types for both
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"],
+    },
+  },
+}
+```
+
+Then `import { Panel } from "@billet/react"` (or `@billet/svelte`), and `@billet/core` for the rest. Run `npm ci` in
+the checkout once: its files find their own packages (`clsx`, `react-aria-components`, the fonts) there. Tailwind
+then scans the whole checkout, docs included, so the CSS is larger than with registry items.
+
+`createTheme()` holds the page's light or dark theme: it sets `data-theme` on the root element (all that Billet's
+styles read), follows the system until the reader chooses, and keeps the choice under `storageKey`. Read it with
+`useTheme(theme)` in React and `themeState(theme).current` in Svelte:
+
+```tsx
+export const theme = createTheme({ storageKey: "works.theme" }); // once, outside any component
+
+const { theme: drawn } = useTheme(theme);
+<Switch checked={drawn === "dark"} onChange={(on) => theme.set(on ? "dark" : "light")}>
+  Night
+</Switch>;
+```
 
 The examples below use this repo's own paths (`@/core`, `@/react`); in your project they are
 `@/billet/core/...` and `@/billet/react/...`, or the `index.ts` barrels if you installed everything.

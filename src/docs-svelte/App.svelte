@@ -62,6 +62,8 @@
     WorkOrderList,
     YieldGauge,
   } from "@/svelte";
+  import { createTheme } from "@/core";
+  import { themeState } from "@/svelte";
   import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "../docs/basics";
   import { yardScene } from "../docs/yard";
   import ChatSection from "./ChatSection.svelte";
@@ -106,7 +108,10 @@
   const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
   const VERDICTS: Verdict[] = ["pass", "rework", "fail", "hold"];
 
-  let dark = $state(window.matchMedia("(prefers-color-scheme: dark)").matches);
+  // the page's theme: follows the system until the reader picks one, and keeps that choice
+  const theme = createTheme({ storageKey: "billet.docs.theme" });
+  const page = themeState(theme);
+  const dark = $derived(page.current.theme === "dark");
   let live = $state(true);
   let sim = $state.raw(initialState());
   let pending = $state(false);
@@ -115,9 +120,6 @@
   let cards = $state.raw(BOARD_CARDS);
   let boardSelected = $state("WO-1093");
 
-  $effect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-  });
   $effect(() => {
     if (!live) return;
     const t = setInterval(() => (sim = step(sim)), 1400);
@@ -151,7 +153,9 @@
       </a>
       <div class="ml-auto flex items-center gap-3">
         <Switch bind:checked={live}><span class="label">Running</span></Switch>
-        <Switch bind:checked={dark}><span class="label">Night</span></Switch>
+        <Switch checked={dark} onChange={(on) => theme.set(on ? "dark" : "light")}>
+          <span class="label">Night</span>
+        </Switch>
       </div>
     </div>
   </header>

@@ -61,6 +61,7 @@ export * from "./toaster";
 export * from "./tooltip";
 export * from "./trend-chart";
 export * from "./use-chat";
+export * from "./use-theme";
 export * from "./view";
 export * from "./work-order-list";
 export * from "./yield-gauge";

@@ -71,6 +71,8 @@ import {
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { createTheme } from "@/core";
+import { useTheme } from "@/react";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
@@ -93,14 +95,13 @@ function useFactorySim(live: boolean) {
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padStart(2, "0")}:00`);
 
+/** The page's theme: follows the system until the reader picks one, and keeps that choice. */
+const theme = createTheme({ storageKey: "billet.docs.theme" });
+
 export function App() {
-  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = useTheme(theme).theme === "dark";
   const [live, setLive] = useState(true);
   const sim = useFactorySim(live);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-  }, [dark]);
 
   const yieldRatio = sim.shipped / sim.entered;
   const p50 = quantile(sim.cycle, 0.5); // the same function the cycle strip uses, so the headline matches the chart
@@ -147,7 +148,7 @@ export function App() {
                 <span className="max-sm:hidden">Line </span>running
               </span>
             </Switch>
-            <Switch checked={dark} onChange={setDark}>
+            <Switch checked={dark} onChange={(on) => theme.set(on ? "dark" : "light")}>
               <span className="label">
                 Night<span className="max-sm:hidden"> shift</span>
               </span>

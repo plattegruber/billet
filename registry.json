@@ -1280,6 +1280,21 @@
       ]
     },
     {
+      "name": "core-theme",
+      "type": "registry:item",
+      "title": "core-theme",
+      "description": "Framework-free drawing and logic for theme.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/core/ui/theme.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/theme.ts"
+        }
+      ]
+    },
+    {
       "name": "core-timeline",
       "type": "registry:item",
       "title": "core-timeline",
@@ -1477,6 +1492,7 @@
         "@billet/core-tabs",
         "@billet/core-task-graph",
         "@billet/core-texture",
+        "@billet/core-theme",
         "@billet/core-timeline",
         "@billet/core-toast",
         "@billet/core-tool-icon",
@@ -1545,6 +1561,7 @@
         "@billet/react-tooltip",
         "@billet/react-trend-chart",
         "@billet/react-use-chat",
+        "@billet/react-use-theme",
         "@billet/react-view",
         "@billet/react-work-order-list",
         "@billet/react-yield-gauge"
@@ -2682,6 +2699,23 @@
       ]
     },
     {
+      "name": "react-use-theme",
+      "type": "registry:item",
+      "title": "react-use-theme",
+      "description": "use-theme for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-theme"
+      ],
+      "files": [
+        {
+          "path": "src/react/use-theme.ts",
+          "type": "registry:file",
+          "target": "billet/react/use-theme.ts"
+        }
+      ]
+    },
+    {
       "name": "react-view",
       "type": "registry:item",
       "title": "react-view",
@@ -2808,6 +2842,7 @@
         "@billet/core-tabs",
         "@billet/core-task-graph",
         "@billet/core-texture",
+        "@billet/core-theme",
         "@billet/core-timeline",
         "@billet/core-toast",
         "@billet/core-tool-icon",
@@ -2873,6 +2908,7 @@
         "@billet/svelte-task-graph",
         "@billet/svelte-textarea",
         "@billet/svelte-texture",
+        "@billet/svelte-theme-state",
         "@billet/svelte-timeline",
         "@billet/svelte-toaster",
         "@billet/svelte-tooltip",
@@ -3966,6 +4002,23 @@
       ]
     },
     {
+      "name": "svelte-theme-state",
+      "type": "registry:item",
+      "title": "svelte-theme-state",
+      "description": "theme-state for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-theme"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/theme-state.ts",
+          "type": "registry:file",
+          "target": "billet/svelte/theme-state.ts"
+        }
+      ]
+    },
+    {
       "name": "svelte-timeline",
       "type": "registry:item",
       "title": "svelte-timeline",
@@ -4094,7 +4147,7 @@
       "name": "theme",
       "type": "registry:item",
       "title": "theme",
-      "description": "Design tokens, textures and motion. Import billet.css once in your app.",
+      "description": "Design tokens, textures, motion and typefaces. Import billet.css and fonts.css once in your app.",
       "dependencies": [
         "@fontsource/ibm-plex-mono",
         "@fontsource/ibm-plex-sans",
@@ -4107,6 +4160,11 @@
           "path": "src/styles/billet.css",
           "type": "registry:file",
           "target": "billet/styles/billet.css"
+        },
+        {
+          "path": "src/styles/fonts.css",
+          "type": "registry:file",
+          "target": "billet/styles/fonts.css"
         }
       ]
     }

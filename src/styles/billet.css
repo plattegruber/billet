@@ -4,6 +4,8 @@
  * Tailwind utilities generated below (bg-paper, text-ink-2, border-line, bg-signal ...).
  */
 @import "tailwindcss";
+/* the folder Billet lives in, relative to this file: its class names are generated wherever it is installed */
+@source "..";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

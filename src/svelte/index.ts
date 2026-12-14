@@ -61,6 +61,7 @@ export { default as Tabs } from "./Tabs.svelte";
 export { default as TaskGraph } from "./TaskGraph.svelte";
 export { default as Textarea } from "./Textarea.svelte";
 export { default as Texture } from "./Texture.svelte";
+export * from "./theme-state";
 export { default as Timeline } from "./Timeline.svelte";
 export { default as Toaster } from "./Toaster.svelte";
 export { default as Tooltip } from "./Tooltip.svelte";

@@ -28,6 +28,8 @@ import {
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { createTheme } from "@/core";
+import { useTheme } from "@/react";
 import { pageChatSim } from "../docs/chat-sim";
 import { floorItems, initialState, step } from "../docs/sim";
 
@@ -35,17 +37,17 @@ const HOURS = Array.from({ length: 24 }, (_, i) => `${String((i + 15) % 24).padS
 const STAGES = ["Intake", "Plan", "Build", "Test", "Review", "Ship"];
 const LIMITS: Record<string, number> = { Plan: 2, Build: 3, Test: 2, Review: 2 };
 
+/** The app's theme: follows the system until the reader picks one, and keeps that choice. */
+const theme = createTheme({ storageKey: "billet.demo.theme" });
+
 export function App() {
   const [live, setLive] = useState(true);
-  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = useTheme(theme).theme === "dark";
   const [sim, tick] = useReducer(step, undefined, initialState);
   const [picked, setPicked] = useState<string>();
   // kept here, above the tabs: the Chat screen is unmounted while another view shows
   const [draft, setDraft] = useState("");
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-  }, [dark]);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(tick, 1400);
@@ -96,7 +98,7 @@ export function App() {
             <Switch checked={live} onChange={setLive}>
               <span className="label">Run</span>
             </Switch>
-            <Switch checked={dark} onChange={setDark}>
+            <Switch checked={dark} onChange={(on) => theme.set(on ? "dark" : "light")}>
               <span className="label">Night</span>
             </Switch>
           </div>

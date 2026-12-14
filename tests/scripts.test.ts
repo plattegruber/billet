@@ -83,6 +83,7 @@ describe("registry generator", () => {
   it("classifies Windows and POSIX paths the same way", () => {
     expect(itemOf("src\\react\\board.tsx")).toBe("react-board");
     expect(itemOf("src/react/board.tsx")).toBe("react-board");
+    expect(itemOf("src/styles/fonts.css")).toBe("theme");
     expect(itemOf("src\\svelte\\DataTable.svelte")).toBe("svelte-data-table");
     expect(itemOf("src\\core\\ui\\board.ts")).toBe("core-board");
     expect(itemOf("src/core/cn.ts")).toBe("core");

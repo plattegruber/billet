@@ -48,7 +48,7 @@ const resolveImport = (from, spec) => {
 
 const items = new Map();
 const ensure = (name) => items.get(name) ?? items.set(name, { files: [], npm: new Set(), needs: new Set() }).get(name);
-for (const file of ["src/styles/billet.css", ...core, ...react, ...svelte]) {
+for (const file of ["src/styles/billet.css", "src/styles/fonts.css", ...core, ...react, ...svelte]) {
   const item = ensure(itemOf(file));
   item.files.push(file);
   if (file.endsWith(".css")) continue;
@@ -79,7 +79,7 @@ for (const shell of ["react", "svelte"]) {
 }
 
 const DESCRIBE = {
-  theme: "Design tokens, textures and motion. Import billet.css once in your app.",
+  theme: "Design tokens, textures, motion and typefaces. Import billet.css and fonts.css once in your app.",
   core: "Status vocabulary, VNode, cn and formatters. Everything depends on it.",
   react: "Every Billet component for React 19.",
   svelte: "Every Billet component for Svelte 5.",
