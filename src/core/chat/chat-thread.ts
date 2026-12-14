@@ -834,6 +834,19 @@ export function threadHeld(held: ChatThreadHeld | undefined, items: ChatItem[]):
   return { ...held, items, errors: openErrors(held.errors, Array.isArray(items) ? items : []) };
 }
 
+/**
+ * Pure helper: what a card on its own holds for the question it is about to draw (a shell's `ChatQuestion`): `threadHeld`
+ * for a transcript of that one question. `errors` holds its form's mistakes (read them with `questionErrors`), and
+ * `epoch` goes up when another question stands in its place, also under the same id. The same question handed in as
+ * a new object, with nothing to let go of, gives back what was held.
+ */
+export function questionHeld(held: ChatThreadHeld | undefined, question: ChatQuestion): ChatThreadHeld {
+  if (!held) return threadHeld(undefined, [question]);
+  if (held.items.length === 1 && held.items[0] === question) return held;
+  const next = threadHeld(held, [question]);
+  return next.epoch === held.epoch && next.errors === held.errors ? held : next;
+}
+
 /** Pure helper: what is held after a form was sent with mistakes (`onInvalid`): that question's messages are replaced. */
 export function heldInvalid(
   held: ChatThreadHeld,

@@ -36,12 +36,13 @@ export const CHAT = {
       "[&>[data-part=footer]]:items-stretch [&>[data-part=footer]]:py-2.5",
       // a narrow panel: the title keeps the first line, and what stands beside it wraps under it
       "[&>[data-part=header]]:flex-wrap [&>[data-part=header]]:gap-y-1",
-      // a menu that opens from the header opens over the transcript, which is drawn after it
-      "[&>[data-part=header]]:z-2",
       // the title is the agent's to choose: one line of it, cut short rather than let out of the panel
       "[&>[data-part=header]>[data-part=title]]:min-w-0 [&>[data-part=header]>[data-part=title]]:truncate",
       "[&>[data-part=header]>[data-part=actions]]:min-w-0 [&>[data-part=header]>[data-part=actions]]:flex-wrap",
       "[&>[data-part=header]>[data-part=actions]]:justify-end [&>[data-part=header]>[data-part=actions]]:gap-y-1",
+      // a narrow panel with menus: that line is the whole width, the status starts where the title does and the menus end it
+      "@max-md:[&>[data-part=header]>[data-part=actions]:has(>[role=group])]:basis-full",
+      "@max-md:[&>[data-part=header]>[data-part=actions]:has(>[role=group])>[data-chat-header]]:mr-auto",
       className,
     ),
   /** For `chatHeader`'s own root (it already carries it): the lamp, the plan count and the usage in one row. */
@@ -500,11 +501,34 @@ export function chatSent(prev: ChatState | null | undefined, next: ChatState): b
 }
 
 /**
+ * Pure helper: whether the reader answered the last question that waited on them, in the step from one state to the
+ * next: a question that was open has their answer on record (a choice, a form, a page they agreed to open, a "no",
+ * their own Dismiss), and nothing waits on them any more. False while another question is still open, for a question
+ * that was taken from them (the agent withdrew it, Stop or the end of the turn cancelled it), the first time (`prev`
+ * null), while history is replayed, and when another transcript stands in place of the last one.
+ */
+export function chatAnswered(prev: ChatState | null | undefined, next: ChatState): boolean {
+  if (!prev || prev === next || next.loading === true || prev.loading === true) return false;
+  if (!Array.isArray(prev.items) || !Array.isArray(next.items) || prev.items === next.items) return false;
+  if (chatSummary(prev).questions === 0 || chatSummary(next).questions > 0) return false;
+  if (!chatContinues(prev.items, next.items)) return false;
+  const waited = new Set<string>();
+  for (const item of prev.items)
+    if (typeof item === "object" && item !== null && isOpenQuestion(item)) waited.add(item.id);
+  for (const item of next.items) {
+    if (typeof item !== "object" || item === null || item.kind !== "question" || !waited.has(item.id)) continue;
+    if (typeof item.answer === "object" && item.answer !== null) return true;
+  }
+  return false;
+}
+
+/**
  * Keep the transcript where the reader expects it, for each new state. Call it after the transcript is drawn, with
  * the state before it (null the first time) and whether the reader is at the end (`pinned`, from the scroller's
- * `onPinnedChange`). When the reader sent a message in that step (`chatSent`), the transcript goes to its end and
- * follows again, wherever they had scrolled to: what they sent is what they look for. Otherwise a question that
- * opened is kept in front of a reader who is following (`followQuestion`).
+ * `onPinnedChange`). When the reader sent a message in that step (`chatSent`), or answered the last question that
+ * waited on them (`chatAnswered`), the transcript goes to its end and follows again, wherever they had scrolled to:
+ * what they sent, and what the agent does with their answer, is what they look for. Otherwise a question that opened
+ * is kept in front of a reader who is following (`followQuestion`).
  */
 export function followChat(
   scroller: HTMLElement | null,
@@ -513,7 +537,7 @@ export function followChat(
   pinned: boolean,
 ): void {
   if (!scroller) return;
-  if (chatSent(prev, next)) return scrollToEnd(scroller);
+  if (chatSent(prev, next) || chatAnswered(prev, next)) return scrollToEnd(scroller);
   followQuestion(scroller, prev, next, pinned);
 }
 

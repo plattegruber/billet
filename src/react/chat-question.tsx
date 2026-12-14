@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ChatAnswer } from "../core/chat/chat-model";
 import { chatQuestion, type ChatQuestionProps as CoreChatQuestionProps } from "../core/chat/chat-question";
-import { attachChat, questionErrors, withErrors, withoutError, type ChatErrors } from "../core/chat/chat-thread";
+import { attachChat, heldEdited, heldInvalid, questionErrors, questionHeld } from "../core/chat/chat-thread";
 import { render, type ReactProps } from "./view";
 
 export type ChatQuestionProps = ReactProps<Omit<CoreChatQuestionProps, "idPrefix" | "errors">> & {
@@ -12,12 +12,16 @@ export type ChatQuestionProps = ReactProps<Omit<CoreChatQuestionProps, "idPrefix
 };
 /**
  * One question on its own, outside a transcript: the card while it is open, one line once it has ended. A form's
- * mistakes are kept here and shown under its fields. In a transcript, `ChatThread` draws the questions itself.
+ * mistakes are kept here and shown under its fields, and the card starts over when another question is handed to it.
+ * In a transcript, `ChatThread` draws the questions itself.
  */
 export function ChatQuestion({ question, onAnswer, onOpen, className, ...p }: ChatQuestionProps) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const [errors, setErrors] = useState<ChatErrors>({});
+  const [stored, setHeld] = useState(() => questionHeld(undefined, question));
+  // what is held follows the question: kept while it is the same one, started over when another stands in its place
+  const held = questionHeld(stored, question);
+  if (held !== stored) setHeld(held);
   // The controller reads these when something happens, so a new question or handler does not attach it again:
   // attaching again would make a card that is already there deaf for a moment.
   const latest = useRef({ question, onAnswer, onOpen });
@@ -27,8 +31,8 @@ export function ChatQuestion({ question, onAnswer, onOpen, className, ...p }: Ch
       attachChat(ref.current!, {
         items: () => [latest.current.question],
         onAnswer: (questionId, answer) => latest.current.onAnswer(questionId, answer),
-        onInvalid: (questionId, messages) => setErrors((held) => withErrors(held, questionId, messages)),
-        onEdit: (questionId, fieldKey) => setErrors((held) => withoutError(held, questionId, fieldKey)),
+        onInvalid: (questionId, messages) => setHeld((now) => heldInvalid(now, questionId, messages)),
+        onEdit: (questionId, fieldKey) => setHeld((now) => heldEdited(now, questionId, fieldKey)),
         get onOpen() {
           return latest.current.onOpen;
         },
@@ -37,15 +41,17 @@ export function ChatQuestion({ question, onAnswer, onOpen, className, ...p }: Ch
   );
   return (
     <div ref={ref} className="contents">
-      {render(
-        chatQuestion({
-          ...p,
-          question,
-          idPrefix: id,
-          errors: questionErrors(errors, question.id),
-          class: className,
-        }),
-      )}
+      <Fragment key={held.epoch}>
+        {render(
+          chatQuestion({
+            ...p,
+            question,
+            idPrefix: `${id}-${held.epoch}`,
+            errors: questionErrors(held.errors, question.id),
+            class: className,
+          }),
+        )}
+      </Fragment>
     </div>
   );
 }

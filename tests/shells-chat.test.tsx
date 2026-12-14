@@ -1902,6 +1902,57 @@ describe.each(SHELLS)("ChatQuestion: %s", (shell) => {
     expect(onAnswer.mock.calls).toEqual([["q1", { type: "form", values: { name: " main", draft: false } }]]);
   });
 
+  it("starts over when another question stands in its place under the same id", () => {
+    // every session counts its ids from one: the question of another session can bear the id of this one
+    const onAnswer = vi.fn();
+    const note: SchemaField = { type: "text", key: "note", label: "Note", required: false };
+    const fields = [NAME, note, DRAFT];
+    const branch = optionsQuestion({ title: "Name the branch", ask: { type: "form", fields } });
+    const at = mountQuestion(shell, { question: branch, onAnswer });
+    const texts = () => [...card(at.el, "q1").querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
+    const draft = () => $<HTMLInputElement>(card(at.el, "q1"), "input[type=checkbox]");
+    const [name, words] = texts();
+    wait();
+    click(button(at.el, "Send answer"));
+    frame(2);
+    type(words, "wip");
+    click(draft());
+    expect(textOf($(at.el, "[data-part=error]"))).toBe("Enter an answer");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(draft().checked).toBe(true);
+
+    // the same question a step later (the store hands out a new object): the fields, the mistake and the tick stay
+    at.set({ question: { ...branch } });
+    expect(texts()).toEqual([name, words]);
+    expect(words.value).toBe("wip");
+    expect(textOf($(at.el, "[data-part=error]"))).toBe("Enter an answer");
+    expect(draft().checked).toBe(true);
+
+    // another question: nothing typed, ticked or marked wrong for the old one is shown for it, and no id is reused
+    const ids = [...at.el.querySelectorAll("[id]")].map((el) => el.id);
+    at.set({ question: optionsQuestion({ title: "Name the tag", ask: { type: "form", fields } }) });
+    expect(textOf(card(at.el, "q1"))).toContain("Name the tag");
+    expect(at.el.querySelector("[data-part=error]")).toBeNull();
+    expect(texts().map((field) => field.value)).toEqual(["", ""]);
+    expect(texts().some((field) => field === name || field === words)).toBe(false);
+    expect(texts()[0].getAttribute("aria-invalid")).toBeNull();
+    expect(draft().checked).toBe(false);
+    const now = [...at.el.querySelectorAll("[id]")].map((el) => el.id);
+    expect(now.length).toBe(new Set(now).size);
+    expect(now.filter((id) => ids.includes(id))).toEqual([]);
+    // a mistake made in it is its own
+    wait();
+    click(button(at.el, "Send answer"));
+    frame(2);
+    expect(textOf($(at.el, "[data-part=error]"))).toBe("Enter an answer");
+    expect(document.activeElement).toBe(texts()[0]);
+    // and it answers as the question it is now
+    type(texts()[0], "v2");
+    wait();
+    click(button(at.el, "Send answer"));
+    expect(onAnswer.mock.calls).toEqual([["q1", { type: "form", values: { name: "v2", draft: false } }]]);
+  });
+
   it("answers a yes or no, and opens a page through the app", async () => {
     const onAnswer = vi.fn();
     const onOpen = vi.fn();
@@ -2358,6 +2409,12 @@ describe.each(SHELLS)("Chat: %s", (shell) => {
     const onOptionChange = vi.fn();
     at.set({ onOptionChange });
     const mode = $(at.el, "[role=group][aria-label=Mode]");
+    // where the frame's recipe looks for them (CHAT.root lays a narrow header out by this): beside the status, in the Panel's actions
+    expect(mode.parentElement?.dataset.part).toBe("actions");
+    expect($(at.el, "[data-chat-header]").parentElement).toBe(mode.parentElement);
+    expect($(at.el, "[data-part=actions]:has(> [role=group]) > [data-chat-header]")).toBe(
+      $(at.el, "[data-chat-header]"),
+    );
     click($(mode, "button[aria-haspopup=menu]"));
     click($(mode, "[role=menu] [data-id=code]"));
     expect(onOptionChange.mock.calls).toEqual([["mode", "code"]]);
@@ -2512,6 +2569,49 @@ describe.each(SHELLS)("Chat: %s", (shell) => {
     // and only that step: the answer streaming in does not pull a reader who went up again
     scrollTo(300);
     at.set({ state: (state = say(state, "Sure.", "m2")) });
+    expect(scroller.scrollTop).toBe(300);
+  });
+
+  it("goes to the end when the reader answers the last question that waits, and not before", () => {
+    let state = askAllow(say(running(), "Text."), "Allow the push?");
+    const first = lastId(state);
+    state = askAllow(state, "And the tag?");
+    const second = lastId(state);
+    const onAnswer = vi.fn();
+    const at = mountChat(shell, { ...handlers, onAnswer, state, label: "Chat" });
+    const { scroller, scrollTo } = scrollable(at.el);
+    // the reader went up to the questions
+    scrollTo(1000);
+    scrollTo(300);
+    expect($(at.el, "[data-chat-jump]")).not.toBeNull();
+    wait();
+    click(button(card(at.el, first), "Allow"));
+    expect(onAnswer.mock.calls).toEqual([[first, { type: "option", optionId: "yes" }]]);
+    at.set({ state: (state = settleQuestion(state, first, "answered", { type: "option", optionId: "yes" })) });
+    frame(2);
+    // another question still waits: focus takes the reader to it, and nothing goes to the end
+    expect(scroller.scrollTop).toBe(300);
+    expect(card(at.el, second).contains(document.activeElement)).toBe(true);
+    wait();
+    click(button(card(at.el, second), "Reject"));
+    at.set({ state: (state = settleQuestion(state, second, "answered", { type: "option", optionId: "no" })) });
+    // nothing waits any more: what the agent does with the answer is what the reader looks for next
+    expect(scroller.scrollTop).toBe(1000);
+    act(() => void scroller.dispatchEvent(new Event("scroll")));
+    flushSync();
+    expect(at.el.querySelector("[data-chat-jump]")).toBeNull();
+    frame(2);
+    expect(document.activeElement).toBe($(at.el, "textarea"));
+    // only that step: a reader who goes up again is left there while the agent goes on
+    scrollTo(300);
+    at.set({ state: (state = say(state, " Pushed.", "m2")) });
+    expect(scroller.scrollTop).toBe(300);
+    // and a question that is taken from the reader moves nobody
+    state = askAllow(state, "One more?");
+    const third = lastId(state);
+    at.set({ state });
+    scrollTo(300);
+    at.set({ state: (state = settleQuestion(state, third, "withdrawn")) });
     expect(scroller.scrollTop).toBe(300);
   });
 

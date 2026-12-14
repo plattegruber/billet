@@ -11,6 +11,7 @@ import {
   attachAnnouncer,
   attachJump,
   chatAnnouncements,
+  chatAnswered,
   chatAttention,
   chatFrames,
   chatHeader,
@@ -464,8 +465,14 @@ describe("CHAT", () => {
     const root = CHAT.root().split(" ");
     expect(root).toContain("[&>[data-part=header]>[data-part=title]]:truncate");
     expect(root).toContain("[&>[data-part=header]>[data-part=title]]:min-w-0");
-    // a menu in the header opens over the transcript: the header stands above the body, which is drawn after it
-    expect(root).toContain("[&>[data-part=header]]:z-2");
+    // a narrow panel with menus: they and the status get a line of their own, the status under the title's first letter
+    const narrow = root.filter((name) => name.startsWith("@max-md:"));
+    expect(narrow).toEqual([
+      "@max-md:[&>[data-part=header]>[data-part=actions]:has(>[role=group])]:basis-full",
+      "@max-md:[&>[data-part=header]>[data-part=actions]:has(>[role=group])>[data-chat-header]]:mr-auto",
+    ]);
+    // that a menu in the header opens over the transcript is the Panel's own doing (PANEL.header): nothing is added
+    expect(root.filter((name) => /(^|:)z-/.test(name))).toEqual([]);
   });
 });
 
@@ -881,6 +888,62 @@ describe("on a page", () => {
       followChat(at.scroller, next, more, false);
       expect(at.scroller.scrollTop).toBe(200);
       expect(() => followChat(null, before, next, true)).not.toThrow();
+    });
+
+    it("followChat takes a reader who answered the last question to the end, and follows again", () => {
+      const before = say(ask(say(running(), "Text."), "Allow?"), " More.", "m2");
+      const id = chatSummary(before).oldestQuestionId!;
+      const at = followed(before);
+      // the reader went up to the question ("Show") and answers from there
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      expect(at.pinned).toEqual([false]);
+      const next = settleQuestion(before, id, "answered", { type: "option", optionId: "yes" });
+      at.set(next);
+      followChat(at.scroller, before, next, false);
+      expect(at.scroller.scrollTop).toBe(1000);
+      expect(at.pinned).toEqual([false, true]);
+      // only that step: what the agent says next does not pull a reader who went up again
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      const more = say(next, " Thanks.", "m3");
+      at.set(more);
+      followChat(at.scroller, next, more, false);
+      expect(at.scroller.scrollTop).toBe(200);
+    });
+
+    it("followChat leaves a reader who answered one of two questions with the other one", () => {
+      let before = ask(say(running(), "Text."), "Allow?");
+      const first = lastId(before);
+      before = ask(before, "And the tag?");
+      const second = lastId(before);
+      const at = followed(before);
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      const next = settleQuestion(before, first, "answered", { type: "option", optionId: "yes" });
+      at.set(next);
+      followChat(at.scroller, before, next, false);
+      expect(at.scroller.scrollTop).toBe(200);
+      expect(at.pinned).toEqual([false]);
+      // the second answer is the last: now the reader is taken to the end
+      const last = settleQuestion(next, second, "declined", { type: "option", optionId: "no" });
+      at.set(last);
+      followChat(at.scroller, next, last, false);
+      expect(at.scroller.scrollTop).toBe(1000);
+    });
+
+    it("followChat leaves a reader where they are when a question is taken from them", () => {
+      const before = ask(say(running(), "Text."), "Allow?");
+      const id = lastId(before);
+      const at = followed(before);
+      at.scroller.scrollTop = 200;
+      at.scroller.dispatchEvent(new Event("scroll"));
+      for (const outcome of ["withdrawn", "cancelled"] as const) {
+        const next = settleQuestion(before, id, outcome);
+        at.set(next);
+        followChat(at.scroller, before, next, false);
+        expect(at.scroller.scrollTop, outcome).toBe(200);
+      }
     });
 
     it("followChat keeps a question that opened in front of a reader who is following", () => {
@@ -1612,6 +1675,109 @@ describe("chatSent", () => {
     expect(() => chatSent(base, odd)).not.toThrow();
     expect(() => chatSent(odd, again(done))).not.toThrow();
     expect(chatSent(base, { ...base, items: undefined } as unknown as ChatState)).toBe(false);
+  });
+});
+
+describe("chatAnswered", () => {
+  const base = say(running(), "Text.");
+  const one = ask(base, "Allow?");
+  const id = lastId(one);
+  const yes = { type: "option", optionId: "yes" } as const;
+
+  it("is true for the step in which the reader answered the last question that waited", () => {
+    expect(chatAnswered(one, settleQuestion(one, id, "answered", yes))).toBe(true);
+    expect(chatAnswered(one, settleQuestion(one, id, "declined", { type: "option", optionId: "no" }))).toBe(true);
+    // their own Dismiss is an answer of theirs too
+    expect(chatAnswered(one, settleQuestion(one, id, "cancelled", { type: "cancel" }))).toBe(true);
+    // a form, and a page they agreed to open (it waits for the page now, not for them)
+    const form = openQuestion(base, { title: "Name it", ask: { type: "form", fields: [nameField] } });
+    const sent = settleQuestion(form, lastId(form), "answered", { type: "form", values: { name: "main" } });
+    expect(chatAnswered(form, sent)).toBe(true);
+    const page = openQuestion(base, {
+      title: "Sign in",
+      ask: { type: "url", url: "https://example.com/", host: "example.com" },
+    });
+    expect(chatAnswered(page, settleQuestion(page, lastId(page), "awaiting", { type: "accept" }))).toBe(true);
+    // the agent went on before the page was drawn again: it is still the step the answer was given in
+    expect(chatAnswered(one, say(settleQuestion(one, id, "answered", yes), "Thanks.", "m2"))).toBe(true);
+    expect(chatAnswered(one, finish(settleQuestion(one, id, "answered", yes)))).toBe(true);
+  });
+
+  it("is false while another question still waits, and true once that one is answered", () => {
+    const two = ask(one, "And the tag?");
+    const first = settleQuestion(two, id, "answered", yes);
+    expect(chatAnswered(two, first)).toBe(false);
+    expect(chatAnswered(first, settleQuestion(first, lastId(two), "answered", yes))).toBe(true);
+    // both in one step
+    expect(chatAnswered(two, settleQuestion(first, lastId(two), "answered", yes))).toBe(true);
+    // answered, and the agent asked again at once: the new question is where the reader is wanted
+    expect(chatAnswered(one, ask(settleQuestion(one, id, "answered", yes), "And the tag?"))).toBe(false);
+  });
+
+  it("is false for a question that was taken from the reader", () => {
+    expect(chatAnswered(one, settleQuestion(one, id, "withdrawn"))).toBe(false);
+    // Stop, or the turn ending under it
+    expect(chatAnswered(one, settleQuestion(one, id, "cancelled"))).toBe(false);
+    // an answer the reader gave to an earlier question is not an answer to this one
+    const later = ask(settleQuestion(one, id, "answered", yes), "And the tag?");
+    expect(chatAnswered(later, settleQuestion(later, lastId(later), "withdrawn"))).toBe(false);
+    const chat = createAcpChat();
+    chat.startTurn([{ type: "text", text: "Go" }]);
+    void chat.ask({ title: "Allow?", ask: { type: "options", options: allow } });
+    const open = chat.get();
+    chat.stop();
+    expect(chatSummary(chat.get()).questions).toBe(0);
+    expect(chatAnswered(open, chat.get())).toBe(false);
+  });
+
+  it("is true for an answer given through a store", () => {
+    const chat = createAcpChat();
+    chat.startTurn([{ type: "text", text: "Go" }]);
+    const asked = chat.ask({ title: "Allow?", ask: { type: "options", options: allow } });
+    const open = chat.get();
+    expect(chat.answer(asked.id, yes)).toBe(true);
+    expect(chatAnswered(open, chat.get())).toBe(true);
+  });
+
+  it("is false for every other step", () => {
+    const answered = settleQuestion(one, id, "answered", yes);
+    expect(chatAnswered(one, one)).toBe(false);
+    expect(chatAnswered(base, one)).toBe(false);
+    expect(chatAnswered(base, say(base, " More."))).toBe(false);
+    expect(chatAnswered(one, say(one, "More.", "m2"))).toBe(false);
+    expect(chatAnswered(one, { ...one, title: "Renamed" })).toBe(false);
+    // the step after the answer: nothing was answered in it
+    expect(chatAnswered(answered, say(answered, "Thanks.", "m2"))).toBe(false);
+    // a page that reports back was answered when the reader agreed to open it
+    const page = openQuestion(base, {
+      title: "Sign in",
+      ask: { type: "url", url: "https://example.com/", host: "example.com" },
+    });
+    const opened = settleQuestion(page, lastId(page), "awaiting", { type: "accept" });
+    expect(chatAnswered(opened, settleQuestion(opened, lastId(page), "answered"))).toBe(false);
+  });
+
+  it("is false on the first state, while history is replayed, and for another transcript", () => {
+    const answered = settleQuestion(one, id, "answered", yes);
+    expect(chatAnswered(null, answered)).toBe(false);
+    expect(chatAnswered(undefined, answered)).toBe(false);
+    expect(chatAnswered(one, { ...answered, loading: true })).toBe(false);
+    expect(chatAnswered({ ...one, loading: true }, answered)).toBe(false);
+    // another session, whose question under the same id was answered long ago
+    const other = ask(
+      say(startTurn(createChatState(), 1, [{ type: "text", text: "Another session" }]), "Other."),
+      "Delete it?",
+    );
+    expect(lastId(other)).toBe(id);
+    expect(chatAnswered(one, settleQuestion(other, id, "answered", yes))).toBe(false);
+  });
+
+  it("lives with states that hold anything", () => {
+    const odd = { ...base, items: [null, 5, { kind: "question", id }] } as unknown as ChatState;
+    expect(() => chatAnswered(one, odd)).not.toThrow();
+    expect(() => chatAnswered(odd, one)).not.toThrow();
+    expect(chatAnswered(one, { ...one, items: undefined } as unknown as ChatState)).toBe(false);
+    expect(chatAnswered({ ...one, items: undefined } as unknown as ChatState, one)).toBe(false);
   });
 });
 

@@ -36,6 +36,7 @@ import {
   heldExpanded,
   heldInvalid,
   questionErrors,
+  questionHeld,
   threadHeld,
   withErrors,
   withoutError,
@@ -1354,6 +1355,61 @@ describe("threadHeld", () => {
     const start = threadHeld(undefined, [message("m1", "Hi")]);
     expect(() => threadHeld(start, undefined as unknown as ChatItem[])).not.toThrow();
     expect(() => threadHeld(undefined, null as unknown as ChatItem[])).not.toThrow();
+  });
+});
+
+describe("questionHeld", () => {
+  it("starts with nothing held, and is the same object for the same question", () => {
+    const asked = question("q1");
+    const held = questionHeld(undefined, asked);
+    expect(held).toEqual({ items: [asked], errors: {}, expanded: new Set(), epoch: 0 });
+    expect(questionHeld(held, asked)).toBe(held);
+  });
+
+  it("gives back what was held for the same question handed in as a new object", () => {
+    const asked = question("q1");
+    const start = questionHeld(undefined, asked);
+    // a parent that makes the object anew every time it draws must not make the card draw again for ever
+    expect(questionHeld(start, { ...asked })).toBe(start);
+    const wrong = heldInvalid(start, "q1", { a: "Enter an answer" });
+    expect(questionHeld(wrong, { ...asked })).toBe(wrong);
+    expect(questionErrors(questionHeld(wrong, { ...asked }).errors, "q1")).toEqual({ a: "Enter an answer" });
+    expect(heldEdited(wrong, "q1", "a").errors).toEqual({});
+  });
+
+  it("lets go of the mistakes when the question ends, in the same epoch", () => {
+    const asked = question("q1");
+    const wrong = heldInvalid(questionHeld(undefined, asked), "q1", { a: "Enter an answer" });
+    const ended = question("q1", { status: "done", outcome: "answered" });
+    const after = questionHeld(wrong, ended);
+    expect(after.errors).toEqual({});
+    expect(after.epoch).toBe(0);
+    expect(after.items).toEqual([ended]);
+    // and without mistakes there is nothing to let go of
+    const clean = questionHeld(undefined, asked);
+    expect(questionHeld(clean, ended)).toBe(clean);
+  });
+
+  it("starts over, one epoch on, when another question stands in its place", () => {
+    const asked = question("q1", { title: "Name the branch" });
+    const wrong = heldInvalid(questionHeld(undefined, asked), "q1", { a: "Enter an answer" });
+    // the same id, as the first question of another session has
+    const other = question("q1", { title: "Name the tag" });
+    const next = questionHeld(wrong, other);
+    expect(next).toEqual({ items: [other], errors: {}, expanded: new Set(), epoch: 1 });
+    // another id
+    expect(questionHeld(next, question("q2", { title: "Name the tag" })).epoch).toBe(2);
+    // and what was held is not changed in place
+    expect(wrong.errors).toEqual({ q1: { a: "Enter an answer" } });
+    expect(wrong.epoch).toBe(0);
+  });
+
+  it("lives with a question that is not one", () => {
+    const start = questionHeld(undefined, question("q1"));
+    expect(() => questionHeld(start, undefined as unknown as ChatQuestion)).not.toThrow();
+    expect(() => questionHeld(undefined, null as unknown as ChatQuestion)).not.toThrow();
+    const none = questionHeld(undefined, undefined as unknown as ChatQuestion);
+    expect(questionHeld(none, undefined as unknown as ChatQuestion)).toBe(none);
   });
 });
 
