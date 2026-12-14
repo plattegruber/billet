@@ -428,6 +428,20 @@ describe("createChatSim: the session plays", () => {
     expect(sim.chat.get().options[0]).toMatchObject({ id: "mode", value: "plan" });
     expect(notices(sim)).toEqual([]);
   });
+
+  it("the agent's own list follows the mode it announced: changing the model later does not put the old mode back", async () => {
+    const { sim, toQuestion } = start();
+    sim.chat.answer((await toQuestion()).id, { type: "decline" });
+    sim.chat.answer((await toQuestion()).id, { type: "option", optionId: "allow-with-updates" });
+    await toQuestion();
+    expect(sim.chat.get().options[0]).toMatchObject({ id: "mode", value: "acceptEdits" });
+    await sim.link.setOption("model", "opus");
+    expect(sim.chat.get().options.map((option) => [option.id, option.value])).toEqual([
+      ["mode", "acceptEdits"],
+      ["model", "opus"],
+    ]);
+    expect(notices(sim)).toEqual([]);
+  });
 });
 
 describe("createChatSim: Stop", () => {

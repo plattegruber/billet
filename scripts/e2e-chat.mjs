@@ -565,6 +565,32 @@ async function enter(t) {
   t.ok(ENTER);
 }
 
+const TOUCH_ENTER = "on a 390 px touch screen Enter adds a line and the button sends: the agent received both lines";
+async function touchEnter(t) {
+  const { tab } = t;
+  await idle(tab);
+  await tab.locator(BOX).tap();
+  await tab.keyboard.type("first line");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.type("second line");
+  assert.equal(await tab.locator(BOX).inputValue(), "first line\nsecond line", "Enter added a line");
+  assert.equal(sent(await received(tab), "request", "session/prompt").length, 1, "Enter sent nothing");
+  // what a touch keyboard writes on its Enter key, and the line that says which key does what
+  assert.equal(await tab.locator(BOX).getAttribute("enterkeyhint"), "enter");
+  assert.match(await tab.locator(`${LIVE} [data-part="hint"]`).textContent(), /Enter adds a line\. The button sends\./);
+  await press(tab, tab.locator(ACTION).filter({ hasText: "Send" }), "tap");
+  await tab.waitForFunction(
+    () => window.billetChatSim.received.get().filter((frame) => frame.method === "session/prompt").length === 2,
+  );
+  assert.deepEqual(sent(await received(tab), "request", "session/prompt")[1], {
+    sessionId: SESSION,
+    prompt: [{ type: "text", text: "first line\nsecond line" }],
+  });
+  assert.equal(await tab.locator(BOX).inputValue(), "");
+  await turnEnded(tab);
+  t.ok(TOUCH_ENTER);
+}
+
 const FOLLOWS = "the transcript stays at its end while the agent writes";
 const LETS_GO = "scrolling up stops it following: the place is kept while more arrives";
 const LATEST = "Latest returns to the end, and it follows again";
@@ -622,25 +648,27 @@ async function follows(t) {
 const NEXT = "after the last answer the agent's next words are in view, though the reader had left the end to answer";
 const NEXT_TOUCH = "the same on a 390 px touch screen, with taps";
 const TARGETS = "on that touch screen the buttons that answer, Show, Latest and Stop are at least 44 px tall";
+/** The buttons a finger answers with that are under 44 px tall, as "label: height". */
+const tooSmall = (tab) =>
+  tab.evaluate(
+    ({ live, open }) =>
+      [
+        ...document.querySelectorAll(
+          `${open} button, ${live} [data-chat-attention] button, ${live} [data-chat-jump], ${live} button[data-part="action"]`,
+        ),
+      ]
+        .map((button) => `${button.textContent.trim()}: ${Math.round(button.getBoundingClientRect().height)} px`)
+        .filter((line) => Number(line.split(": ").at(-1).split(" ")[0]) < 44),
+    { live: LIVE, open: OPEN },
+  );
 function next(name, how, sizes) {
   return async (t) => {
     const { tab } = t;
     if (sizes) {
+      // a form waits while the agent works: Send answer, Skip, Show, Latest and Stop
       await question(tab, "form");
       await tab.locator(`${LIVE} [data-chat-jump]`).waitFor();
-      const small = await tab.evaluate(
-        ({ live, open }) =>
-          [
-            ...document.querySelectorAll(
-              `${open} button, ${live} [data-chat-attention] button, ${live} [data-chat-jump], ${live} button[data-part="action"]`,
-            ),
-          ]
-            .map((button) => `${button.textContent.trim()}: ${Math.round(button.getBoundingClientRect().height)} px`)
-            .filter((line) => Number(line.split(": ").at(-1).split(" ")[0]) < 44),
-        { live: LIVE, open: OPEN },
-      );
-      assert.deepEqual(small, [], "every one of these buttons is at least 44 px tall");
-      t.ok(sizes);
+      assert.deepEqual(await tooSmall(tab), [], "every one of these buttons is at least 44 px tall");
     }
     await idle(tab);
     // the agent asks, and goes on writing: the question is carried up and out of view
@@ -668,6 +696,12 @@ function next(name, how, sizes) {
       at = await place(allow);
     }
     assert.ok(shown(at), "Show brings the question into view");
+    if (sizes) {
+      // a permission waits while the chat is idle: each of its options, and Send
+      assert.equal(await tab.locator(`${OPEN} [data-answer-option]`).count(), 2, "both options are on the page");
+      assert.deepEqual(await tooSmall(tab), [], "every option of a permission is at least 44 px tall");
+      t.ok(sizes);
+    }
     assert.ok((await gap(tab)).gap > 40, "the reader is not at the end while answering");
     await press(tab, allow, how);
     await tab.waitForFunction(() => window.__answers[9201] !== undefined, undefined, { timeout: 5000 });
@@ -886,6 +920,7 @@ try {
     await visit(page, [STOP], {}, stop);
     await visit(page, [DRAFT], {}, draft);
     await visit(page, [ENTER], {}, enter);
+    await visit(page, [TOUCH_ENTER], { width: 390, height: 844, touch: true }, touchEnter);
     await visit(page, [FOLLOWS, LETS_GO, LATEST], {}, follows);
     await visit(page, [NEXT], {}, next(NEXT, "click"));
     await visit(

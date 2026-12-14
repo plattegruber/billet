@@ -285,7 +285,8 @@ to ask. Both docs pages have a Chat section in which a scripted agent plays one 
 ### Wiring
 
 The SDK is yours to install (`@agentclientprotocol/sdk`, with `zod` as its peer); nothing in Billet imports it. This
-is the wiring that `tests/acp-sdk.test.ts` runs with the SDK at both ends:
+is the wiring that `tests/acp-sdk.test.ts` runs with the SDK at both ends. The two snippets below are compiled as
+written and run, mounted in both shells, against an agent built with the SDK (`tests/shells-acp-sdk.test.tsx`):
 
 ```ts
 import { client, PROTOCOL_VERSION, type InitializeResponse, type Stream } from "@agentclientprotocol/sdk";
@@ -409,10 +410,15 @@ card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answ
 - Plans whose entries have ids (the plan is replaced whole each time), compaction, and queueing a second prompt
   while a turn runs (the text stays in the composer until the turn ends).
 - The v2 draft of the protocol, and syntax highlighting in code and diffs.
+- What the agent may send only to a client that asks for it: `plan_update` and `plan_removed`, compaction,
+  subagent sessions and inter-session messages (`acpClientCapabilities()` advertises none of them, and an agent that
+  sends one anyway is ignored, the state unchanged), and `fs/*` and `terminal/*` requests (not advertised, and the
+  wiring above registers no handler, so the SDK answers that the method is not found).
 - Known and left as they are: pressing Stop on several separate occasions sends `session/cancel` each time; the
   composer replaces an `aria-describedby` you pass with its own hint; a single choice with "Other" cannot send
-  both an option and a note; `maxLength` counts UTF-16 units, so an emoji counts as two; a page the browser refused
-  to open cannot be told from one it opened. Under touch the buttons that answer, Show, Latest, Send and Stop are
+  both an option and a note; while the reader types, the browser's own `maxlength` counts UTF-16 units, so an emoji
+  counts as two there (the check made on sending counts code points); a page the browser refused to open cannot be
+  told from one it opened. Under touch the buttons that answer, Show, Latest, Send and Stop are
   44 px tall; the header menus, the rows that open a tool or the plan, and copy buttons are smaller.
 - Never run: a real agent process (in CI or by hand; the agent at the other end of every test is scripted, with
   the SDK or without), Tauri, Safari, Firefox, Windows, and a screen reader.
@@ -465,8 +471,10 @@ Whichever you choose:
   and Svelte components** (a pending submit button, checkbox and switch inside a form, tabs with disabled and
   removed tabs, tooltip descriptions, element keys). For the chat: the state model and store; the ACP edge, against
   messages written out by hand and against the real SDK at both ends (`tests/acp-sdk.test.ts`); the schema form;
-  the views and their DOM controllers; both shells mounted through a whole session; and the scripted agent of the
-  docs, every message of which is put through the SDK's own validators.
+  the views and their DOM controllers; both shells mounted through a whole session; both shells mounted and wired as
+  in this README to an agent built with the real SDK, the reader acting through the page and the agent's side
+  compared (`tests/shells-acp-sdk.test.tsx`); and the scripted agent of the docs, every message of which is put
+  through the SDK's own validators.
 - **Checked by a script** (`npm run rules`): no raw colours outside `billet.css`, no palette classes, no
   string-built class names, no blur or pills, no framework imports in the core, no barrel or alias imports in
   library files, no one-shot transition or animation longer than 700 ms (loops that show work are exempt).
@@ -481,16 +489,16 @@ Whichever you choose:
 - **Checked end to end** (`npm run e2e`): the Chat section of both docs pages in Chromium, driven by keys, clicks,
   double clicks, taps and the wheel against the scripted agent, with what the agent received compared exactly. The
   session plays to its end; a permission is answered with the keyboard alone; a real double click on Allow answers
-  once, a press on the next question in the moment after is dropped, and a double click on Stop does not send a
-  draft; a form sent empty shows its mistake, sends nothing and moves focus, and the corrected form arrives as
-  filled in; a page question opens its page and waits for the agent; Stop with a permission open cancels it; a
-  question the agent takes back ends as withdrawn; Enter sends and Shift+Enter adds a line; the transcript follows
-  its end, lets go when the reader scrolls up and comes back with Latest; after the last answer the agent's next
-  words are in view, also on an emulated 390 px touch screen, where the buttons that answer are at least 44 px tall;
-  a form whose keys are `parentNode`, `setAttribute`, `remove`, `querySelectorAll` and `""` is filled and sent; long
-  unbroken labels do not make a 390 px page scroll sideways; there is never more than one primary button in the
-  chat; the console stays clean; and in a session of 1,200 rows Svelte's script time for one streamed piece stays
-  within four times React's.
+  once, a press on the next question in the moment after is dropped, and a double click on Stop does not send a draft;
+  a form sent empty shows its mistake, sends nothing and moves focus, and the corrected form arrives as filled in; a
+  page question opens its page and waits for the agent; Stop with a permission open cancels it; a question the agent
+  takes back ends as withdrawn; Enter sends and Shift+Enter adds a line, and on an emulated 390 px touch screen Enter
+  adds a line and the button sends; the transcript follows its end, lets go when the reader scrolls up and comes back
+  with Latest; after the last answer the agent's next words are in view, also on that touch screen, where the buttons
+  that answer (a form's and a permission's), Show, Latest, Send and Stop are at least 44 px tall; a form whose keys
+  are `parentNode`, `setAttribute`, `remove`, `querySelectorAll` and `""` is filled and sent; long unbroken labels do
+  not make a 390 px page scroll sideways; there is never more than one primary button in the chat; the console stays
+  clean; and in a session of 1,200 rows Svelte's script time for one streamed piece stays within four times React's.
 - **Not checked**: the chat has never been run against a real agent process or inside Tauri (see
   [Chat over ACP](#chat-over-acp)); nobody has used this with a screen reader yet; touch dragging has only been run in an emulated
   phone; native drag-and-drop is exercised by hand in Chromium, not in CI; nothing has been run in Safari, Firefox
