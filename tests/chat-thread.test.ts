@@ -1309,7 +1309,13 @@ describe("attachChat", () => {
   describe("copy", () => {
     const fenced = () => {
       let state = startTurn(createChatState(), 1, []);
-      state = appendChunk(state, "agent", { type: "text", text: "Run:\n\n```sh\nnpm test\n```\n" }, { messageId: "m" });
+      state = upsertTool(state, {
+        toolCallId: "c1",
+        title: "Run the tests",
+        toolKind: "execute",
+        status: "done",
+        output: "npm test\n",
+      });
       return endTurn(state, 1, { kind: "stop", reason: "end_turn" });
     };
 
@@ -1495,7 +1501,8 @@ describe("attachChat", () => {
       const { state, ids } = asking(1);
       const at = page("react", state);
       at.button("Reject", at.card(ids[0])).focus();
-      at.set(endTurn(at.state, 1, { kind: "stop", reason: "cancelled" }));
+      // the store cancels what was still being asked when the reader stops the turn
+      at.set(endTurn(settleQuestion(at.state, ids[0], "cancelled"), 1, { kind: "stop", reason: "cancelled" }));
       await settle();
       expect(document.activeElement).toBe(at.card(ids[0]).querySelector("[data-part=outcome]"));
     });
