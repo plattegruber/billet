@@ -1,0 +1,84 @@
+/** Things to click in drawings, a floor that fits its width, and a board in a narrow pane: panels for the React docs. */
+import { useState } from "react";
+import { Board, FactoryFloor, Panel, TaskGraph } from "@/react";
+import { LINKED_PLAN, PANE_CARDS, PANE_COLUMNS, describeChoice } from "./select-samples";
+import { floorItems, type SimState } from "./sim";
+
+export function SelectableGraphPanel() {
+  const [selected, setSelected] = useState("api");
+  const node = LINKED_PLAN.find((n) => n.id === selected);
+  return (
+    <Panel code="P-04" title="Task graph to click">
+      <TaskGraph
+        label="Plan for the session migration: select a task"
+        nodes={LINKED_PLAN}
+        selected={selected}
+        onSelect={setSelected}
+      />
+      <p className="mt-3 text-xs leading-5 text-ink-2">
+        Selected: <span className="text-ink">{node?.label}</span>. Click a task, or Tab to it and press Enter. Spec and
+        Ship carry an <code className="num">href</code>, so they are links.
+      </p>
+    </Panel>
+  );
+}
+
+export function PaneBoardPanel() {
+  const [selected, setSelected] = useState("WO-1093");
+  const card = PANE_CARDS.find((c) => c.id === selected);
+  return (
+    <Panel code="P-05" title="Board in a centre pane" flush>
+      <div className="grid md:grid-cols-[10rem_1fr_12rem]">
+        <ul className="flex flex-col gap-1.5 border-line p-3 text-sm text-ink-2 max-md:border-b md:border-r">
+          <li className="label text-ink-3">Projects</li>
+          <li className="text-ink">Checkout</li>
+          <li>Billing</li>
+          <li>Search</li>
+        </ul>
+        <div className="p-3">
+          <Board
+            label="Work orders in Checkout"
+            columns={PANE_COLUMNS}
+            cards={PANE_CARDS}
+            selectedId={selected}
+            onSelect={setSelected}
+          />
+        </div>
+        <div className="flex flex-col gap-1 border-line p-3 text-sm max-md:border-t md:border-l">
+          <span className="label text-ink-3">Selected</span>
+          <span className="num text-ink-2">{card?.id}</span>
+          <span className="text-ink">{card?.title}</span>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+export function SelectableFloorPanel({ sim }: { sim: SimState }) {
+  const [selected, setSelected] = useState("build");
+  const items = floorItems(sim.orders);
+  return (
+    <Panel code="I-12" title="Select a station or an item; fit the width" flush>
+      <div className="grid md:grid-cols-[1fr_14rem]">
+        <div className="relative tx-grid p-3 text-ink">
+          <FactoryFloor
+            fit
+            unit={24}
+            title="LINE 1 — MAIN"
+            stations={sim.stations}
+            items={items}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        </div>
+        <div className="flex flex-col gap-1 border-line p-3 text-sm max-md:border-t md:border-l">
+          <span className="label text-ink-3">Selected</span>
+          <span className="text-ink">{describeChoice(selected, sim.stations, sim.orders, items)}</span>
+          <span className="mt-2 text-xs leading-5 text-ink-2">
+            Click a station or a crate, or Tab to one and press Enter. The drawing takes the width it is given.
+          </span>
+        </div>
+      </div>
+    </Panel>
+  );
+}

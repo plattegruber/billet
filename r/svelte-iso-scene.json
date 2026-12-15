@@ -7,6 +7,7 @@
   "dependencies": [],
   "registryDependencies": [
     "@billet/core-iso",
+    "@billet/core-selectable",
     "@billet/svelte-view"
   ],
   "files": [
@@ -14,7 +15,7 @@
       "path": "src/svelte/IsoScene.svelte",
       "type": "registry:file",
       "target": "billet/svelte/IsoScene.svelte",
-      "content": "<script lang=\"ts\">\n  // The isometric canvas. Pass `parts` built with the core's iso* functions, in any order.\n  import { isoScene, type IsoSceneProps } from \"../core/iso/scene\";\n  import View from \"./View.svelte\";\n\n  let props: IsoSceneProps = $props();\n  const id = $props.id();\n</script>\n\n<View node={isoScene(props, `bl${id}`)} />\n"
+      "content": "<script lang=\"ts\">\n  // The isometric canvas. Pass `parts` built with the core's iso* functions, in any order.\n  import { isoScene, type IsoSceneProps } from \"../core/iso/scene\";\n  import { attachSelect, type SelectHandlers } from \"../core/ui/selectable\";\n  import View from \"./View.svelte\";\n\n  let { onSelect, ...props }: Omit<IsoSceneProps, \"selectable\"> & SelectHandlers = $props();\n  const id = $props.id();\n  let el: HTMLDivElement;\n  $effect(() => attachSelect(el, { onSelect: (id) => onSelect?.(id) }));\n</script>\n\n<div bind:this={el} class=\"contents\"><View node={isoScene({ ...props, selectable: !!onSelect }, `bl${id}`)} /></div>\n"
     }
   ]
 }

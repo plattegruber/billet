@@ -1,0 +1,407 @@
+// @vitest-environment jsdom
+// Things to select inside drawings (task graph nodes, factory floor stations and items), scenes that fit their
+// container, and a board whose cards carry links and badges.
+import { createHash } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { taskGraph, type TaskGraphProps } from "../src/core/charts/task-graph";
+import { factoryFloor, type FactoryFloorProps } from "../src/core/iso/factory-floor";
+import { isoLabel } from "../src/core/iso/parts";
+import { isoScene, type IsoSceneProps } from "../src/core/iso/scene";
+import { attachBoard, board, type BoardCard } from "../src/core/ui/board";
+import { attachSelect } from "../src/core/ui/selectable";
+import { toHtml } from "../src/core/vnode";
+import { PIN_FLOORS, PIN_PLAN } from "./fixtures/pinned-drawings";
+
+const mount = (html: string) => {
+  const root = document.createElement("div");
+  root.innerHTML = html;
+  document.body.append(root);
+  return root;
+};
+const key = (el: Element, k: string, shiftKey = false) => {
+  const e = new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true });
+  el.dispatchEvent(e);
+  return e;
+};
+const click = (el: Element) => {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true });
+  el.dispatchEvent(e);
+  return e;
+};
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  disposers.splice(0).forEach((off) => off());
+  document.body.innerHTML = "";
+});
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+const graph = (props: Partial<TaskGraphProps> = {}, width = 900) =>
+  mount(toHtml(taskGraph({ nodes: PIN_PLAN, label: "Plan", ...props }, { width, pointer: null, id: "t" }).svg));
+const floor = (props: Partial<FactoryFloorProps> = {}, which = 1) =>
+  mount(toHtml(isoScene(factoryFloor({ ...PIN_FLOORS[which], ...props }), "f")));
+
+describe("without the new props, the drawings are exactly as before", () => {
+  // Hashes of the markup these inputs made before selection and `fit` existed (tests/fixtures/pinned-drawings.ts).
+  it("task graph: still and hovered, across and down", () => {
+    const pinned: [number, { x: number; y: number } | null, string][] = [
+      [900, null, "458a892536c704e5ac54ad9704ea6ba058e0f8ef1326c135a67e99bebf96c6b8"],
+      [300, null, "f4f0d0af712a1dd98adb68d8d80ddb6c53abbd77a56e0ca16c8a13d3bb6dadfb"],
+      [900, { x: 400, y: 60 }, "01bb943c8debb823feb77f09aebcf19779686a3ecbc69a4f7eb1798acbec6490"],
+      [300, { x: 150, y: 70 }, "c050991859c9f3ed0c7cba230dd8661f1b2ed3d95cfb63d2d5665069b86f68f5"],
+    ];
+    for (const [width, pointer, hash] of pinned) {
+      for (const extra of [{}, { selectable: false }]) {
+        const m = taskGraph({ nodes: PIN_PLAN, label: "Plan", ...extra }, { width, pointer, id: "t" });
+        expect(sha(toHtml(m.svg) + JSON.stringify(m.tip ?? null) + JSON.stringify(m.table))).toBe(hash);
+      }
+    }
+  });
+  it("factory floor: with and without tracked items", () => {
+    const pinned = [
+      "52d277b68f5bddef9a33baf485bf8e9015d498710a0df3bea2b2fb029c44ac40",
+      "a33daeea4fb2ba5aed61380c3b628e6cfb1bab8eb7a7c7742a77b9d640deacc7",
+    ];
+    PIN_FLOORS.forEach((props, i) => {
+      for (const extra of [{}, { fit: false, selectable: false }])
+        expect(sha(toHtml(isoScene(factoryFloor({ ...props, ...extra }), "f")))).toBe(pinned[i]);
+    });
+  });
+});
+
+describe("taskGraph with onSelect", () => {
+  it("is a group of buttons, one per node in reading order, each named with its label and status", () => {
+    // given last task first, the keyboard still meets them from the start of the chain
+    const root = graph({ selectable: true, nodes: [...PIN_PLAN].reverse() });
+    expect(root.querySelector("svg")!.getAttribute("role")).toBe("group");
+    const buttons = [...root.querySelectorAll('[role="button"]')];
+    // how deep each task sits in the chain: the keyboard meets them in that order
+    const depth: Record<string, number> = {
+      spec: 0,
+      schema: 1,
+      fixtures: 1,
+      ui: 1,
+      api: 2,
+      docs: 3,
+      tests: 3,
+      review: 4,
+      ship: 5,
+    };
+    const met = buttons.map((b) => depth[b.getAttribute("data-select")!]);
+    expect(met).toHaveLength(PIN_PLAN.length);
+    expect(met).toEqual([...met].sort((x, y) => x - y));
+    for (const b of buttons) expect(b.getAttribute("tabindex")).toBe("0");
+    expect(buttons[0].getAttribute("aria-label")).toBe("Spec, done, planner-01");
+    expect(root.querySelector('[data-select="ui"]')!.getAttribute("aria-label")).toBe("Sign-in, blocked, needs design");
+    // the words drawn on a node are in its button's name, and are not read a second time beside it
+    for (const text of root.querySelectorAll("text")) expect(text.getAttribute("aria-hidden")).toBe("true");
+    for (const b of buttons) expect(b.textContent).toBe("");
+  });
+
+  it("a click anywhere on a node's drawing, Enter or Space selects it; the latest handler is the one called", () => {
+    const root = graph({ selectable: true });
+    const on = { onSelect: vi.fn() };
+    disposers.push(attachSelect(root, on));
+    const api = root.querySelector('[data-select="api"]')!;
+    // the press area lies over the whole node, after its drawing, so a click anywhere on the node lands on it
+    const hit = api.querySelector('rect[pointer-events="all"]')!;
+    const box = api.parentElement!.querySelector('rect[fill="var(--color-surface)"]')!;
+    const num = (el: Element, a: string) => Number(el.getAttribute(a));
+    expect([num(hit, "x"), num(hit, "y"), num(hit, "width"), num(hit, "height")]).toEqual([
+      num(box, "x") - 0.5,
+      num(box, "y") - 0.5,
+      num(box, "width") + 1,
+      num(box, "height") + 1,
+    ]);
+    expect(api.parentElement!.lastElementChild).toBe(api);
+    click(api.querySelector('rect[pointer-events="all"]')!);
+    expect(on.onSelect).toHaveBeenLastCalledWith("api");
+    const enter = key(api, "Enter");
+    expect(enter.defaultPrevented).toBe(true);
+    key(root.querySelector('[data-select="ship"]')!, " ");
+    expect(on.onSelect).toHaveBeenLastCalledWith("ship");
+    // a later handler replaces the first without attaching again
+    const next = vi.fn();
+    on.onSelect = next;
+    click(api.querySelector("rect")!);
+    expect(next).toHaveBeenCalledWith("api");
+    // other keys, and keys on what is not a node, do nothing
+    expect(key(api, "ArrowRight").defaultPrevented).toBe(false);
+    expect(key(root.querySelector("svg")!, "Enter").defaultPrevented).toBe(false);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops listening when cleaned up", () => {
+    const root = graph({ selectable: true });
+    const onSelect = vi.fn();
+    attachSelect(root, { onSelect })();
+    click(root.querySelector('[data-select="api"]')!);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("marks the selected node for assistive technology and draws it raised, not only in another colour", () => {
+    const root = graph({ selectable: true, selected: "api" });
+    const api = root.querySelector('[data-select="api"]')!;
+    expect(api.getAttribute("aria-current")).toBe("true");
+    expect(root.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+    const [shadow, box] = api.parentElement!.querySelectorAll("rect");
+    expect(shadow.getAttribute("fill")).toBe("var(--color-ink)");
+    expect(box.getAttribute("stroke-width")).toBe("2");
+    expect(
+      root.querySelector('[data-select="spec"]')!.parentElement!.querySelector("rect")!.getAttribute("stroke-width"),
+    ).toBe("1.25");
+  });
+
+  it("draws a focus ring in each node, shown only while it has keyboard focus", () => {
+    const ring = graph({ selectable: true }).querySelector('[data-select="api"] rect.pointer-events-none')!;
+    expect(ring.getAttribute("class")).toContain("group-focus-visible/select:opacity-100");
+    expect(ring.getAttribute("stroke")).toBe("var(--color-info)");
+  });
+});
+
+describe("taskGraph with links", () => {
+  const nodes = PIN_PLAN.map((n) => (n.id === "api" || n.id === "ui" ? { ...n, href: `#task-${n.id}` } : n));
+  it("a node with an href is a link with its name; the rest are named images in a group", () => {
+    const root = graph({ nodes });
+    expect(root.querySelector("svg")!.getAttribute("role")).toBe("group");
+    const links = [...root.querySelectorAll("a")];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#task-ui", "#task-api"]);
+    expect(links[1].getAttribute("aria-label")).toBe("Sessions, running, builder-07");
+    expect(root.querySelector('[role="button"]')).toBeNull();
+    expect(root.querySelectorAll('g[role="img"][aria-label]')).toHaveLength(nodes.length - 2);
+  });
+  it("with onSelect too, a link stays a link and the other nodes are buttons", () => {
+    const root = graph({ nodes, selectable: true });
+    expect(root.querySelectorAll("a[href]")).toHaveLength(2);
+    expect(root.querySelectorAll('[role="button"]')).toHaveLength(nodes.length - 2);
+    const onSelect = vi.fn();
+    disposers.push(attachSelect(root, { onSelect }));
+    const link = root.querySelector("a")!;
+    expect(key(link, "Enter").defaultPrevented).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+  it("selected alone draws the mark and keeps the chart one image", () => {
+    const root = graph({ selected: "api" });
+    expect(root.querySelector("svg")!.getAttribute("role")).toBe("img");
+    expect(root.querySelectorAll('rect[stroke-width="2"]')).toHaveLength(1);
+  });
+});
+
+describe("factoryFloor with onSelect", () => {
+  const items = PIN_FLOORS[1].items!;
+  const reachable = (root: Element) => [...root.querySelectorAll('[tabindex="0"]')];
+  for (const [name, props] of [
+    ["a U-shaped line with docks and a pile", {}],
+    ["a straight line", { layout: "line" as const }],
+    ["at a small unit", { unit: 14 }],
+  ] as const) {
+    it(`${name}: every station and every visible item is one button; a buried item is none`, () => {
+      const root = floor({ selectable: true, ...props });
+      const ids = reachable(root).map((el) => el.getAttribute("data-select"));
+      const stations = PIN_FLOORS[1].stations.map((s) => s.id);
+      // WO-3 … WO-8 wait at build: three in a row, then a pile whose top is the fourth; two are buried
+      const buried = ["WO-7", "WO-8"];
+      expect(ids.sort()).toEqual([...stations, ...items.map((i) => i.id).filter((id) => !buried.includes(id))].sort());
+      for (const id of buried) expect(root.querySelector(`[data-select="${id}"]`)).toBeNull();
+      for (const el of reachable(root)) expect(el.getAttribute("role")).toBe("button");
+    });
+  }
+
+  it("names a station by its label and status, an item by its id, status and place", () => {
+    const root = floor({ selectable: true });
+    const label = (id: string) =>
+      root.querySelector(`[role="button"][data-select="${id}"]`)!.getAttribute("aria-label");
+    expect(label("build")).toBe("Build, running, 80% load");
+    expect(label("review")).toBe("Review, queued");
+    expect(label("WO-9")).toBe("WO-9, blocked, at Test");
+    expect(label("WO-6")).toBe("WO-6, queued, at Build, and 2 more");
+  });
+
+  it("a station's button is its flat label; its machine answers a click but is no second stop", () => {
+    const root = floor({ selectable: true });
+    const onSelect = vi.fn();
+    disposers.push(attachSelect(root, { onSelect }));
+    const button = root.querySelector('[role="button"][data-select="build"]')!;
+    // it lies over the label's box, and the label's words are hidden so they are not read twice
+    const label = button.parentElement!;
+    const hit = button.querySelector('rect[pointer-events="all"]')!;
+    const box = label.querySelector('rect[fill="var(--color-surface)"]')!;
+    for (const a of ["x", "y", "width", "height"]) expect(hit.getAttribute(a)).toBe(box.getAttribute(a));
+    expect(label.querySelector('text[aria-hidden="true"]')!.textContent).toBe("Build");
+    expect(label.querySelectorAll("text:not([aria-hidden])")).toHaveLength(0);
+    const machine = root.querySelector('[data-select="build"][aria-hidden="true"]')!;
+    expect(machine.getAttribute("tabindex")).toBeNull();
+    click(machine.querySelector("polygon, path, rect")!);
+    expect(onSelect).toHaveBeenLastCalledWith("build");
+    key(button, "Enter");
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it("an item's copies in other lanes answer the pointer, hidden from assistive technology", () => {
+    const root = floor({ selectable: true });
+    const onSelect = vi.fn();
+    disposers.push(attachSelect(root, { onSelect }));
+    const copies = [...root.querySelectorAll('[data-select="WO-2"]')];
+    expect(copies.length).toBeGreaterThan(1);
+    const others = copies.filter((c) => c.getAttribute("role") !== "button");
+    expect(others).toHaveLength(copies.length - 1);
+    for (const c of others) expect(c.getAttribute("aria-hidden")).toBe("true");
+    click(others[0]);
+    expect(onSelect).toHaveBeenCalledWith("WO-2");
+  });
+
+  it("is a group; drawing that holds no button is hidden from assistive technology", () => {
+    const root = floor({ selectable: true });
+    const svg = root.querySelector("svg")!;
+    expect(svg.getAttribute("role")).toBe("group");
+    for (const part of [...svg.children].slice(1)) {
+      const hasStop = part.matches("[tabindex]") || !!part.querySelector("[tabindex]");
+      expect(part.getAttribute("aria-hidden") === "true").toBe(!hasStop);
+    }
+  });
+
+  it("frames the selected station and raises its label; frames a selected item", () => {
+    const root = floor({ selectable: true, selected: "build" });
+    const label = root.querySelector('[role="button"][data-select="build"]')!;
+    expect(label.getAttribute("aria-current")).toBe("true");
+    expect(label.parentElement!.querySelector('rect[fill="var(--color-ink)"]')).not.toBeNull();
+    expect(
+      root.querySelector('[data-select="build"][aria-hidden] polygon[stroke-width="2"][fill="none"]'),
+    ).not.toBeNull();
+    const item = floor({ selectable: true, selected: "WO-9" }).querySelector('[role="button"][data-select="WO-9"]')!;
+    expect(item.getAttribute("aria-current")).toBe("true");
+    expect(item.querySelector('polygon[stroke="var(--color-ink)"][fill="none"]')).not.toBeNull();
+  });
+
+  it("selected without onSelect draws the marks and keeps the scene one image", () => {
+    const root = floor({ selected: "build" });
+    expect(root.querySelector("svg")!.getAttribute("role")).toBe("img");
+    expect(root.querySelector("[tabindex]")).toBeNull();
+    expect(root.querySelectorAll('polygon[stroke-width="2"][fill="none"]')).toHaveLength(1);
+  });
+});
+
+describe("a scene that fits", () => {
+  const scene = (extra: Partial<IsoSceneProps>) =>
+    mount(toHtml(isoScene({ ...factoryFloor({ ...PIN_FLOORS[1], unit: 16 }), ...extra }, "f"))).querySelector("svg")!;
+  it("fills its container's width instead of stopping at its natural size, framing the same view", () => {
+    const natural = scene({});
+    const fitted = scene({ fit: true });
+    expect(natural.getAttribute("width")).toMatch(/^\d+$/);
+    expect(natural.getAttribute("class")).toContain("max-w-full");
+    expect(fitted.hasAttribute("width")).toBe(false);
+    expect(fitted.getAttribute("class")!.split(" ")).toContain("w-full");
+    expect(fitted.getAttribute("class")).not.toContain("max-w-full");
+    // the same frame, labels' screen boxes included: only its size on the page changes
+    expect(fitted.getAttribute("viewBox")).toBe(natural.getAttribute("viewBox"));
+  });
+  it("widens its frame for a selectable label's focus ring", () => {
+    const one = (select?: string) =>
+      isoScene(
+        { extent: [1, 1, 1], label: "x", padding: 0, parts: [isoLabel({ at: [0, 0, 0], title: "A", select })] },
+        "s",
+      ).attrs.viewBox as string;
+    // the label stands above the floor's far corner: the ring reaches 3px higher than its box
+    const [x0, y0, w0, h0] = one().split(" ").map(Number);
+    const [x1, y1, w1, h1] = one("a").split(" ").map(Number);
+    expect([x1, w1]).toEqual([x0, w0]);
+    expect(y1).toBeCloseTo(y0 - 3, 1);
+    expect(h1).toBeCloseTo(h0 + 3, 1);
+  });
+});
+
+describe("board in a narrow pane, with links and badges", () => {
+  const columns = [
+    { id: "todo", label: "To do" },
+    { id: "doing", label: "Doing" },
+  ];
+  const cards: BoardCard[] = [
+    {
+      id: "a",
+      title: "First",
+      column: "todo",
+      status: "running",
+      href: "#/orders/a",
+      badges: [
+        { label: "PR #431", tone: "ok", href: "#/pulls/431" },
+        { label: "Draft", variant: "hatch" },
+      ],
+    },
+    { id: "b", title: "Second", column: "doing", status: "queued" },
+  ];
+  const setup = (movable = true) => {
+    const root = mount(toHtml(board({ label: "Board", columns, cards, movable })));
+    const onMove = vi.fn();
+    const onSelect = vi.fn();
+    disposers.push(attachBoard(root, { onMove, onSelect }));
+    const q = (sel: string) => root.querySelector<HTMLElement>(sel)!;
+    return { root, onMove, onSelect, q };
+  };
+
+  it("scrolls inside itself: a labelled, focusable, positioned scroller that never takes its columns' width", () => {
+    const scroller = setup().q("[data-board]");
+    expect(scroller.getAttribute("aria-label")).toBe("Board");
+    expect(scroller.getAttribute("tabindex")).toBe("0");
+    const classes = scroller.getAttribute("class")!.split(" ");
+    for (const c of ["@container", "relative", "overflow-x-auto"]) expect(classes).toContain(c);
+  });
+
+  it("draws the title as a link that does not drag, and the badges under it", () => {
+    const { q } = setup();
+    const link = q('[data-card="a"] [data-part="title"] a[data-part="link"]');
+    expect(link.getAttribute("href")).toBe("#/orders/a");
+    expect(link.textContent).toBe("First");
+    expect(link.getAttribute("draggable")).toBe("false");
+    const badges = q('[data-card="a"] [data-part="badges"]');
+    expect(badges.textContent).toBe("PR #431Draft");
+    expect(badges.querySelector("a")!.getAttribute("draggable")).toBe("false");
+    expect(badges.querySelector(":scope > span")!.getAttribute("class")).toContain("tx-hatch");
+    expect(q('[data-card="a"]').getAttribute("aria-label")).toBe("a: First. Running, in To do. PR #431, Draft.");
+    expect(q('[data-card="b"] [data-part="title"]').querySelector("a")).toBeNull();
+  });
+
+  it("a plain click on a link in a movable card follows the link: it neither selects nor drags the card", () => {
+    const { q, onSelect, onMove, root } = setup();
+    for (const sel of ['[data-card="a"] a[data-part="link"]', '[data-card="a"] [data-part="badges"] a']) {
+      const e = click(q(sel));
+      expect(e.defaultPrevented).toBe(false);
+      expect(root.querySelector("[data-dragging]")).toBeNull();
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onMove).not.toHaveBeenCalled();
+    // a click elsewhere on the card still selects it
+    click(q('[data-card="a"] [data-part="id"]'));
+    expect(onSelect).toHaveBeenCalledWith("a");
+  });
+
+  it("keys on a link are the link's: Enter opens it, Shift+arrows do not move the card", () => {
+    const { q, onSelect, onMove } = setup();
+    const link = q('[data-card="a"] a[data-part="link"]');
+    expect(key(link, "Enter").defaultPrevented).toBe(false);
+    expect(key(link, "ArrowRight", true).defaultPrevented).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onMove).not.toHaveBeenCalled();
+    // the card itself still moves
+    key(q('[data-card="a"]'), "ArrowRight", true);
+    expect(onMove).toHaveBeenCalledWith("a", "doing", undefined);
+  });
+
+  it("a drag that starts on the link carries the card", () => {
+    const { q, onMove } = setup();
+    const drag = (el: Element, type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(e, { dataTransfer: { setData() {}, effectAllowed: "" }, clientY: 0 });
+      el.dispatchEvent(e);
+    };
+    drag(q('[data-card="a"] a[data-part="link"]'), "dragstart");
+    drag(q('[data-card="b"]'), "dragover");
+    drag(q('[data-card="b"]'), "drop");
+    expect(onMove).toHaveBeenCalledWith("a", "doing", undefined);
+  });
+
+  it("read-only: links work and nothing drags", () => {
+    const { q, onSelect } = setup(false);
+    expect(q('[data-card="a"]').hasAttribute("draggable")).toBe(false);
+    click(q('[data-card="a"] a[data-part="link"]'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});

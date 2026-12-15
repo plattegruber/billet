@@ -3,8 +3,10 @@
  * rendered DOM, and `moveCard()` is the pure state update. Shells wire the three together.
  */
 import { cn } from "../cn";
-import { STATUS_META, TONE_TEXT } from "../status";
+import { STATUS_META, TONE_TEXT, type Tone } from "../status";
+import { badgeClass, badgeTextClass, type BadgeOptions } from "./badge";
 import { identityPlate } from "./identity-plate";
+import { LINK_CLASS } from "./prose";
 import { statusGlyph } from "./status-lamp";
 import { type WorkOrder } from "./work-order-list";
 import { h, type VNode } from "../vnode";
@@ -16,12 +18,25 @@ export interface BoardColumn {
   limit?: number;
 }
 
+/** A badge on a card: a pull request, a review state, a build. */
+export interface BoardBadge {
+  label: string;
+  tone?: Tone;
+  variant?: BadgeOptions["variant"];
+  /** Makes the badge a link (the app's own address, used as given). */
+  href?: string;
+}
+
 export interface BoardCard extends WorkOrder {
   /** Id of the column the card is in. Order within a column is the order of the `cards` array. */
   column: string;
   tags?: string[];
   /** 0–1 progress, shown as a meter. */
   progress?: number;
+  /** Makes the card's title a link (the app's own address, used as given). Clicking it opens; it never starts a drag. */
+  href?: string;
+  /** Badges under the title. */
+  badges?: BoardBadge[];
 }
 
 export interface BoardProps {
@@ -30,7 +45,10 @@ export interface BoardProps {
   selectedId?: string;
   /** Cards can be dragged and keyboard-moved. Set by the shell when `onMove` is passed; without it the board is a live read-out. */
   movable?: boolean;
-  /** Accessible name for the board. */
+  /**
+   * Accessible name for the board. The board takes the width it is given and scrolls sideways inside itself when
+   * its columns do not fit, so it never widens a pane; in a flex row, give it room (`flex-1`).
+   */
   label: string;
   class?: string;
 }
@@ -41,6 +59,7 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
   // Only exceptions are spelled out; the column already says where a healthy card is.
   const exception = card.status === "blocked" || card.status === "failed";
   const pct = card.progress === undefined ? undefined : Math.round(Math.min(1, Math.max(0, card.progress)) * 100);
+  const badges = card.badges ?? [];
   return h(
     "li",
     {
@@ -48,7 +67,7 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
       "data-card": card.id,
       draggable: movable ? "true" : undefined,
       tabindex: 0,
-      "aria-label": `${card.id}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.`,
+      "aria-label": `${card.id}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.${badges.length ? ` ${badges.map((b) => b.label).join(", ")}.` : ""}`,
       "aria-keyshortcuts": movable ? "Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" : undefined,
       "aria-current": selected ? "true" : undefined,
       class: cn(
@@ -85,8 +104,41 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
           card.status === "done" ? "text-ink-2" : "text-ink",
         ),
       },
-      card.title,
+      card.href !== undefined
+        ? h(
+            "a",
+            {
+              key: "link",
+              "data-part": "link",
+              href: card.href,
+              // the card is what drags; a link of its own would drag its address instead
+              draggable: "false",
+              class: cn(LINK_CLASS, "text-inherit"),
+            },
+            card.title,
+          )
+        : card.title,
     ),
+    badges.length > 0 &&
+      h(
+        "div",
+        { key: "badges", "data-part": "badges", class: "flex flex-wrap gap-1" },
+        badges.map((b, i) =>
+          h(
+            b.href !== undefined ? "a" : "span",
+            {
+              key: `${i}:${b.label}`,
+              href: b.href,
+              draggable: b.href !== undefined ? "false" : undefined,
+              class: cn(
+                badgeClass({ tone: b.tone, variant: b.variant }),
+                b.href !== undefined && "outline-none hover:underline focus-visible:focus-ring",
+              ),
+            },
+            h("span", { class: badgeTextClass(b.variant) }, b.label),
+          ),
+        ),
+      ),
     // `tags.length` alone would render a stray "0" for an empty list
     (!!card.assignee || (card.tags?.length ?? 0) > 0) &&
       h(
@@ -121,7 +173,13 @@ export function board({ columns, cards, selectedId, movable = false, label, clas
       role: "group",
       "aria-label": label,
       "data-board": "",
-      class: cn("relative flex gap-3 overflow-x-auto pb-1", className),
+      // a stop for the keyboard, so a board whose columns do not fit can be scrolled without a pointer
+      tabindex: 0,
+      // `@container`: the board's width is what it is given, never what its columns want, so a pane never grows
+      class: cn(
+        "@container relative flex gap-3 overflow-x-auto rounded-xs pb-1 outline-none focus-visible:focus-ring",
+        className,
+      ),
     },
     columns.map((col) => {
       const mine = cards.filter((c) => c.column === col.id);
@@ -133,7 +191,7 @@ export function board({ columns, cards, selectedId, movable = false, label, clas
           "data-column": col.id,
           "data-label": col.label,
           "aria-label": `${col.label}, ${mine.length} cards`,
-          class: "group/col flex min-w-40 flex-1 sm:min-w-52 basis-0 flex-col gap-2",
+          class: "group/col flex min-w-40 flex-1 @2xl:min-w-52 basis-0 flex-col gap-2",
         },
         h(
           "header",
@@ -240,6 +298,9 @@ export function dropBefore(
 }
 
 export const TOUCH_HOLD_MS = 320;
+
+/** What, inside a card, takes a press itself. */
+const OWN_PRESS = "a[href], button, input, select, textarea, summary, label, [tabindex]";
 
 export interface BoardHandlers {
   /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
@@ -406,14 +467,19 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     if (hold || ghost) e.preventDefault();
   };
 
+  // a link or a control on a card does its own thing: it neither selects the card nor moves it
+  const own = (t: EventTarget | null, card: HTMLElement) => {
+    const el = t instanceof Element ? t.closest(OWN_PRESS) : null;
+    return !!el && el !== card && card.contains(el);
+  };
   const click = (e: MouseEvent) => {
     const card = cardOf(e.target);
-    if (card && !swallowClick) on.onSelect?.(card.dataset.card!);
+    if (card && !swallowClick && !own(e.target, card)) on.onSelect?.(card.dataset.card!);
   };
   const keydown = (e: KeyboardEvent) => {
     const card = cardOf(e.target);
     const col = colOf(card);
-    if (!card || !col) return;
+    if (!card || !col || own(e.target, card)) return;
     const id = card.dataset.card!;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();

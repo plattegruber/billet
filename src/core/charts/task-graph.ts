@@ -1,4 +1,5 @@
 import { STATUS_META, TONE_VAR, type Status } from "../status";
+import { SELECT_CLASS, selectArea, selectButton } from "../ui/selectable";
 import { statusGlyph } from "../ui/status-lamp";
 import { h } from "../vnode";
 import { clamp, type ChartFn, emptyChart } from "./kit";
@@ -11,6 +12,8 @@ export interface TaskNode {
   detail?: string;
   /** Ids of tasks this one waits for. */
   after?: string[];
+  /** Makes the node a link to this address (the app's own, used as given): the browser or the app's router follows it. */
+  href?: string;
 }
 
 export interface TaskGraphProps {
@@ -18,6 +21,10 @@ export interface TaskGraphProps {
   nodes: TaskNode[];
   /** Accessible summary. */
   label: string;
+  /** Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. */
+  selected?: string;
+  /** Every node without an `href` is a button that reports `onSelect`. Set by the shell when `onSelect` is passed. */
+  selectable?: boolean;
 }
 
 const MIN_NODE_W = 60,
@@ -63,7 +70,7 @@ export function routeAround(
  * when the container is narrow.
  * An edge into a running task flows; edges out of finished tasks are solid; edges not yet reached are dotted.
  */
-export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, pointer }) => {
+export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label, selected, selectable }, { width, pointer }) => {
   if (!nodes.length) return emptyChart({ width, height: 120, label });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const depth = new Map<string, number>();
@@ -131,13 +138,22 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
     : undefined;
   const near = (n: TaskNode) =>
     !hovered || n.id === hovered.id || hovered.after?.includes(n.id) || n.after?.includes(hovered.id);
+  // With a link or a button in it, the drawing is a group of nodes to reach in reading order, not one image.
+  const interactive = !!selectable || nodes.some((n) => n.href !== undefined);
   const chars = Math.floor((nodeW - 30) / 6.2);
   const cut = (s: string) => (s.length <= chars ? s : `${s.slice(0, Math.max(1, chars - 1))}…`);
 
   return {
     svg: h(
       "svg",
-      { width, height, role: "img", "aria-label": label, class: "block" },
+      {
+        width,
+        height,
+        role: interactive ? "group" : "img",
+        "aria-label": label,
+        // room for the shadow of the chosen node and the focus ring at the edges
+        class: interactive || selected !== undefined ? "block overflow-visible" : "block",
+      },
       nodes.flatMap((n) =>
         (n.after ?? [])
           .filter((a) => byId.has(a))
@@ -177,41 +193,96 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label }, { width, po
             });
           }),
       ),
-      nodes.map((n) => {
+      (interactive ? layers.flat() : nodes).map((n) => {
         const p = pos.get(n.id)!;
         const meta = STATUS_META[n.status];
         const color = TONE_VAR[meta.tone];
+        const chosen = n.id === selected;
+        const name = `${n.label}, ${meta.label.toLowerCase()}${n.detail ? `, ${n.detail}` : ""}`;
+        // a node to press: the words it shows are part of its name, so they are not read twice
+        const pressable = !!selectable || n.href !== undefined;
+        const shown = pressable ? "true" : undefined;
         return h(
           "g",
-          { key: n.id, opacity: near(n) ? 1 : 0.35, style: { transition: "opacity 150ms" } },
+          {
+            key: n.id,
+            // a node with nothing to press is still one named thing among the ones that have
+            role: interactive && !pressable ? "img" : undefined,
+            "aria-label": interactive && !pressable ? name : undefined,
+            "aria-current": interactive && !pressable && chosen ? "true" : undefined,
+            opacity: near(n) ? 1 : 0.35,
+            style: { transition: "opacity 150ms" },
+          },
+          chosen &&
+            h("rect", {
+              key: "shadow",
+              x: p.x + 2,
+              y: p.y + 2,
+              width: nodeW,
+              height: nodeH,
+              rx: 2,
+              fill: "var(--color-ink)",
+            }),
           h("rect", {
+            key: "box",
             x: p.x + 0.5,
             y: p.y + 0.5,
             width: nodeW - 1,
             height: nodeH - 1,
             rx: 2,
             fill: "var(--color-surface)",
-            stroke: n.status === "idle" ? "var(--color-line)" : hovered?.id === n.id ? "var(--color-ink)" : color,
-            "stroke-width": 1.25,
+            stroke: chosen
+              ? "var(--color-ink)"
+              : n.status === "idle"
+                ? "var(--color-line)"
+                : hovered?.id === n.id
+                  ? "var(--color-ink)"
+                  : color,
+            "stroke-width": chosen ? 2 : 1.25,
           }),
           n.status !== "idle" &&
             h("rect", { key: "bar", x: p.x + 0.5, y: p.y + 0.5, width: 3, height: nodeH - 1, fill: color }),
           h(
             "g",
-            { transform: `translate(${p.x + 10} ${p.y + (n.detail ? 8 : 13)})`, style: { color } },
+            {
+              key: "glyph",
+              transform: `translate(${p.x + 10} ${p.y + (n.detail ? 8 : 13)})`,
+              "aria-hidden": shown,
+              style: { color },
+            },
             statusGlyph(n.status),
           ),
           h(
             "text",
             {
+              key: "label",
               x: p.x + 27,
               y: p.y + (n.detail ? 17 : 23),
+              "aria-hidden": shown,
               class: n.status === "idle" ? "label fill-ink-3 text-[10px]" : "label fill-ink text-[10px]",
             },
             cut(n.label),
           ),
           n.detail &&
-            h("text", { key: "detail", x: p.x + 27, y: p.y + 30, class: "num fill-ink-3 text-[10px]" }, cut(n.detail)),
+            h(
+              "text",
+              { key: "detail", x: p.x + 27, y: p.y + 30, "aria-hidden": shown, class: "num fill-ink-3 text-[10px]" },
+              cut(n.detail),
+            ),
+          pressable &&
+            h(
+              n.href !== undefined ? "a" : "g",
+              n.href !== undefined
+                ? {
+                    key: "press",
+                    href: n.href,
+                    "aria-label": name,
+                    "aria-current": chosen ? "true" : undefined,
+                    class: SELECT_CLASS,
+                  }
+                : { key: "press", ...selectButton(n.id, name, chosen) },
+              selectArea(p.x, p.y, nodeW, nodeH),
+            ),
         );
       }),
     ),

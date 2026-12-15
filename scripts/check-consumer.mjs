@@ -59,6 +59,9 @@ const TARGETS = [
   // parts an app had to build itself
   { name: "react-attention-card", check: "tsc" },
   { name: "svelte-external-link", check: "svelte-check" },
+  // selection inside drawings: the graph and the floor, each with the selection controller
+  { name: "react-task-graph", check: "tsc" },
+  { name: "svelte-factory-floor", check: "svelte-check" },
 ];
 
 rmSync(out, { recursive: true, force: true });

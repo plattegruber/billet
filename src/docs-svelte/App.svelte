@@ -76,6 +76,9 @@
   import WorkStats from "./WorkStats.svelte";
   import WorkTodos from "./WorkTodos.svelte";
   import WorkWorkspace from "./WorkWorkspace.svelte";
+  import PaneBoardPanel from "./PaneBoardPanel.svelte";
+  import SelectableFloorPanel from "./SelectableFloorPanel.svelte";
+  import SelectableGraphPanel from "./SelectableGraphPanel.svelte";
 
   const toaster = createToaster();
   let formTitle = $state("");
@@ -539,6 +542,9 @@
           <TaskGraph label="Plan for the session migration: tasks and what each waits for" nodes={PLAN} />
         </Panel>
       </div>
+      <!-- Things to click in a graph, and a board in a narrow pane -->
+      <SelectableGraphPanel />
+      <PaneBoardPanel />
     </Section>
 
     <Section
@@ -623,6 +629,8 @@
             />
           </div>
         </Panel>
+        <!-- Things to click on a floor that fits its width -->
+        <SelectableFloorPanel {sim} />
       </div>
     </Section>
   </main>

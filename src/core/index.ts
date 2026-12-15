@@ -90,3 +90,6 @@ export * from "./iso/rover";
 export * from "./iso/crane";
 export * from "./iso/buildings";
 export * from "./iso/factory-floor";
+
+// Selection inside drawings (task graph nodes, factory floor stations and items)
+export * from "./ui/selectable";

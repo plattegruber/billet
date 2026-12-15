@@ -143,7 +143,9 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-badge",
         "@billet/core-identity-plate",
+        "@billet/core-prose",
         "@billet/core-status-lamp",
         "@billet/core-work-order-list"
       ],
@@ -680,7 +682,8 @@
         "@billet/core",
         "@billet/core-iso",
         "@billet/core-lane",
-        "@billet/core-rover"
+        "@billet/core-rover",
+        "@billet/core-selectable"
       ],
       "files": [
         {
@@ -841,6 +844,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-selectable",
         "@billet/core-status-lamp"
       ],
       "files": [
@@ -901,7 +905,8 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
-        "@billet/core-iso"
+        "@billet/core-iso",
+        "@billet/core-selectable"
       ],
       "files": [
         {
@@ -1215,6 +1220,23 @@
       ]
     },
     {
+      "name": "core-selectable",
+      "type": "registry:item",
+      "title": "core-selectable",
+      "description": "Framework-free drawing and logic for selectable.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/selectable.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/selectable.ts"
+        }
+      ]
+    },
+    {
       "name": "core-sparkline",
       "type": "registry:item",
       "title": "core-sparkline",
@@ -1344,6 +1366,7 @@
       "registryDependencies": [
         "@billet/core",
         "@billet/core-chart",
+        "@billet/core-selectable",
         "@billet/core-status-lamp"
       ],
       "files": [
@@ -1580,6 +1603,7 @@
         "@billet/core-schema-fields",
         "@billet/core-schema-form",
         "@billet/core-segmented",
+        "@billet/core-selectable",
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
@@ -2157,6 +2181,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core-factory-floor",
+        "@billet/core-selectable",
         "@billet/react-iso-scene",
         "@billet/react-view"
       ],
@@ -2304,6 +2329,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core-iso",
+        "@billet/core-selectable",
         "@billet/react-view"
       ],
       "files": [
@@ -2754,6 +2780,7 @@
       "description": "task-graph for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-selectable",
         "@billet/core-task-graph",
         "@billet/react-chart"
       ],
@@ -3033,6 +3060,7 @@
         "@billet/core-schema-fields",
         "@billet/core-schema-form",
         "@billet/core-segmented",
+        "@billet/core-selectable",
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
@@ -3626,8 +3654,8 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core-factory-floor",
-        "@billet/core-iso",
-        "@billet/svelte-view"
+        "@billet/core-selectable",
+        "@billet/svelte-iso-scene"
       ],
       "files": [
         {
@@ -3771,6 +3799,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core-iso",
+        "@billet/core-selectable",
         "@billet/svelte-view"
       ],
       "files": [
@@ -4271,6 +4300,7 @@
       "description": "task-graph for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-selectable",
         "@billet/core-task-graph",
         "@billet/svelte-chart"
       ],
