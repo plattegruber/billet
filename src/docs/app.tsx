@@ -73,6 +73,7 @@ import {
 } from "@/react";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
+import { ChatTailSection } from "./chat-tail-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
 import { Section } from "./parts";
 import { yardScene } from "./yard";
@@ -534,6 +535,7 @@ export function App() {
         <ContentSection />
         <LayoutSection />
         <ChatSection />
+        <ChatTailSection />
 
         {/* ── Charts ── */}
         <Section

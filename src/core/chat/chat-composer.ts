@@ -18,6 +18,8 @@ export interface ComposerStateOptions {
   turn: Status;
   /** How many questions are open (`chatSummary(state).questions`). */
   questions?: number;
+  /** Whether a running turn can be stopped from here (there is an `onStop`). Default true. */
+  stop?: boolean;
 }
 
 export interface ComposerState {
@@ -27,6 +29,8 @@ export interface ComposerState {
   variant: "primary" | "secondary";
   /** Whether text can be sent now. False while a turn runs: Enter then does nothing and the draft stays. */
   submit: boolean;
+  /** The button does nothing now (Send while a turn runs that cannot be stopped): mark it `aria-disabled`, so it keeps focus. */
+  disabled: boolean;
   /** The button's name. */
   label: string;
   icon: IconName;
@@ -35,14 +39,19 @@ export interface ComposerState {
 /**
  * What the composer's one button is: "Send" (primary) while the agent is idle or its last turn failed, "Send"
  * (secondary) while a question is open, "Stop" (secondary, and nothing can be sent) while a turn runs. Signal
- * orange is on the work while it runs, never on Stop.
+ * orange is on the work while it runs, never on Stop. A turn that cannot be stopped from here (`stop: false`) shows
+ * no Stop: the button stays "Send" (secondary), and does nothing until the turn ends.
  */
-export function composerState({ turn, questions = 0 }: ComposerStateOptions): ComposerState {
-  if (turn === "running") return { action: "stop", variant: "secondary", submit: false, label: "Stop", icon: "stop" };
+export function composerState({ turn, questions = 0, stop = true }: ComposerStateOptions): ComposerState {
+  if (turn === "running")
+    return stop
+      ? { action: "stop", variant: "secondary", submit: false, disabled: false, label: "Stop", icon: "stop" }
+      : { action: "send", variant: "secondary", submit: false, disabled: true, label: "Send", icon: "send" };
   return {
     action: "send",
     variant: questions > 0 ? "secondary" : "primary",
     submit: true,
+    disabled: false,
     label: "Send",
     icon: "send",
   };
@@ -72,17 +81,29 @@ export function composerLabel(agent?: { name?: unknown } | null): string {
 export const CHAT_COMPOSER = {
   root: (className?: string) => cn("flex min-w-0 flex-col gap-1.5", className),
   row: "flex min-w-0 items-end gap-2",
-  /** For the `InputGroup`: addons stay on the last line of a growing text area. */
-  group: "min-w-0 flex-1 items-end pointer-coarse:min-h-11 pointer-coarse:[--group-row:--spacing(10.5)]",
-  /** For the `<textarea>`: bare, one line tall, growing with its text. */
-  control: inputGroupControlClass({ multiline: true, class: "pointer-coarse:py-2.75" }),
+  /**
+   * For the `InputGroup`: addons stay on the last line of a growing text area. Where the addons leave the text too
+   * little room (a chip and a second action in a narrow chat), the text goes to a line of its own under what is before it.
+   */
+  group: "min-w-0 flex-1 flex-wrap items-end pointer-coarse:min-h-11 pointer-coarse:[--group-row:--spacing(10.5)]",
+  /** For the `<textarea>`: bare, one line tall, growing with its text, and never narrower than 10 rem while there is room. */
+  control: inputGroupControlClass({ multiline: true, class: "min-w-[min(10rem,100%)] pointer-coarse:py-2.75" }),
   /**
    * For the one button, from `composerState(…).variant`. The same element sends and stops, so focus stays on it; it
    * is as wide for "Stop" as for "Send", so the box beside it does not move when the word changes.
    */
   action: (variant: ComposerState["variant"] = "primary") =>
-    buttonClass({ variant, size: "md", class: "min-w-22 shrink-0 pointer-coarse:min-h-11" }),
-  /** The line under the box that says which key sends. Point the text area's `aria-describedby` at it. */
+    buttonClass({
+      variant,
+      size: "md",
+      // `aria-disabled` (`composerState(…).disabled`) looks as `disabled` does, and keeps focus
+      class:
+        "min-w-22 shrink-0 pointer-coarse:min-h-11 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-disabled:shadow-none",
+    }),
+  /**
+   * The line under the box (`composerHint`, or the app's own words while it owns the state). Point the text area's
+   * `aria-describedby` at it. It is not a live region: it is read with the box, and a timer in it does not chatter.
+   */
   hint: "text-xs leading-4 text-ink-3",
 };
 
@@ -119,17 +140,20 @@ export interface ComposerHintOptions {
   submit?: boolean;
   /** Name ⌘ in place of Ctrl (`isAppleKeyboard()`). */
   apple?: boolean;
+  /** The app's own words for a state it owns ("Recording · 0:12. Press Dictate to finish."): the line says them instead. Blank: not given. */
+  hint?: string;
 }
 
 /**
- * The one line under the composer: which key sends. `coarse` is `isCoarsePointer()`; read it after mount, a server
- * cannot know it.
+ * The one line under the composer: which key sends, or the app's own `hint` while it gives one. `coarse` is
+ * `isCoarsePointer()`; read it after mount, a server cannot know it.
  */
 export function composerHint(
   submitOn: ComposerSubmitOn = "auto",
   coarse = false,
-  { submit = true, apple = false }: ComposerHintOptions = {},
+  { submit = true, apple = false, hint }: ComposerHintOptions = {},
 ): string {
+  if (typeof hint === "string" && hint.trim() !== "") return hint;
   if (!submit) return "The agent is working. Your message stays here until it is done.";
   if (sendsOnEnter(submitOn, coarse)) return "Enter sends. Shift+Enter adds a line.";
   // a touch keyboard has no key to hold: the button is how it is sent

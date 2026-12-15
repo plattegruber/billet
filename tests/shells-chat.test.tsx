@@ -14,11 +14,14 @@ import {
   openQuestion,
   settleQuestion,
   startTurn,
+  upsertMessage,
+  upsertMessages,
   upsertTool,
   type ChatAnswer,
   type ChatQuestion as Question,
   type ChatState,
 } from "../src/core/chat/chat-model";
+import { createChat } from "../src/core/chat/chat-store";
 import { questionCard, questionControl } from "../src/core/chat/chat-thread";
 import type { SchemaField } from "../src/core/ui/schema-fields";
 import { Chat, type ChatProps } from "../src/react/chat";
@@ -2825,5 +2828,207 @@ describe.each(SHELLS)("Chat: %s", (shell) => {
     expect([...at.el.querySelectorAll("[data-chat-announcer=assertive] > *")].map(textOf)).toEqual([
       "Agent asks: Delete the branch?",
     ]);
+  });
+});
+
+/* ── a chat without ACP: whole messages in, the composer extended ── */
+
+describe.each(SHELLS)("a chat fed whole messages: %s", (shell) => {
+  /** jsdom lays nothing out: the scroller is told its size, and the reader scrolls it. */
+  function scrollable(el: HTMLElement) {
+    const scroller = $(el, "[role=region]");
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1000 });
+    return {
+      scroller,
+      scrollTo(top: number) {
+        act(() => {
+          scroller.scrollTop = top;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        flushSync();
+      },
+    };
+  }
+  const message = (messageId: string, from: "user" | "agent", text: string) => ({ messageId, from, text });
+
+  it("shows what a poll brings, with no Stop and no answers to give, and keeps the reader's place", () => {
+    // the app's backend: a list of whole messages, handed over whole at every poll
+    const chat = createChat();
+    let backend = [message("w-1", "user", "Why is the login test red?"), message("w-2", "agent", "The fixture.")];
+    chat.update((state) => upsertMessages(state, backend));
+    let turn = 0;
+    const onSubmit = vi.fn((text: string) => void (turn = chat.startTurn([{ type: "text", text }])));
+    // no onStop, no onAnswer: this app has neither
+    const at = mountChat(shell, { state: chat.get(), label: "Work order chat", onSubmit });
+    const show = () => at.set({ state: chat.get() });
+    const poll = (list: typeof backend) => {
+      chat.update((state) => upsertMessages(state, list));
+      show();
+    };
+    const rows = () => [...at.el.querySelectorAll<HTMLElement>("ol[data-chat] > li")];
+    // a message of the reader's is marked "You" for a screen reader
+    const words = () => rows().map((li) => `${li.dataset.item}:${textOf(li)}`);
+    const action = $<HTMLButtonElement>(at.el, "[data-part=action]");
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    const hint = () => textOf($(at.el, "[data-part=hint]"));
+    const said = () => [...at.el.querySelectorAll("[data-chat-announcer=polite] > *")].map(textOf);
+    expect(words()).toEqual(["message:YouWhy is the login test red?", "author:Agent", "message:The fixture."]);
+    expect(primaries(at.el)).toEqual([action]);
+
+    // the reader sends: the app starts a turn with their words and waits for the reply
+    act(() => box.focus());
+    type(box, "Fix it");
+    press("Enter");
+    expect(onSubmit.mock.calls).toEqual([["Fix it"]]);
+    show();
+    expect(words()).toEqual([
+      "message:YouWhy is the login test red?",
+      "author:Agent",
+      "message:The fixture.",
+      "message:YouFix it",
+      "activity:Working",
+    ]);
+    // nothing stops this app's turn, so no Stop: the one button is Send, and it waits
+    expect(textOf(action)).toBe("Send");
+    expect(action.getAttribute("aria-disabled")).toBe("true");
+    expect(action.disabled).toBe(false);
+    expect(primaries(at.el)).toEqual([]);
+    expect([...at.el.querySelectorAll("button")].some((b) => textOf(b) === "Stop")).toBe(false);
+    expect(hint()).toBe("The agent is working. Your message stays here until it is done.");
+    // and Enter, a click or a key on it sends nothing: the draft stays, and so does focus
+    type(box, "And the other one");
+    press("Enter");
+    expect(document.activeElement).toBe(box);
+    click(action);
+    activate();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe("And the other one");
+    expect(document.activeElement).toBe(action);
+
+    // the next poll has the reader's message under the backend's id, and the start of the reply
+    backend = [...backend, message("w-3", "user", "Fix it"), message("w-4", "agent", "Updating the")];
+    poll(backend);
+    expect(words()).toEqual([
+      "message:YouWhy is the login test red?",
+      "author:Agent",
+      "message:The fixture.",
+      "message:YouFix it",
+      "author:Agent",
+      "message:Updating the",
+    ]);
+    // the reader goes up to read; the reply grows in its place, and they stay where they are
+    const { scroller, scrollTo } = scrollable(at.el);
+    scrollTo(1000);
+    scrollTo(300);
+    const reply = rows()[5];
+    backend = backend.map((m) => (m.messageId === "w-4" ? { ...m, text: "Updating the fixture. Done." } : m));
+    poll(backend);
+    expect(rows()[5]).toBe(reply);
+    expect(textOf(reply)).toBe("Updating the fixture. Done.");
+    expect(rows()).toHaveLength(6);
+    expect(scroller.scrollTop).toBe(300);
+    expect(textOf($(at.el, "[data-chat-jump]"))).toBe("Latest");
+    // the same list again draws nothing new
+    const before = serialise(at.el);
+    poll(backend.map((m) => ({ ...m })));
+    expect(serialise(at.el)).toEqual(before);
+
+    // the app knows the reply is whole: the turn ends, and Send is the primary action again
+    chat.endTurn(turn, { kind: "stop", reason: "end_turn" });
+    show();
+    expect(action.hasAttribute("aria-disabled")).toBe(false);
+    expect(primaries(at.el)).toEqual([action]);
+    expect(hint()).toBe("Enter sends. Shift+Enter adds a line.");
+    expect(said()).toEqual(["Agent finished. Updating the fixture."]);
+    expect(scroller.scrollTop).toBe(300);
+    // a message that arrives outside a turn is shown, and not said aloud
+    backend = [...backend, message("w-5", "agent", "Also: the nightly run is green.")];
+    poll(backend);
+    expect(textOf(rows()[rows().length - 1])).toBe("Also: the nightly run is green.");
+    expect(said()).toEqual(["Agent finished. Updating the fixture."]);
+    // what was kept in the box is sent now
+    act(() => box.focus());
+    press("Enter");
+    expect(onSubmit.mock.calls[1]).toEqual(["And the other one"]);
+  });
+
+  it("holds the app's own things in its composer: before the text, after it, and the line under it", () => {
+    const start =
+      shell === "react" ? (
+        <span data-slot="start">About: WO-1093</span>
+      ) : (
+        createRawSnippet(() => ({ render: () => `<span data-slot="start">About: WO-1093</span>` }))
+      );
+    const end =
+      shell === "react" ? (
+        <button type="button" data-slot="end">
+          Dictate
+        </button>
+      ) : (
+        createRawSnippet(() => ({ render: () => `<button type="button" data-slot="end">Dictate</button>` }))
+      );
+    const props = {
+      state: createChatState(),
+      label: "Chat",
+      onSubmit: nothing,
+      composerStart: start,
+      composerEnd: end,
+      composerHint: "Recording · 0:03. Press Dictate to finish.",
+    } as ChatProps;
+    const at = mountChat(shell, props);
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    const frame = box.parentElement!;
+    expect(frame.contains($(at.el, "[data-slot=start]"))).toBe(true);
+    expect(frame.contains($(at.el, "[data-slot=end]"))).toBe(true);
+    expect($(at.el, "[data-slot=start]").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition($(at.el, "[data-slot=end]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the line under the box says the app's words, and is still only the box's description: it does not chatter
+    const hint = $(at.el, "[data-part=hint]");
+    expect(textOf(hint)).toBe("Recording · 0:03. Press Dictate to finish.");
+    expect(box.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(hint.closest("[aria-live]")).toBeNull();
+    at.set({ composerHint: "Recording · 0:04. Press Dictate to finish." });
+    expect($(at.el, "[data-part=hint]")).toBe(hint);
+    expect(textOf(hint)).toBe("Recording · 0:04. Press Dictate to finish.");
+    expect([...at.el.querySelectorAll("[data-chat-announcer] > *")]).toEqual([]);
+    // the app is done with it: the line says which key sends again
+    at.set({ composerHint: undefined });
+    expect(textOf(hint)).toBe("Enter sends. Shift+Enter adds a line.");
+    // it was the primary button all along: the app's own button is not
+    expect(primaries(at.el)).toEqual([$(at.el, "[data-part=action]")]);
+  });
+});
+
+describe("a chat fed whole messages, in both shells", () => {
+  it("is the same page in both shells, with the composer's slots and hint", () => {
+    const state = upsertMessage(startTurn(createChatState(), 1, [{ type: "text", text: "Go" }]), {
+      messageId: "a",
+      from: "agent",
+      text: "On it.",
+    });
+    const hint = "Recording · 0:03. Press Dictate to finish.";
+    const html = `<button type="button" aria-pressed="true">Dictate</button>`;
+    const react = mountChat("react", {
+      state,
+      label: "Chat",
+      onSubmit: nothing,
+      composerEnd: (
+        <button type="button" aria-pressed="true">
+          Dictate
+        </button>
+      ),
+      composerHint: hint,
+    });
+    const svelteAt = mountChat("svelte", {
+      state,
+      label: "Chat",
+      onSubmit: nothing,
+      composerEnd: createRawSnippet(() => ({ render: () => html })) as unknown as ReactNode,
+      composerHint: hint,
+    });
+    expect(serialise(svelteAt.el)).toEqual(serialise(react.el.firstElementChild!));
+    expect(textOf($(react.el, "[data-part=action]"))).toBe("Send");
+    expect($(react.el, "[data-part=action]").getAttribute("aria-disabled")).toBe("true");
   });
 });

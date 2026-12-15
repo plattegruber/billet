@@ -1,7 +1,8 @@
 <script lang="ts">
   // The box a reader writes to the agent in, and the one button beside it: Send while the agent is idle, Stop while a
   // turn runs (the same button, so focus stays on it). Enter sends and Shift+Enter adds a line; the line under the box
-  // says so. While a turn runs the text can still be written and is kept. `disabled` is for a chat with no session.
+  // says so. While a turn runs the text can still be written and is kept; without `onStop` the button stays Send and
+  // waits for the turn to end. `disabled` is for a chat with no session.
   // Everything else a <textarea> takes goes to the text area, and `element` is the text area; `class` is the root's.
   import { untrack, type Snippet } from "svelte";
   import type { HTMLTextareaAttributes } from "svelte/elements";
@@ -45,6 +46,8 @@
     start?: Snippet;
     /** Shown inside the frame after the text. */
     end?: Snippet;
+    /** The line under the box, in the app's own words while it owns the state ("Recording · 0:12"). Leave it out: which key sends. */
+    hint?: string;
     /** The text area itself (bindable). */
     element?: HTMLTextAreaElement;
     class?: string;
@@ -62,6 +65,7 @@
     submitOn,
     start,
     end,
+    hint,
     element = $bindable(),
     class: className,
     ...rest
@@ -70,7 +74,7 @@
   // The text while nobody else holds it. A value that is not bound lasts only until the parent renders again, so it
   // cannot be the one place the text lives.
   let own = $state(untrack(() => defaultValue) ?? "");
-  const now = $derived(composerState({ turn, questions }));
+  const now = $derived(composerState({ turn, questions, stop: onStop !== undefined }));
   // what the pointer and the keyboard are is only known in the page
   let coarse = $state(false);
   let apple = $state(false);
@@ -138,11 +142,18 @@
         }
         class={CHAT_COMPOSER.control}></textarea>
     </InputGroup>
-    <button bind:this={button} type="button" data-part="action" {disabled} class={CHAT_COMPOSER.action(now.variant)}>
+    <button
+      bind:this={button}
+      type="button"
+      data-part="action"
+      {disabled}
+      aria-disabled={now.disabled || undefined}
+      class={CHAT_COMPOSER.action(now.variant)}
+    >
       <View node={icon({ name: now.icon })} />{now.label}
     </button>
   </div>
   <p id="{id}-hint" data-part="hint" class={CHAT_COMPOSER.hint}>
-    {composerHint(submitOn, coarse, { submit: now.submit, apple })}
+    {composerHint(submitOn, coarse, { submit: now.submit, apple, hint })}
   </p>
 </div>

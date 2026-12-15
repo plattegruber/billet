@@ -13,8 +13,8 @@ import {
 import { render, type ReactProps } from "./view";
 
 export type ChatThreadProps = ReactProps<Omit<CoreChatThreadProps, "idPrefix" | "errors" | "expanded" | "cache">> & {
-  /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). */
-  onAnswer: (questionId: string, answer: ChatAnswer) => void;
+  /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). Leave it out only where nothing asks. */
+  onAnswer?: (questionId: string, answer: ChatAnswer) => void;
   /** Opens a link or a question's page for the reader, in place of the browser. Throw or reject: not opened. */
   onOpen?: (href: string) => void | Promise<void>;
   /** Copies text for the reader, in place of the page's clipboard. Throw or reject: not copied. */
@@ -43,7 +43,7 @@ export function ChatThread({ items, onAnswer, onOpen, onCopy, composer, classNam
     () =>
       attachChat(ref.current!, {
         items: () => latest.current.items,
-        onAnswer: (questionId, answer) => latest.current.onAnswer(questionId, answer),
+        onAnswer: (questionId, answer) => latest.current.onAnswer?.(questionId, answer),
         onInvalid: (questionId, messages) => setHeld((now) => heldInvalid(now, questionId, messages)),
         onEdit: (questionId, fieldKey) => setHeld((now) => heldEdited(now, questionId, fieldKey)),
         onExpand: (itemId) => setHeld((now) => heldExpanded(now, itemId)),

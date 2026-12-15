@@ -101,8 +101,8 @@ function pathPoints(d: string): [number, number][] {
 describe("icons", () => {
   const names = Object.keys(ICONS) as IconName[];
   it("has the whole set", () => {
-    expect(names).toHaveLength(24);
-    for (const name of ["check", "close", "send", "stop", "copy", "attach", "warning", "question"] as const)
+    expect(names).toHaveLength(25);
+    for (const name of ["check", "close", "send", "stop", "copy", "attach", "warning", "question", "mic"] as const)
       expect(ICONS[name], name).toBeTruthy();
   });
   it.each(names)("%s is valid path data that stays inside the 12×12 box, stroke included", (name) => {

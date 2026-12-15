@@ -39,11 +39,14 @@ export interface ChatComposerProps extends ComposerStateOptions, Omit<ComponentP
   start?: ReactNode;
   /** Shown inside the frame after the text. */
   end?: ReactNode;
+  /** The line under the box, in the app's own words while it owns the state ("Recording · 0:12"). Leave it out: which key sends. */
+  hint?: string;
 }
 /**
  * The box a reader writes to the agent in, and the one button beside it: Send while the agent is idle, Stop while a
  * turn runs (the same button, so focus stays on it). Enter sends and Shift+Enter adds a line; the line under the box
- * says so. While a turn runs the text can still be written and is kept. `disabled` is for a chat with no session.
+ * says so. While a turn runs the text can still be written and is kept; without `onStop` the button stays Send and
+ * waits for the turn to end. `disabled` is for a chat with no session.
  * Everything else a `<textarea>` takes goes to the text area, and `ref` is the text area; `className` is the root's.
  */
 export function ChatComposer({
@@ -59,6 +62,7 @@ export function ChatComposer({
   submitOn,
   start,
   end,
+  hint,
   className,
   ref,
   ...props
@@ -66,7 +70,7 @@ export function ChatComposer({
   const id = useId();
   const box = useRef<HTMLTextAreaElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const now = composerState({ turn, questions });
+  const now = composerState({ turn, questions, stop: onStop !== undefined });
   // what the pointer and the keyboard are is only known in the page
   const [coarse, setCoarse] = useState(false);
   const [apple, setApple] = useState(false);
@@ -137,6 +141,7 @@ export function ChatComposer({
           type="button"
           data-part="action"
           disabled={disabled}
+          aria-disabled={now.disabled || undefined}
           className={CHAT_COMPOSER.action(now.variant)}
         >
           {render(icon({ name: now.icon }))}
@@ -144,7 +149,7 @@ export function ChatComposer({
         </button>
       </div>
       <p id={`${id}-hint`} data-part="hint" className={CHAT_COMPOSER.hint}>
-        {composerHint(submitOn, coarse, { submit: now.submit, apple })}
+        {composerHint(submitOn, coarse, { submit: now.submit, apple, hint })}
       </p>
     </div>
   );
