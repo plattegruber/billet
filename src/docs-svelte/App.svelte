@@ -46,6 +46,7 @@
     Sparkline,
     Stamp,
     Stat,
+    StatRow,
     StatusLamp,
     Switch,
     Tab,
@@ -69,6 +70,10 @@
   import FormsSection from "./FormsSection.svelte";
   import LayoutSection from "./LayoutSection.svelte";
   import Section from "./Section.svelte";
+  import WorkQueue from "./WorkQueue.svelte";
+  import WorkStats from "./WorkStats.svelte";
+  import WorkTodos from "./WorkTodos.svelte";
+  import WorkWorkspace from "./WorkWorkspace.svelte";
 
   const toaster = createToaster();
   let formTitle = $state("");
@@ -189,23 +194,11 @@
             class="shrink-0"
           />
         </div>
-        <div class="grid grid-cols-2 border-t border-line md:grid-cols-4">
-          <Stat
-            class="border-line p-3.5 md:border-r"
-            label="Shipped today"
-            value={formatNumber(sim.shipped)}
-            unit="PRs"
-            delta={0.124}
-          >
+        <StatRow class="border-t border-line">
+          <Stat label="Shipped today" value={formatNumber(sim.shipped)} unit="PRs" delta={0.124}>
             <Sparkline data={sim.throughput} label="Throughput, last 24 hours" format={(v) => `${v}/h`} />
           </Stat>
-          <Stat
-            class="border-line p-3.5 md:border-r"
-            label="First-pass yield"
-            value={(yieldRatio * 100).toFixed(1)}
-            unit="%"
-            delta={-0.011}
-          >
+          <Stat label="First-pass yield" value={(yieldRatio * 100).toFixed(1)} unit="%" delta={-0.011}>
             <Meter
               size="sm"
               value={yieldRatio}
@@ -214,13 +207,7 @@
               ariaLabel="Yield vs target"
             />
           </Stat>
-          <Stat
-            class="border-line p-3.5 md:border-r"
-            label="Cycle time p50"
-            value={formatDuration(p50)}
-            delta={-0.082}
-            lowerIsBetter
-          >
+          <Stat label="Cycle time p50" value={formatDuration(p50)} delta={-0.082} lowerIsBetter>
             <Sparkline
               data={sim.cycle.slice(-30)}
               tone="info"
@@ -228,7 +215,7 @@
               format={(v) => formatDuration(v)}
             />
           </Stat>
-          <Stat class="p-3.5" label="Work in progress" value={String(wip)} unit="orders" delta={0}>
+          <Stat label="Work in progress" value={String(wip)} unit="orders" delta={0}>
             <Meter
               size="sm"
               value={wip / 50}
@@ -238,7 +225,7 @@
               ariaLabel="WIP limit"
             />
           </Stat>
-        </div>
+        </StatRow>
       </Panel>
     </div>
 
@@ -452,6 +439,12 @@
             onSort={(c) => (tableSort = nextSort(tableSort, c))}
           />
         </Panel>
+
+        <!-- Parts an app had to build itself -->
+        <Panel code="C-11" title="Attention card · queue" class="md:col-span-2"><WorkQueue /></Panel>
+        <Panel code="C-12" title="Collapsible"><WorkTodos /></Panel>
+        <Panel code="C-13" title="Workspace card · External link"><WorkWorkspace /></Panel>
+        <Panel code="C-14" title="Stat row" flush class="md:col-span-2"><WorkStats /></Panel>
       </div>
     </Section>
 

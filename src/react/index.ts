@@ -64,3 +64,10 @@ export * from "./use-chat";
 export * from "./view";
 export * from "./work-order-list";
 export * from "./yield-gauge";
+
+// Parts an app had to build itself: side-by-side panes, a collapsible with actions, the attention card, links out.
+export * from "./panes";
+export * from "./collapsible";
+export * from "./attention-card";
+export * from "./external-link";
+export * from "./stat-row";

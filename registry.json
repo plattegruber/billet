@@ -99,6 +99,26 @@
       ]
     },
     {
+      "name": "core-attention-card",
+      "type": "registry:item",
+      "title": "core-attention-card",
+      "description": "Framework-free drawing and logic for attention-card.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-collapsible",
+        "@billet/core-marks",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/attention-card.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/attention-card.ts"
+        }
+      ]
+    },
+    {
       "name": "core-badge",
       "type": "registry:item",
       "title": "core-badge",
@@ -456,6 +476,23 @@
       ]
     },
     {
+      "name": "core-collapsible",
+      "type": "registry:item",
+      "title": "core-collapsible",
+      "description": "Framework-free drawing and logic for collapsible.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/collapsible.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/collapsible.ts"
+        }
+      ]
+    },
+    {
       "name": "core-crane",
       "type": "registry:item",
       "title": "core-crane",
@@ -614,6 +651,26 @@
       ]
     },
     {
+      "name": "core-external-link",
+      "type": "registry:item",
+      "title": "core-external-link",
+      "description": "Framework-free drawing and logic for external-link.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-markdown",
+        "@billet/core-marks",
+        "@billet/core-prose"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/external-link.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/external-link.ts"
+        }
+      ]
+    },
+    {
       "name": "core-factory-floor",
       "type": "registry:item",
       "title": "core-factory-floor",
@@ -641,6 +698,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-marks",
         "@billet/core-tooltip"
       ],
       "files": [
@@ -996,6 +1054,23 @@
       ]
     },
     {
+      "name": "core-panes",
+      "type": "registry:item",
+      "title": "core-panes",
+      "description": "Framework-free drawing and logic for panes.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/panes.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/panes.ts"
+        }
+      ]
+    },
+    {
       "name": "core-pipeline",
       "type": "registry:item",
       "title": "core-pipeline",
@@ -1189,6 +1264,23 @@
           "path": "src/core/ui/stat.ts",
           "type": "registry:file",
           "target": "billet/core/ui/stat.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-stat-row",
+      "type": "registry:item",
+      "title": "core-stat-row",
+      "description": "Framework-free drawing and logic for stat-row.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/stat-row.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/stat-row.ts"
         }
       ]
     },
@@ -1414,6 +1506,7 @@
         "@billet/core-acp",
         "@billet/core-acp-chat",
         "@billet/core-agent-card",
+        "@billet/core-attention-card",
         "@billet/core-badge",
         "@billet/core-board",
         "@billet/core-buildings",
@@ -1431,6 +1524,7 @@
         "@billet/core-chat-tool",
         "@billet/core-choice",
         "@billet/core-code-block",
+        "@billet/core-collapsible",
         "@billet/core-crane",
         "@billet/core-cursor",
         "@billet/core-cycle-strip",
@@ -1440,6 +1534,7 @@
         "@billet/core-disclosure",
         "@billet/core-divider",
         "@billet/core-empty-state",
+        "@billet/core-external-link",
         "@billet/core-factory-floor",
         "@billet/core-field",
         "@billet/core-fieldset",
@@ -1461,6 +1556,7 @@
         "@billet/core-meter",
         "@billet/core-number-ticker",
         "@billet/core-panel",
+        "@billet/core-panes",
         "@billet/core-pipeline",
         "@billet/core-prose",
         "@billet/core-radio",
@@ -1472,6 +1568,7 @@
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
+        "@billet/core-stat-row",
         "@billet/core-status-lamp",
         "@billet/core-switch",
         "@billet/core-tabs",
@@ -1486,6 +1583,7 @@
         "@billet/core-yield-gauge",
         "@billet/react-agent-card",
         "@billet/react-app-frame",
+        "@billet/react-attention-card",
         "@billet/react-badge",
         "@billet/react-board",
         "@billet/react-button",
@@ -1499,6 +1597,7 @@
         "@billet/react-checkbox",
         "@billet/react-choice",
         "@billet/react-code-block",
+        "@billet/react-collapsible",
         "@billet/react-cycle-strip",
         "@billet/react-data-table",
         "@billet/react-dialog",
@@ -1506,6 +1605,7 @@
         "@billet/react-disclosure",
         "@billet/react-divider",
         "@billet/react-empty-state",
+        "@billet/react-external-link",
         "@billet/react-factory-floor",
         "@billet/react-field",
         "@billet/react-fieldset",
@@ -1524,6 +1624,7 @@
         "@billet/react-meter",
         "@billet/react-number-ticker",
         "@billet/react-panel",
+        "@billet/react-panes",
         "@billet/react-pipeline",
         "@billet/react-radio",
         "@billet/react-run-tape",
@@ -1534,6 +1635,7 @@
         "@billet/react-sparkline",
         "@billet/react-stamp",
         "@billet/react-stat",
+        "@billet/react-stat-row",
         "@billet/react-status-lamp",
         "@billet/react-switch",
         "@billet/react-tabs",
@@ -1594,6 +1696,25 @@
           "path": "src/react/app-frame.tsx",
           "type": "registry:file",
           "target": "billet/react/app-frame.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-attention-card",
+      "type": "registry:item",
+      "title": "react-attention-card",
+      "description": "attention-card for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-attention-card",
+        "@billet/react-collapsible",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/attention-card.tsx",
+          "type": "registry:file",
+          "target": "billet/react/attention-card.tsx"
         }
       ]
     },
@@ -1847,6 +1968,25 @@
       ]
     },
     {
+      "name": "react-collapsible",
+      "type": "registry:item",
+      "title": "react-collapsible",
+      "description": "collapsible for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-collapsible",
+        "@billet/core-icon",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/collapsible.tsx",
+          "type": "registry:file",
+          "target": "billet/react/collapsible.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-cycle-strip",
       "type": "registry:item",
       "title": "react-cycle-strip",
@@ -1970,6 +2110,25 @@
           "path": "src/react/empty-state.tsx",
           "type": "registry:file",
           "target": "billet/react/empty-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-external-link",
+      "type": "registry:item",
+      "title": "react-external-link",
+      "description": "external-link for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-external-link",
+        "@billet/core-icon",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/external-link.tsx",
+          "type": "registry:file",
+          "target": "billet/react/external-link.tsx"
         }
       ]
     },
@@ -2302,6 +2461,24 @@
       ]
     },
     {
+      "name": "react-panes",
+      "type": "registry:item",
+      "title": "react-panes",
+      "description": "panes for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-panes",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/panes.tsx",
+          "type": "registry:file",
+          "target": "billet/react/panes.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-pipeline",
       "type": "registry:item",
       "title": "react-pipeline",
@@ -2478,6 +2655,24 @@
           "path": "src/react/stat.tsx",
           "type": "registry:file",
           "target": "billet/react/stat.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-stat-row",
+      "type": "registry:item",
+      "title": "react-stat-row",
+      "description": "stat-row for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stat-row",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/stat-row.tsx",
+          "type": "registry:file",
+          "target": "billet/react/stat-row.tsx"
         }
       ]
     },
@@ -2745,6 +2940,7 @@
         "@billet/core-acp",
         "@billet/core-acp-chat",
         "@billet/core-agent-card",
+        "@billet/core-attention-card",
         "@billet/core-badge",
         "@billet/core-board",
         "@billet/core-buildings",
@@ -2762,6 +2958,7 @@
         "@billet/core-chat-tool",
         "@billet/core-choice",
         "@billet/core-code-block",
+        "@billet/core-collapsible",
         "@billet/core-crane",
         "@billet/core-cursor",
         "@billet/core-cycle-strip",
@@ -2771,6 +2968,7 @@
         "@billet/core-disclosure",
         "@billet/core-divider",
         "@billet/core-empty-state",
+        "@billet/core-external-link",
         "@billet/core-factory-floor",
         "@billet/core-field",
         "@billet/core-fieldset",
@@ -2792,6 +2990,7 @@
         "@billet/core-meter",
         "@billet/core-number-ticker",
         "@billet/core-panel",
+        "@billet/core-panes",
         "@billet/core-pipeline",
         "@billet/core-prose",
         "@billet/core-radio",
@@ -2803,6 +3002,7 @@
         "@billet/core-sparkline",
         "@billet/core-stamp",
         "@billet/core-stat",
+        "@billet/core-stat-row",
         "@billet/core-status-lamp",
         "@billet/core-switch",
         "@billet/core-tabs",
@@ -2817,6 +3017,7 @@
         "@billet/core-yield-gauge",
         "@billet/svelte-agent-card",
         "@billet/svelte-app-frame",
+        "@billet/svelte-attention-card",
         "@billet/svelte-badge",
         "@billet/svelte-board",
         "@billet/svelte-button",
@@ -2831,6 +3032,7 @@
         "@billet/svelte-checkbox",
         "@billet/svelte-choice",
         "@billet/svelte-code-block",
+        "@billet/svelte-collapsible",
         "@billet/svelte-cycle-strip",
         "@billet/svelte-data-table",
         "@billet/svelte-dialog",
@@ -2838,6 +3040,7 @@
         "@billet/svelte-disclosure",
         "@billet/svelte-divider",
         "@billet/svelte-empty-state",
+        "@billet/svelte-external-link",
         "@billet/svelte-factory-floor",
         "@billet/svelte-field",
         "@billet/svelte-fieldset",
@@ -2855,7 +3058,9 @@
         "@billet/svelte-menu",
         "@billet/svelte-meter",
         "@billet/svelte-number-ticker",
+        "@billet/svelte-pane",
         "@billet/svelte-panel",
+        "@billet/svelte-panes",
         "@billet/svelte-pipeline",
         "@billet/svelte-radio",
         "@billet/svelte-radio-group",
@@ -2867,6 +3072,7 @@
         "@billet/svelte-sparkline",
         "@billet/svelte-stamp",
         "@billet/svelte-stat",
+        "@billet/svelte-stat-row",
         "@billet/svelte-status-lamp",
         "@billet/svelte-switch",
         "@billet/svelte-tabs",
@@ -2926,6 +3132,25 @@
           "path": "src/svelte/AppFrame.svelte",
           "type": "registry:file",
           "target": "billet/svelte/AppFrame.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-attention-card",
+      "type": "registry:item",
+      "title": "svelte-attention-card",
+      "description": "attention-card for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-attention-card",
+        "@billet/svelte-collapsible",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/AttentionCard.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/AttentionCard.svelte"
         }
       ]
     },
@@ -3194,6 +3419,25 @@
       ]
     },
     {
+      "name": "svelte-collapsible",
+      "type": "registry:item",
+      "title": "svelte-collapsible",
+      "description": "collapsible for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-collapsible",
+        "@billet/core-icon",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Collapsible.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Collapsible.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-cycle-strip",
       "type": "registry:item",
       "title": "svelte-cycle-strip",
@@ -3320,6 +3564,25 @@
       ]
     },
     {
+      "name": "svelte-external-link",
+      "type": "registry:item",
+      "title": "svelte-external-link",
+      "description": "external-link for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-external-link",
+        "@billet/core-icon",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ExternalLink.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ExternalLink.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-factory-floor",
       "type": "registry:item",
       "title": "svelte-factory-floor",
@@ -3436,7 +3699,8 @@
       "description": "input for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core-field"
+        "@billet/core-field",
+        "@billet/svelte-view"
       ],
       "files": [
         {
@@ -3627,6 +3891,23 @@
       ]
     },
     {
+      "name": "svelte-pane",
+      "type": "registry:item",
+      "title": "svelte-pane",
+      "description": "pane for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-panes"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Pane.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Pane.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-panel",
       "type": "registry:item",
       "title": "svelte-panel",
@@ -3640,6 +3921,24 @@
           "path": "src/svelte/Panel.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Panel.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-panes",
+      "type": "registry:item",
+      "title": "svelte-panes",
+      "description": "panes for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-panes"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/Panes.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/Panes.svelte"
         }
       ]
     },
@@ -3837,6 +4136,23 @@
           "path": "src/svelte/Stat.svelte",
           "type": "registry:file",
           "target": "billet/svelte/Stat.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-stat-row",
+      "type": "registry:item",
+      "title": "svelte-stat-row",
+      "description": "stat-row for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-stat-row"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/StatRow.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/StatRow.svelte"
         }
       ]
     },

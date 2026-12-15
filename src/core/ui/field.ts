@@ -1,5 +1,6 @@
 import { cn } from "../cn";
 import { h, type VNode } from "../vnode";
+import { showMarks } from "./marks";
 import { describeWith } from "./tooltip";
 
 export interface InputOptions {
@@ -7,6 +8,15 @@ export interface InputOptions {
   invalid?: boolean;
   size?: "sm" | "md";
   class?: string;
+}
+
+export interface InputSuggestOptions {
+  /**
+   * Values offered as the reader types, from a native `<datalist>`: the browser filters them and the keyboard picks
+   * one. They suggest and do not restrict: any text is still a value, so check it yourself when it must be one of
+   * them (and set `invalid`).
+   */
+  suggestions?: readonly string[];
 }
 
 export interface TextareaOptions extends Omit<InputOptions, "size"> {
@@ -50,6 +60,27 @@ export function inputClass({ invalid, size = "md", class: className }: InputOpti
     className,
   );
 }
+
+/**
+ * The `<datalist>` an input's `list` attribute points at (`id`), one option per value, each value once. A value
+ * someone else wrote is offered as it is; where it holds marks that reorder letters, the option's label writes
+ * them out (`showMarks`), so the list shows what will be typed.
+ */
+export function suggestionList(id: string, values: readonly string[]): VNode {
+  const seen = new Set<string>();
+  const options: VNode[] = [];
+  for (const raw of values) {
+    const value = String(raw);
+    if (seen.has(value)) continue;
+    seen.add(value);
+    const shown = showMarks(value);
+    options.push(h("option", { key: value, value, label: shown === value ? undefined : shown }));
+  }
+  return h("datalist", { id, "data-part": "suggestions" }, options);
+}
+
+/** The id of an input's suggestion list, from one unique base (React `useId()`, Svelte `$props.id()`). */
+export const suggestionsId = (base: string) => `${base}-suggestions`;
 
 /** Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to. */
 export function textareaClass({ invalid, autosize, class: className }: TextareaOptions = {}) {

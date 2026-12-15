@@ -41,6 +41,7 @@
     type SessionSample,
   } from "../docs/kit-samples";
   import Section from "./Section.svelte";
+  import WorkPanes from "./WorkPanes.svelte";
 
   let { code }: { code: string } = $props();
 
@@ -230,5 +231,6 @@
         tab is skipped.
       </p>
     </Panel>
+    <Panel code="LY-06" title="Panes · chat, canvas, queue" flush class="md:col-span-2"><WorkPanes /></Panel>
   </div>
 </Section>

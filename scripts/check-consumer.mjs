@@ -56,6 +56,9 @@ const TARGETS = [
   { name: "svelte-chat", check: "svelte-check" },
   { name: "react-schema-form", check: "tsc" },
   { name: "svelte-chat-question", check: "svelte-check" },
+  // parts an app had to build itself
+  { name: "react-attention-card", check: "tsc" },
+  { name: "svelte-external-link", check: "svelte-check" },
 ];
 
 rmSync(out, { recursive: true, force: true });

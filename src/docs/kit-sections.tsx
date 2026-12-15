@@ -89,6 +89,7 @@ import {
   modeLabel,
 } from "./kit-samples";
 import { Caption, Section } from "./parts";
+import { PanesDemo, SuggestDemo } from "./work-demos";
 
 /* ── 03 Forms ──────────────────────────────────────────────────────────── */
 
@@ -112,6 +113,9 @@ export function FormsSection() {
         </Panel>
         <Panel code="FM-04" title="Input group" className="md:col-span-2">
           <GroupsDemo />
+        </Panel>
+        <Panel code="FM-05" title="Input · suggestions">
+          <SuggestDemo />
         </Panel>
       </div>
     </Section>
@@ -602,6 +606,9 @@ export function LayoutSection() {
             Ten tabs in half a page: the list scrolls sideways and the arrow keys bring the next tab into view. A
             disabled tab is skipped.
           </p>
+        </Panel>
+        <Panel code="LY-06" title="Panes · chat, canvas, queue" flush className="md:col-span-2">
+          <PanesDemo />
         </Panel>
       </div>
     </Section>

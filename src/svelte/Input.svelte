@@ -1,19 +1,32 @@
 <script lang="ts">
   import type { HTMLInputAttributes } from "svelte/elements";
-  import { inputClass, type InputOptions } from "../core/ui/field";
+  import {
+    inputClass,
+    suggestionList,
+    suggestionsId,
+    type InputOptions,
+    type InputSuggestOptions,
+  } from "../core/ui/field";
+  import View from "./View.svelte";
 
   let {
     invalid,
     size,
+    suggestions,
     class: className,
     value = $bindable(),
     ...rest
-  }: InputOptions & Omit<HTMLInputAttributes, "class" | "size"> = $props();
+  }: InputOptions & InputSuggestOptions & Omit<HTMLInputAttributes, "class" | "size"> = $props();
+  const base = $props.id();
+  const list = suggestionsId(base);
+  const suggest = $derived(suggestions !== undefined && suggestions.length > 0);
 </script>
 
 <input
   {...rest}
+  list={suggest ? list : rest.list}
   bind:value
   aria-invalid={invalid ? true : rest["aria-invalid"]}
   class={inputClass({ invalid, size, class: className })}
 />
+{#if suggest && suggestions}<View node={suggestionList(list, suggestions)} />{/if}

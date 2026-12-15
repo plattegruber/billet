@@ -50,6 +50,13 @@ export * from "./ui/toast";
 export * from "./ui/tooltip";
 export * from "./ui/work-order-list";
 
+// Parts an app had to build itself: side-by-side panes, a collapsible with actions, the attention card, links out.
+export * from "./ui/panes";
+export * from "./ui/collapsible";
+export * from "./ui/attention-card";
+export * from "./ui/external-link";
+export * from "./ui/stat-row";
+
 export * from "./chat/chat-model";
 export * from "./chat/chat-store";
 export * from "./chat/acp";

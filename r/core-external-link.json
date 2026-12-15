@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "core-external-link",
+  "type": "registry:item",
+  "title": "core-external-link",
+  "description": "Framework-free drawing and logic for external-link.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@billet/core",
+    "@billet/core-markdown",
+    "@billet/core-marks",
+    "@billet/core-prose"
+  ],
+  "files": [
+    {
+      "path": "src/core/ui/external-link.ts",
+      "type": "registry:file",
+      "target": "billet/core/ui/external-link.ts",
+      "content": "import { cn } from \"../cn\";\nimport { safeHref } from \"./markdown\";\nimport { showMarks } from \"./marks\";\nimport { LINK_CLASS } from \"./prose\";\n\nexport interface ExternalLinkOptions {\n  /** Where it goes. Checked with `safeHref`: a target it refuses is shown as plain text, not as a link. */\n  href: string;\n  /** The app's own link schemes to keep as links (`[\"tower\"]` keeps `tower://run/42`), passed to `safeHref`. */\n  schemes?: readonly string[];\n  class?: string;\n}\n\n/** Classes for a text link that leaves the page, the `external` icon after its text. */\nexport const EXTERNAL_LINK = {\n  root: (className?: string) => cn(LINK_CLASS, \"relative inline-flex max-w-full items-baseline gap-1\", className),\n  text: \"min-w-0 wrap-anywhere\",\n  icon: \"shrink-0 self-center text-ink-3\",\n  /** The hint for screen readers. */\n  hint: \"sr-only\",\n  /** A target `safeHref` refused: the text, and nothing to press. */\n  refused: (className?: string) => cn(\"text-ink-2 wrap-anywhere\", className),\n};\n\nexport interface ExternalLinkParts {\n  /** The target to put on the `<a>`, or null when it must not be a link. */\n  href: string | null;\n  /** What the link says when it has no text of its own: the address, its reordering marks written out. */\n  text: string;\n  /** Said after the text to screen readers, for the icon: where it opens. */\n  hint: string;\n}\n\n/**\n * What an external link is made of. `handled` is true when the app opens it itself (`onOpen`): it then opens\n * outside the page, not in a tab of this browser.\n */\nexport function externalLinkParts({ href, schemes }: ExternalLinkOptions, handled = false): ExternalLinkParts {\n  return {\n    href: safeHref(href, schemes ?? []),\n    text: showMarks(String(href)),\n    hint: handled ? \"(opens outside this page)\" : \"(opens in a new tab)\",\n  };\n}\n\n/**\n * Whether a click on a link is an ordinary one (the main button, no modifier key, not already cancelled): the one\n * an `onOpen` handler takes over. Any other (a new-tab or new-window click, a download) stays the browser's.\n */\nexport function isPlainClick(e: {\n  button: number;\n  ctrlKey: boolean;\n  metaKey: boolean;\n  shiftKey: boolean;\n  altKey: boolean;\n  defaultPrevented: boolean;\n}): boolean {\n  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;\n}\n"
+    }
+  ]
+}

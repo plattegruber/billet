@@ -37,6 +37,7 @@
     WORKSPACE_CHOICES,
   } from "../docs/kit-samples";
   import Section from "./Section.svelte";
+  import WorkSuggest from "./WorkSuggest.svelte";
 
   let { code }: { code: string } = $props();
   // radios are grouped by name across the whole document, so the names here start with an id of this instance
@@ -223,5 +224,6 @@
         </Field>
       </div>
     </Panel>
+    <Panel code="FM-05" title="Input · suggestions"><WorkSuggest /></Panel>
   </div>
 </Section>

@@ -68,3 +68,11 @@ export { default as TrendChart } from "./TrendChart.svelte";
 export { default as View } from "./View.svelte";
 export { default as WorkOrderList } from "./WorkOrderList.svelte";
 export { default as YieldGauge } from "./YieldGauge.svelte";
+
+// Parts an app had to build itself: side-by-side panes, a collapsible with actions, the attention card, links out.
+export { default as Panes } from "./Panes.svelte";
+export { default as Pane } from "./Pane.svelte";
+export { default as Collapsible } from "./Collapsible.svelte";
+export { default as AttentionCard } from "./AttentionCard.svelte";
+export { default as ExternalLink } from "./ExternalLink.svelte";
+export { default as StatRow } from "./StatRow.svelte";

@@ -55,6 +55,7 @@ import {
   Sparkline,
   Stamp,
   Stat,
+  StatRow,
   StatusLamp,
   Switch,
   Tab,
@@ -75,6 +76,7 @@ import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
 import { Section } from "./parts";
+import { AttentionQueueDemo, CollapsibleDemo, StatRowDemo, WorkspaceCardDemo } from "./work-demos";
 import { yardScene } from "./yard";
 
 const toaster = createToaster();
@@ -205,23 +207,11 @@ export function App() {
                 className="shrink-0"
               />
             </div>
-            <div className="grid grid-cols-2 border-t border-line md:grid-cols-4">
-              <Stat
-                className="border-line p-3.5 md:border-r"
-                label="Shipped today"
-                value={formatNumber(sim.shipped)}
-                unit="PRs"
-                delta={0.124}
-              >
+            <StatRow className="border-t border-line">
+              <Stat label="Shipped today" value={formatNumber(sim.shipped)} unit="PRs" delta={0.124}>
                 <Sparkline data={sim.throughput} label="Throughput, last 24 hours" format={(v) => `${v}/h`} />
               </Stat>
-              <Stat
-                className="border-line p-3.5 md:border-r"
-                label="First-pass yield"
-                value={(yieldRatio * 100).toFixed(1)}
-                unit="%"
-                delta={-0.011}
-              >
+              <Stat label="First-pass yield" value={(yieldRatio * 100).toFixed(1)} unit="%" delta={-0.011}>
                 <Meter
                   size="sm"
                   value={yieldRatio}
@@ -230,13 +220,7 @@ export function App() {
                   ariaLabel="Yield vs target"
                 />
               </Stat>
-              <Stat
-                className="border-line p-3.5 md:border-r"
-                label="Cycle time p50"
-                value={formatDuration(p50)}
-                delta={-0.082}
-                lowerIsBetter
-              >
+              <Stat label="Cycle time p50" value={formatDuration(p50)} delta={-0.082} lowerIsBetter>
                 <Sparkline
                   data={sim.cycle.slice(-30)}
                   tone="info"
@@ -244,7 +228,7 @@ export function App() {
                   format={(v) => formatDuration(v)}
                 />
               </Stat>
-              <Stat className="p-3.5" label="Work in progress" value={String(wip)} unit="orders" delta={0}>
+              <Stat label="Work in progress" value={String(wip)} unit="orders" delta={0}>
                 <Meter
                   size="sm"
                   value={wip / 50}
@@ -254,7 +238,7 @@ export function App() {
                   ariaLabel="WIP limit"
                 />
               </Stat>
-            </div>
+            </StatRow>
           </Panel>
         </section>
 
@@ -526,6 +510,20 @@ export function App() {
 
             <Panel code="C-12" title="Data table" flush className="md:col-span-2">
               <TableDemo />
+            </Panel>
+
+            {/* ── Parts an app had to build itself ── */}
+            <Panel code="C-13" title="Attention card · queue" className="md:col-span-2">
+              <AttentionQueueDemo />
+            </Panel>
+            <Panel code="C-14" title="Collapsible">
+              <CollapsibleDemo />
+            </Panel>
+            <Panel code="C-15" title="Workspace card · External link">
+              <WorkspaceCardDemo />
+            </Panel>
+            <Panel code="C-16" title="Stat row" flush className="md:col-span-2">
+              <StatRowDemo />
             </Panel>
           </div>
         </Section>
