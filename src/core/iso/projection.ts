@@ -30,3 +30,22 @@ export function planeMatrix(plane: IsoPlaneName, origin: Vec2) {
   if (plane === "left") return `matrix(${c} ${ISO_SIN} 0 1 ${e} ${f})`;
   return `matrix(${c} ${-ISO_SIN} 0 1 ${e} ${f})`;
 }
+
+/** The outline of a box on screen, as SVG polygon points: its six outer corners, from the far corner `at`. */
+export function silhouette([x, y, z]: Vec3, [w, d, hgt]: Vec3, unit: number): string {
+  const corners: Vec3[] = [
+    [x, y + d, z + hgt],
+    [x, y, z + hgt],
+    [x + w, y, z + hgt],
+    [x + w, y, z],
+    [x + w, y + d, z],
+    [x, y + d, z],
+  ];
+  return corners
+    .map((c) =>
+      project(c, unit)
+        .map((n) => n.toFixed(1))
+        .join(","),
+    )
+    .join(" ");
+}

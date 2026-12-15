@@ -7,6 +7,7 @@
   "dependencies": [],
   "registryDependencies": [
     "@billet/core-factory-floor",
+    "@billet/core-selectable",
     "@billet/react-iso-scene",
     "@billet/react-view"
   ],
@@ -15,7 +16,7 @@
       "path": "src/react/factory-floor.tsx",
       "type": "registry:file",
       "target": "billet/react/factory-floor.tsx",
-      "content": "import { factoryFloor, type FactoryFloorProps as CoreFactoryFloorProps } from \"../core/iso/factory-floor\";\nimport { IsoScene } from \"./iso-scene\";\nimport type { ReactProps } from \"./view\";\n\nexport type FactoryFloorProps = ReactProps<CoreFactoryFloorProps>;\n/** A whole production line drawn from a `stations` array. */\nexport function FactoryFloor({ className, ...props }: FactoryFloorProps) {\n  return <IsoScene {...factoryFloor(props)} className={className} />;\n}\n"
+      "content": "import { factoryFloor, type FactoryFloorProps as CoreFactoryFloorProps } from \"../core/iso/factory-floor\";\nimport type { SelectHandlers } from \"../core/ui/selectable\";\nimport { IsoScene } from \"./iso-scene\";\nimport type { ReactProps } from \"./view\";\n\nexport type FactoryFloorProps = ReactProps<Omit<CoreFactoryFloorProps, \"selectable\">> & SelectHandlers;\n/** A whole production line drawn from a `stations` array. With `onSelect`, stations and items are buttons. */\nexport function FactoryFloor({ className, onSelect, ...props }: FactoryFloorProps) {\n  return <IsoScene {...factoryFloor({ ...props, selectable: !!onSelect })} onSelect={onSelect} className={className} />;\n}\n"
     }
   ]
 }

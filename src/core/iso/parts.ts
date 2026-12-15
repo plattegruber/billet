@@ -1,4 +1,5 @@
 import { STATUS_META, TONE_VAR, type Status, type Tone } from "../status";
+import { selectArea, selectButton } from "../ui/selectable";
 import { statusGlyph } from "../ui/status-lamp";
 import { h, type VInput, type VNode } from "../vnode";
 import { add, planeMatrix, project, type IsoPlaneName, type Vec3 } from "./projection";
@@ -448,14 +449,32 @@ export interface IsoLabelProps {
   rise?: number;
   /** Which side of the leader the flag sits on. */
   side?: "left" | "right";
+  /** Id this label selects: it becomes the button for it, named with its title, status and detail (see `attachSelect`). */
+  select?: string;
+  /** Raised on a hard shadow, with a heavier border: the chosen one. */
+  selected?: boolean;
   key?: string;
 }
 
 /** A callout. Labels are drawn flat, facing the reader, above everything else: the drawing is isometric, the words never are. */
-export function isoLabel({ at, title, detail, status, rise = 26, side = "right", key }: IsoLabelProps): IsoPart {
+export function isoLabel({
+  at,
+  title,
+  detail,
+  status,
+  rise = 26,
+  side = "right",
+  select,
+  selected,
+  key,
+}: IsoLabelProps): IsoPart {
   const glyph = status ? 14 : 0;
   const w = Math.max(title.length * 6.9, (detail?.length ?? 0) * 6.1) + 14 + glyph;
   const hgt = detail ? 31 : 19;
+  const said = status && STATUS_META[status].label.toLowerCase();
+  const name = [title, said, detail && detail.toLowerCase() !== said ? detail : undefined].filter(Boolean).join(", ");
+  // the focus ring and the shadow reach this far past the box
+  const reach = select !== undefined || selected ? 3 : 0;
   /** Where the label's point and box are on screen: a fixed size in pixels, whatever the unit. */
   const place = (ctx: IsoCtx) => {
     const [ax, ay] = project(add(ctx.offset, at), ctx.unit);
@@ -467,34 +486,56 @@ export function isoLabel({ at, title, detail, status, rise = 26, side = "right",
     (ctx) => {
       const { ax, ay, bx, by } = place(ctx);
       const tone: Tone = status ? STATUS_META[status].tone : "neutral";
+      // a label to press: its words are part of the button's name, so they are not read twice
+      const shown = select !== undefined ? "true" : undefined;
       return h(
         "g",
         null,
-        h("line", { x1: ax, y1: ay, x2: ax, y2: ay - rise, stroke: INK, "stroke-width": 1 }),
-        h("circle", { cx: ax, cy: ay, r: 2, fill: INK }),
+        h("line", { key: "leader", x1: ax, y1: ay, x2: ax, y2: ay - rise, stroke: INK, "stroke-width": 1 }),
+        h("circle", { key: "point", cx: ax, cy: ay, r: 2, fill: INK }),
+        selected && h("rect", { key: "shadow", x: bx + 2, y: by + 2, width: w, height: hgt, fill: INK }),
         h("rect", {
+          key: "box",
           x: bx,
           y: by,
           width: w,
           height: hgt,
           fill: "var(--color-surface)",
           stroke: INK,
-          "stroke-width": 1,
+          "stroke-width": selected ? 2 : 1,
         }),
-        h("rect", { x: side === "right" ? bx : bx + w - 3, y: by, width: 3, height: hgt, fill: TONE_VAR[tone] }),
+        h("rect", {
+          key: "bar",
+          x: side === "right" ? bx : bx + w - 3,
+          y: by,
+          width: 3,
+          height: hgt,
+          fill: TONE_VAR[tone],
+        }),
         status &&
           h(
             "g",
             {
               key: "glyph",
               transform: `translate(${bx + 9} ${by + 4.5}) scale(0.85)`,
+              "aria-hidden": shown,
               style: { color: TONE_VAR[tone] },
             },
             statusGlyph(status),
           ),
-        h("text", { key: "title", x: bx + 9 + glyph, y: by + 13, class: "label fill-ink text-[11px]" }, title),
+        h(
+          "text",
+          { key: "title", x: bx + 9 + glyph, y: by + 13, "aria-hidden": shown, class: "label fill-ink text-[11px]" },
+          title,
+        ),
         detail &&
-          h("text", { key: "detail", x: bx + 9 + glyph, y: by + 25, class: "num fill-ink-2 text-[10px]" }, detail),
+          h(
+            "text",
+            { key: "detail", x: bx + 9 + glyph, y: by + 25, "aria-hidden": shown, class: "num fill-ink-2 text-[10px]" },
+            detail,
+          ),
+        select !== undefined &&
+          h("g", { key: "press", ...selectButton(select, name, selected) }, selectArea(bx, by, w, hgt)),
       );
     },
     {
@@ -502,7 +543,7 @@ export function isoLabel({ at, title, detail, status, rise = 26, side = "right",
       key,
       screen: (ctx) => {
         const { ay, bx, by } = place(ctx);
-        return [bx, by, bx + w, ay + 2];
+        return [bx - reach, by - reach, bx + w + reach, ay + 2];
       },
     },
   );

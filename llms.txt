@@ -183,6 +183,8 @@ export interface TaskNode {
   detail?: string;
   /** Ids of tasks this one waits for. */
   after?: string[];
+  /** Makes the node a link to this address (the app's own, used as given): the browser or the app's router follows it. */
+  href?: string;
 }
 
 export interface TaskGraphProps {
@@ -190,6 +192,10 @@ export interface TaskGraphProps {
   nodes: TaskNode[];
   /** Accessible summary. */
   label: string;
+  /** Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. */
+  selected?: string;
+  /** Every node without an `href` is a button that reports `onSelect`. Set by the shell when `onSelect` is passed. */
+  selectable?: boolean;
 }
 ```
 
@@ -1602,8 +1608,17 @@ export interface FactoryFloorProps {
   rovers?: number;
   /** Name painted on the floor. */
   title?: string;
-  /** Pixels per world unit. Default 32. */
+  /** Pixels per world unit. Default 32. With `fit`, how large labels are against the machines. */
   unit?: number;
+  /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
+  fit?: boolean;
+  /** Id of the station or item the reader chose: framed in ink, and a station's label raised on a hard shadow. */
+  selected?: string;
+  /**
+   * Stations and items are buttons that report `onSelect` with their id: a station by its label (a click on the
+   * machine works too), an item from the belt or pad it rests on. Set by the shell when `onSelect` is passed.
+   */
+  selectable?: boolean;
   class?: string;
 }
 ```
@@ -1627,6 +1642,10 @@ export interface IsoLaneCrate {
   more?: number;
   /** Buried in a pile. It keeps its place, so it can glide out when its turn comes, but draws nothing. */
   hidden?: boolean;
+  /** Framed in ink: the item the reader chose. */
+  selected?: boolean;
+  /** Its accessible name when the lane is `selectable`. Default: its id and status. */
+  label?: string;
 }
 
 export interface IsoLaneProps {
@@ -1638,6 +1657,11 @@ export interface IsoLaneProps {
   height?: number;
   /** Every tracked crate on the floor, not only the ones resting here. Pass the same list to each lane. */
   crates: IsoLaneCrate[];
+  /**
+   * Each crate selects its id when clicked (see `attachSelect`). The lane a crate rests in makes it a button; its
+   * copies in the other lanes only answer the pointer, so the keyboard reaches each crate once.
+   */
+  selectable?: boolean;
   depth?: number;
   key?: string;
 }
@@ -1785,6 +1809,10 @@ export interface IsoLabelProps {
   rise?: number;
   /** Which side of the leader the flag sits on. */
   side?: "left" | "right";
+  /** Id this label selects: it becomes the button for it, named with its title, status and detail (see `attachSelect`). */
+  select?: string;
+  /** Raised on a hard shadow, with a heavier border: the chosen one. */
+  selected?: boolean;
   key?: string;
 }
 
@@ -1833,6 +1861,7 @@ export interface IsoStationProps {
 - `project` — World → screen.
 - `add`
 - `planeMatrix` — SVG matrix that maps a face's flat local pixel space onto the screen, so anything drawn inside (textures, text, gauges) lies on that face.
+- `silhouette` — The outline of a box on screen, as SVG polygon points: its six outer corners, from the far corner `at`.
 
 ```ts
 export type Vec3 = [x: number, y: number, z: number];
@@ -1935,12 +1964,19 @@ export interface IsoSceneProps {
   extent: Vec3;
   /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped; nested lists are flattened. */
   parts: IsoChild[];
-  /** Pixels per world unit. Default 32. */
+  /** Pixels per world unit. Default 32. With `fit`, how large labels are against the machines. */
   unit?: number;
   /** Extra screen-space margin in px. */
   padding?: number;
   /** Accessible description of what the scene shows. Required: the drawing itself is not readable by assistive tech. */
   label: string;
+  /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
+  fit?: boolean;
+  /**
+   * Some parts select something (`selectButton`): the scene is a group of those buttons, named by `label`, and the
+   * rest of the drawing is hidden from assistive technology. Set by the shell when `onSelect` is passed.
+   */
+  selectable?: boolean;
   class?: string;
 }
 ```
@@ -2017,12 +2053,24 @@ export interface BoardColumn {
   limit?: number;
 }
 
+export interface BoardBadge {
+  label: string;
+  tone?: Tone;
+  variant?: BadgeOptions["variant"];
+  /** Makes the badge a link (the app's own address, used as given). */
+  href?: string;
+}
+
 export interface BoardCard extends WorkOrder {
   /** Id of the column the card is in. Order within a column is the order of the `cards` array. */
   column: string;
   tags?: string[];
   /** 0–1 progress, shown as a meter. */
   progress?: number;
+  /** Makes the card's title a link (the app's own address, used as given). Clicking it opens; it never starts a drag. */
+  href?: string;
+  /** Badges under the title. */
+  badges?: BoardBadge[];
 }
 
 export interface BoardProps {
@@ -2031,7 +2079,10 @@ export interface BoardProps {
   selectedId?: string;
   /** Cards can be dragged and keyboard-moved. Set by the shell when `onMove` is passed; without it the board is a live read-out. */
   movable?: boolean;
-  /** Accessible name for the board. */
+  /**
+   * Accessible name for the board. The board takes the width it is given and scrolls sideways inside itself when
+   * its columns do not fit, so it never widens a pane; in a flex row, give it room (`flex-1`).
+   */
   label: string;
   class?: string;
 }
@@ -2956,6 +3007,22 @@ export interface SegmentedOptions {
   /** Disables every cell, natively. */
   disabled?: boolean;
   class?: string;
+}
+```
+
+## src/core/ui/selectable.ts
+
+- `SELECT_CLASS` — Classes for the element a reader focuses to select something. Its focus ring is drawn by `SELECT_RING_CLASS`.
+- `SELECT_RING_CLASS` — Classes for the focus ring drawn inside a selectable element: shown while it has keyboard focus. Draw it in `var(--color-info)`, 2px, just outside the shape, as `focus-ring` does for HTML.
+- `selectButton` — Attributes for the one element a reader focuses and activates to select `id`: a button named `label`, marked `aria-current` while it is the selected one. Give each selectable thing exactly one.
+- `selectArea` — What a reader presses in a drawing: an invisible rectangle over the thing (`x`, `y`, `width`, `height` in the drawing's pixels) that takes the pointer, and the focus ring 3px outside it. Make these the only children of the element made with `selectButton` (or of a link), drawn over the thing, and mark the thing's own text `aria-hidden`: a button that holds no text is named by its label alone, which the visible words are part of.
+- `selectTarget` — Attributes for drawing that selects `id` when clicked but is not a stop for the keyboard: the body of a machine whose label is the button, or a second copy of something drawn twice. Hidden from assistive technology.
+- `attachSelect` — Make a rendered drawing selectable: a click on anything marked by `selectButton` or `selectTarget` calls `onSelect` with its id, and so do Enter and Space on a focused button. Reads `on.onSelect` when something happens, so a shell can attach once and keep the handler current. Call on an element that contains the drawing; returns a cleanup function.
+
+```ts
+export interface SelectHandlers {
+  /** A node, station or item was clicked, or activated with Enter or Space. Show it with the `selected` prop. */
+  onSelect?: (id: string) => void;
 }
 ```
 

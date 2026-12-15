@@ -1,5 +1,7 @@
 import { formatPercent } from "../format";
 import { STATUS_META, type Status } from "../status";
+import { selectTarget } from "../ui/selectable";
+import { h } from "../vnode";
 import { isoLane, type IsoLaneCrate } from "./lane";
 import {
   isoAgent,
@@ -11,7 +13,7 @@ import {
   isoStation,
   type IsoStationProps,
 } from "./parts";
-import type { Vec3 } from "./projection";
+import { add, silhouette, type Vec3 } from "./projection";
 import { isoRover } from "./rover";
 import type { IsoChild, IsoSceneProps } from "./scene";
 
@@ -59,8 +61,17 @@ export interface FactoryFloorProps {
   rovers?: number;
   /** Name painted on the floor. */
   title?: string;
-  /** Pixels per world unit. Default 32. */
+  /** Pixels per world unit. Default 32. With `fit`, how large labels are against the machines. */
   unit?: number;
+  /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
+  fit?: boolean;
+  /** Id of the station or item the reader chose: framed in ink, and a station's label raised on a hard shadow. */
+  selected?: string;
+  /**
+   * Stations and items are buttons that report `onSelect` with their id: a station by its label (a click on the
+   * machine works too), an item from the belt or pad it rests on. Set by the shell when `onSelect` is passed.
+   */
+  selectable?: boolean;
   class?: string;
 }
 
@@ -116,6 +127,9 @@ export function factoryFloor({
   rovers = 0,
   title,
   unit = 32,
+  fit,
+  selected,
+  selectable,
   class: className,
 }: FactoryFloorProps): IsoSceneProps {
   const n = stations.length;
@@ -176,10 +190,14 @@ export function factoryFloor({
     highlight: item.id === highlight,
     more,
     hidden,
+    selected: item.id === selected ? true : undefined,
+    label: selectable
+      ? `${item.id}, ${STATUS_META[item.status ?? "queued"].label.toLowerCase()}, at ${stations[station].label}${more ? `, and ${more} more` : ""}`
+      : undefined,
     ...rest(station, slot),
   }));
   const lane = (key: string, at: Vec3, size: [number, number]) =>
-    items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates }));
+    items && parts.push(isoLane({ key: `${key}-lane`, at, size, crates, selectable }));
 
   stations.forEach((s, i) => {
     const [x, y] = pos(i);
@@ -187,15 +205,40 @@ export function factoryFloor({
     const hgt = s.variant === "dock" ? 0.22 : 1.3;
     const active = STATUS_META[s.status].active;
     const next = stations[i + 1];
+    const chosen = s.id === selected;
+    const station = isoStation({
+      key: s.id,
+      at: [x, y, 0],
+      variant: s.variant,
+      status: s.status,
+      load: s.load,
+      code: String(i + 1).padStart(2, "0"),
+    });
     parts.push(
-      isoStation({
-        key: s.id,
-        at: [x, y, 0],
-        variant: s.variant,
-        status: s.status,
-        load: s.load,
-        code: String(i + 1).padStart(2, "0"),
-      }),
+      selectable || chosen
+        ? {
+            ...station,
+            // a click on the machine selects it too; the label is the one stop for the keyboard
+            render: (ctx) =>
+              h(
+                "g",
+                selectable ? selectTarget(s.id) : null,
+                station.render(ctx),
+                chosen &&
+                  h("polygon", {
+                    key: "selected",
+                    points: silhouette(
+                      add(ctx.offset, [x - 0.12, y - 0.12, 0]),
+                      [W + 0.24, D + 0.24, hgt + 0.12],
+                      ctx.unit,
+                    ),
+                    fill: "none",
+                    stroke: "var(--color-ink)",
+                    "stroke-width": 2,
+                  }),
+              ),
+          }
+        : station,
       isoLabel({
         key: `${s.id}-label`,
         at: row === 0 ? [x + 0.2, y + 0.2, hgt] : [x + 0.2, y + D - 0.2, hgt],
@@ -203,6 +246,8 @@ export function factoryFloor({
         status: s.status,
         detail: s.detail ?? (s.load !== undefined ? `${formatPercent(s.load)} load` : STATUS_META[s.status].label),
         rise: row === 1 ? 18 : s.variant === "dock" ? 42 : 30,
+        select: selectable ? s.id : undefined,
+        selected: chosen || undefined,
       }),
     );
     if (next) {
@@ -256,5 +301,13 @@ export function factoryFloor({
     );
   }
 
-  return { extent: [floorW, floorD, 2.7], unit, label: `Factory floor. ${summary}.`, parts, class: className };
+  return {
+    extent: [floorW, floorD, 2.7],
+    unit,
+    label: `Factory floor. ${summary}.`,
+    parts,
+    fit,
+    selectable,
+    class: className,
+  };
 }

@@ -237,21 +237,34 @@ export interface IsoSceneProps {
   extent: Vec3;
   /** The parts to draw, in any order: the scene depth-sorts them. Falsy entries are skipped; nested lists are flattened. */
   parts: IsoChild[];
-  /** Pixels per world unit. Default 32. */
+  /** Pixels per world unit. Default 32. With `fit`, how large labels are against the machines. */
   unit?: number;
   /** Extra screen-space margin in px. */
   padding?: number;
   /** Accessible description of what the scene shows. Required: the drawing itself is not readable by assistive tech. */
   label: string;
+  /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
+  fit?: boolean;
+  /**
+   * Some parts select something (`selectButton`): the scene is a group of those buttons, named by `label`, and the
+   * rest of the drawing is hidden from assistive technology. Set by the shell when `onSelect` is passed.
+   */
+  selectable?: boolean;
   class?: string;
 }
+
+/** Whether a drawn part holds something the keyboard reaches. */
+const reachable = (node: VNode): boolean =>
+  "tabindex" in node.attrs ||
+  (node.tag === "a" && "href" in node.attrs) ||
+  node.children.some((c) => typeof c !== "string" && reachable(c));
 
 /**
  * The canvas for isometric parts. Give it the world bounds to frame and a list of parts; it works out the
  * viewBox, supplies the textures and depth-sorts. `id` must be unique in the document (shells pass one).
  */
 export function isoScene(
-  { extent, parts, unit = 32, padding = 16, label, class: className }: IsoSceneProps,
+  { extent, parts, unit = 32, padding = 16, label, fit, selectable, class: className }: IsoSceneProps,
   id: string,
 ): VNode {
   const [w, d, hgt] = extent;
@@ -266,15 +279,20 @@ export function isoScene(
   return h(
     "svg",
     {
-      role: "img",
+      role: selectable ? "group" : "img",
       "aria-label": label,
       viewBox: `${minX.toFixed(1)} ${minY.toFixed(1)} ${(maxX - minX).toFixed(1)} ${(maxY - minY).toFixed(1)}`,
-      width: Math.round(maxX - minX),
-      class: `block h-auto max-w-full text-ink${className ? ` ${className}` : ""}`,
+      // the natural size, shrinking to fit; or as wide as the container, with the height that keeps the shape
+      width: fit ? undefined : Math.round(maxX - minX),
+      class: `${fit ? "block h-auto w-full" : "block h-auto max-w-full"} text-ink${className ? ` ${className}` : ""}`,
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
     },
     scenePatterns(pid),
-    renderParts(parts, ctx),
+    selectable
+      ? renderParts(parts, ctx).map((node) =>
+          reachable(node) ? node : { ...node, attrs: { ...node.attrs, "aria-hidden": "true" } },
+        )
+      : renderParts(parts, ctx),
   );
 }

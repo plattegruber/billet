@@ -17,6 +17,8 @@ src/core/               framework-free TypeScript: ALL drawing, geometry, logic,
                         createToaster() + toastList()
   ui/markdown.ts        markdown() for text you did not write: raw HTML is text, URLs go through safeHref / safeImageSrc
   ui/follow.ts          attachFollow(): a scroll container that stays at its end while the reader is there
+  ui/selectable.ts      selectButton(), selectArea(), selectTarget() mark what selects what inside a chart or a scene;
+                        attachSelect() makes the drawing answer clicks, Enter and Space (TaskGraph, FactoryFloor)
   ui/schema-fields.ts   a JSON Schema's properties as form fields, and reading typed values back out of the controls
   ui/schema-form.ts     schemaForm() draws those fields as native controls; readSchemaForm() and firstInvalid() read them
   ui/marks.ts           showMarks(): text someone else wrote, with marks that reorder letters written out

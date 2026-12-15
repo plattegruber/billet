@@ -1,7 +1,8 @@
 import { STATUS_META, type Status } from "../status";
+import { SELECT_RING_CLASS, selectButton, selectTarget } from "../ui/selectable";
 import { h } from "../vnode";
 import { drawBox } from "./parts";
-import { add, project, type Vec3 } from "./projection";
+import { add, project, silhouette, type Vec3 } from "./projection";
 import type { IsoPart } from "./scene";
 
 const SIZE = 0.36;
@@ -21,6 +22,10 @@ export interface IsoLaneCrate {
   more?: number;
   /** Buried in a pile. It keeps its place, so it can glide out when its turn comes, but draws nothing. */
   hidden?: boolean;
+  /** Framed in ink: the item the reader chose. */
+  selected?: boolean;
+  /** Its accessible name when the lane is `selectable`. Default: its id and status. */
+  label?: string;
 }
 
 export interface IsoLaneProps {
@@ -32,6 +37,11 @@ export interface IsoLaneProps {
   height?: number;
   /** Every tracked crate on the floor, not only the ones resting here. Pass the same list to each lane. */
   crates: IsoLaneCrate[];
+  /**
+   * Each crate selects its id when clicked (see `attachSelect`). The lane a crate rests in makes it a button; its
+   * copies in the other lanes only answer the pointer, so the keyboard reaches each crate once.
+   */
+  selectable?: boolean;
   depth?: number;
   key?: string;
 }
@@ -41,7 +51,7 @@ export interface IsoLaneProps {
  * shows. Put one over each belt and pad and give them all the same list. A crate that moves between two lanes
  * is then visible on both and hidden in between, so it goes into a machine and comes out the other side.
  */
-export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneProps): IsoPart {
+export function isoLane({ at, size, height = 1.3, crates, selectable, depth, key }: IsoLaneProps): IsoPart {
   return {
     at,
     footprint: size,
@@ -52,19 +62,8 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
       const { unit, offset } = ctx;
       const [x, y, z] = add(offset, at);
       const [w, d] = size;
-      const P = (px: number, py: number, pz: number) =>
-        project([px, py, pz], unit)
-          .map((n) => n.toFixed(1))
-          .join(",");
       // silhouette of the box above the surface
-      const outline = [
-        P(x, y + d, z + height),
-        P(x, y, z + height),
-        P(x + w, y, z + height),
-        P(x + w, y, z),
-        P(x + w, y + d, z),
-        P(x, y + d, z),
-      ].join(" ");
+      const outline = silhouette([x, y, z], [w, d, height], unit);
       const clip = `${ctx.pid}-lane-${[x, y, z]
         .map((n) => n.toFixed(2))
         .join("_")
@@ -73,6 +72,11 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
       const [tx, ty] = project([SIZE / 2, SIZE / 2, SIZE], unit);
       const move = (delay: number, ms: number) => `transform ${ms}ms cubic-bezier(0.45, 0, 0.55, 1) ${delay}ms`;
       const shift = ([sx, sy]: number[]) => `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+      // a crate belongs to the lane its middle rests over: there it is a button, elsewhere only drawing
+      const home = ([cx, cy]: Vec3) =>
+        cx + SIZE / 2 >= x && cx + SIZE / 2 < x + w && cy + SIZE / 2 >= y && cy + SIZE / 2 < y + d;
+      const frame = (grow: number) =>
+        silhouette([-grow, -grow, 0], [SIZE + grow * 2, SIZE + grow * 2, SIZE + grow], unit);
       return h(
         "g",
         { "clip-path": `url(#${clip})` },
@@ -80,12 +84,16 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
         crates.map((c) => {
           const [cx, cy, cz] = add(offset, c.at);
           const alongX = (c.arrive ?? "x") === "x";
-          const tone = STATUS_META[c.status ?? "queued"].tone;
+          const meta = STATUS_META[c.status ?? "queued"];
+          const tone = meta.tone;
+          const button = selectable && !c.hidden && home([cx, cy, cz]);
+          const name = c.label ?? `${c.id}, ${meta.label.toLowerCase()}${c.more ? `, and ${c.more} more` : ""}`;
           // Three nested moves, one per world axis, so a crate turns corners instead of cutting across.
           return h(
             "g",
             {
               key: c.id,
+              ...(selectable && !c.hidden ? (button ? selectButton(c.id, name, c.selected) : selectTarget(c.id)) : {}),
               style: {
                 transform: shift(project([cx, 0, 0], unit)),
                 transition: alongX ? move(STEP, STEP * 2) : move(0, STEP),
@@ -147,6 +155,24 @@ export function isoLane({ at, size, height = 1.3, crates, depth, key }: IsoLaneP
                       "stroke-width": 1,
                     }),
                   ),
+                !c.hidden &&
+                  c.selected &&
+                  h("polygon", {
+                    key: "selected",
+                    points: frame(0.07),
+                    fill: "none",
+                    stroke: "var(--color-ink)",
+                    "stroke-width": 1.5,
+                  }),
+                button &&
+                  h("polygon", {
+                    key: "ring",
+                    points: frame(0.15),
+                    fill: "none",
+                    stroke: "var(--color-info)",
+                    "stroke-width": 2,
+                    class: SELECT_RING_CLASS,
+                  }),
               ),
             ),
           );

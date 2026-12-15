@@ -71,6 +71,7 @@ import {
   WorkOrderList,
   YieldGauge,
 } from "@/react";
+import { PaneBoardPanel, SelectableFloorPanel, SelectableGraphPanel } from "./select-demos";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
@@ -653,6 +654,9 @@ export function App() {
               <TaskGraph label="Plan for the session migration: tasks and what each waits for" nodes={PLAN} />
             </Panel>
           </div>
+          {/* ── Things to click in a graph, and a board in a narrow pane ── */}
+          <SelectableGraphPanel />
+          <PaneBoardPanel />
         </Section>
 
         {/* ── Iso ── */}
@@ -968,6 +972,10 @@ export function App() {
               />
             </div>
           </Panel>
+          {/* ── Things to click on a floor that fits its width ── */}
+          <div className="mt-4">
+            <SelectableFloorPanel sim={sim} />
+          </div>
         </Section>
 
         {/* ── Agents ── */}
