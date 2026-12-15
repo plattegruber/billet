@@ -673,6 +673,100 @@ export function appendChunk(
   return { ...state, seq, items: [...settleLive(state.items), item] };
 }
 
+/** A whole message, as an app that is handed messages (by polling, say) has it: what `upsertMessage` takes. */
+export interface ChatMessageInput {
+  /** Your id for the message (a backend's, a protocol's): the same id again is the same message. Kept as `messageId`. */
+  messageId: string;
+  /** Who it is from: `user` (the reader), `agent`, or `thought` (the agent's thinking, drawn as a thought). */
+  from: ChatChunkKind;
+  /** The message as text. Ignored when `parts` is given. */
+  text?: string;
+  /** The message as parts (text, an image, a link, a file); a thought keeps only their text. */
+  parts?: ChatPart[];
+}
+
+/** The parts a message input carries, adjacent text joined. Empty when it carries nothing. */
+function inputParts(input: ChatMessageInput): ChatPart[] {
+  if (Array.isArray(input.parts)) return input.parts.filter((part) => isRecord(part)).reduce<ChatPart[]>(joinParts, []);
+  return typeof input.text === "string" && input.text !== "" ? [{ type: "text", text: input.text }] : [];
+}
+
+const textOf = (parts: ChatPart[]): string => parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+
+/** Parts that say the same thing: the same kinds with the same fields, in the same order. */
+function sameParts(a: ChatPart[], b: ChatPart[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((part, i) => {
+    const other = b[i] as unknown as Record<string, unknown>;
+    const keys = Object.keys(part) as (keyof ChatPart)[];
+    return keys.length === Object.keys(other).length && keys.every((key) => part[key] === other[key]);
+  });
+}
+
+/**
+ * Adds a whole message, or replaces the one with the same `messageId` (and the same stream: a thought and the answer
+ * after it may share an id) where it stands: text that grew, or was edited. The replaced item keeps its generated id
+ * and its place; a new message is appended. A reader's message that the app put in itself with `startTurn` (still
+ * `local`, with no `messageId`) is the one a `user` message with the same parts confirms: it takes the `messageId`
+ * instead of being added twice. While a turn is in flight the agent's message written to becomes the one live item,
+ * as with `appendChunk`. A new message with nothing in it, and a message that says what it already says, change
+ * nothing: the same state comes back. Messages are never removed.
+ */
+export function upsertMessage(state: ChatState, input: ChatMessageInput): ChatState {
+  const messageId = isRecord(input) ? words(input.messageId) : undefined;
+  if (messageId === undefined || (input.from !== "user" && input.from !== "agent" && input.from !== "thought"))
+    return state;
+  const kind = input.from;
+  const parts = inputParts(input);
+  const text = textOf(parts);
+  const live = kind !== "user" && state.turns.length > 0;
+  let index = -1;
+  for (let i = state.items.length - 1; i >= 0 && index < 0; i--) {
+    const item = state.items[i];
+    if ((item.kind === "message" || item.kind === "thought") && item.messageId === messageId && sameStream(item, kind))
+      index = i;
+  }
+  if (index < 0 && kind === "user")
+    index = state.items.findIndex(
+      (item) =>
+        item.kind === "message" &&
+        item.from === "user" &&
+        item.local === true &&
+        item.messageId === undefined &&
+        sameParts(item.parts, parts),
+    );
+  if (index < 0) {
+    if (kind === "thought" ? text === "" : parts.length === 0) return state;
+    const seq = state.seq + 1;
+    const rest = { ...(live && { live: true }), messageId };
+    const item: ChatMessage | ChatThought =
+      kind === "thought"
+        ? { kind: "thought", id: `th${seq}`, text, ...rest }
+        : { kind: "message", id: `m${seq}`, from: kind, parts, ...rest };
+    return { ...state, seq, items: [...settleLive(state.items), item] };
+  }
+  const item = state.items[index] as ChatMessage | ChatThought;
+  // a message that says what it said is not written to: it neither takes nor gives up being the live one
+  const same =
+    item.messageId === messageId && (item.kind === "thought" ? item.text === text : sameParts(item.parts, parts));
+  if (same) return state;
+  const next: ChatMessage | ChatThought =
+    item.kind === "thought" ? { ...item, text, messageId } : { ...item, parts, messageId };
+  if (live) next.live = true;
+  else delete next.live;
+  return { ...state, items: replaceAt(live ? settleLive(state.items) : state.items, index, next) };
+}
+
+/**
+ * `upsertMessage` for each message of a list, in order: for an app that is handed the whole list (or its last page)
+ * each time. Messages missing from the list are kept, so a list that is a window slides without losing what scrolled
+ * out of it. The same list again gives the same state, and so does a list that arrives one message at a time.
+ */
+export function upsertMessages(state: ChatState, messages: readonly ChatMessageInput[]): ChatState {
+  return Array.isArray(messages) ? messages.reduce(upsertMessage, state) : state;
+}
+
 /**
  * Creates or patches a tool call, found by `toolCallId`. A patch changes only the fields it carries (`content` and
  * `locations` replace) and never moves the tool. A new tool with no status is `queued`, with no kind `other`, and is

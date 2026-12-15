@@ -3,7 +3,7 @@
   // following its end, and under it what waits on the reader, the plan and the composer. It fills the height its
   // parent gives it. All it holds is where the reader is; the chat itself is `state`, and what the reader does comes
   // back through the callbacks.
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import {
     attachAnnouncer,
     attachJump,
@@ -44,16 +44,22 @@
     onDraftChange?: (text: string) => void;
     /** Send this text to the agent. Return `false`, or a promise that rejects or resolves to `false`: not sent, the text stays or comes back. */
     onSubmit: (text: string) => unknown;
-    /** The reader pressed Stop while a turn runs. */
-    onStop: () => void;
-    /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). */
-    onAnswer: (questionId: string, answer: ChatAnswer) => void;
+    /** The reader pressed Stop while a turn runs. Without it there is no Stop: Send waits for the turn to end. */
+    onStop?: () => void;
+    /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). Leave it out only where nothing asks. */
+    onAnswer?: (questionId: string, answer: ChatAnswer) => void;
     /** The reader chose another mode or model in the header. Without it the header offers no menus. */
     onOptionChange?: (optionId: string, value: string) => void;
     /** Opens a link or a question's page for the reader, in place of the browser. Throw or reject: not opened. */
     onOpen?: (href: string) => void | Promise<void>;
     /** Copies text for the reader, in place of the page's clipboard. Throw or reject: not copied. */
     onCopy?: (text: string) => void | Promise<void>;
+    /** Shown in the composer's frame before the text: a context chip, an attach button (`ChatComposer`'s `start`). */
+    composerStart?: Snippet;
+    /** Shown in the composer's frame after the text: a second action, such as Dictate (`ChatComposer`'s `end`). */
+    composerEnd?: Snippet;
+    /** The line under the composer, in the app's own words while it owns the state (`ChatComposer`'s `hint`). */
+    composerHint?: string;
     class?: string;
   }
   let {
@@ -69,6 +75,9 @@
     onOptionChange,
     onOpen,
     onCopy,
+    composerStart,
+    composerEnd,
+    composerHint,
     class: className,
   }: Props = $props();
 
@@ -151,6 +160,9 @@
           onChange={onDraftChange}
           {onSubmit}
           {onStop}
+          start={composerStart}
+          end={composerEnd}
+          hint={composerHint}
         />
       </div>
     {/snippet}

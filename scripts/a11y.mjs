@@ -99,6 +99,8 @@ async function audit(page, name) {
 
 /** The chat on a page: the panel whose own header holds the chat's status. */
 const CHAT = "section:has(> header [data-chat-header])";
+/** The docs pages' chat with its scripted agent; the plain chat in #chat-messages has no agent to audit. */
+const DOCS_CHAT = `#chat ${CHAT}`;
 /** Set-up: answers the question that waits through the store, as the page would. */
 const answerChat = (page, answer) =>
   page.evaluate((answer) => {
@@ -110,12 +112,12 @@ const answerChat = (page, answer) =>
 /**
  * The chat with its scripted agent (src/docs/chat-sim.ts), audited in the states a reader meets: a form with its
  * mistakes shown, a permission that waits, the header's Mode menu open, and the session after its last answer.
- * `show` brings the chat into view, which is what starts the session.
+ * `show` brings the chat into view, which is what starts the session. `chat` names it on a page with more than one.
  */
-async function auditChat(page, name, show) {
+async function auditChat(page, name, show, chat = CHAT) {
   let found = 0;
   await show();
-  const open = `${CHAT} [data-question][data-status="blocked"]`;
+  const open = `${chat} [data-question][data-status="blocked"]`;
   const form = page.locator(`${open}:has(form[data-question-form])`);
   await form.waitFor();
   // a press in the first instant a question is on the page is taken for an accident
@@ -126,11 +128,11 @@ async function auditChat(page, name, show) {
   await answerChat(page, { type: "decline" });
   await page.locator(`${open} [data-answer-option]`).first().waitFor();
   found += await audit(page, `${name} chat · permission open`);
-  await page.locator(`${CHAT} [role="group"][aria-label="Mode"] [data-menu-trigger]`).click();
-  await page.locator(`${CHAT} [role=menu][data-open]`).waitFor();
+  await page.locator(`${chat} [role="group"][aria-label="Mode"] [data-menu-trigger]`).click();
+  await page.locator(`${chat} [role=menu][data-open]`).waitFor();
   found += await audit(page, `${name} chat · mode menu open`);
   await page.keyboard.press("Escape");
-  await page.locator(`${CHAT} [role=menu][data-open]`).waitFor({ state: "detached" });
+  await page.locator(`${chat} [role=menu][data-open]`).waitFor({ state: "detached" });
   await answerChat(page, { type: "option", optionId: "allow-once" });
   await page.locator(`${open} [data-answer-action="accept"]`).waitFor();
   await answerChat(page, { type: "accept" });
@@ -138,8 +140,8 @@ async function auditChat(page, name, show) {
     const state = window.billetChatSim.chat.get();
     return state.turn !== "running" && !state.items.some((item) => item.kind === "question" && !item.outcome);
   });
-  await page.locator(`${CHAT} button[data-part="action"]`).filter({ hasText: "Send" }).waitFor();
-  if ((await page.locator(`${CHAT} [data-question][data-outcome]`).count()) !== 3)
+  await page.locator(`${chat} button[data-part="action"]`).filter({ hasText: "Send" }).waitFor();
+  if ((await page.locator(`${chat} [data-question][data-outcome]`).count()) !== 3)
     throw new Error(`${name}: expected the chat to end with three settled questions`);
   found += await audit(page, `${name} chat · settled session`);
   return found;
@@ -165,7 +167,12 @@ for (const { path, overlays, tabs, review, chat, session } of PAGES) {
     const name = `${path} [${colorScheme}]`;
     let found = await audit(page, name);
     if (overlays) {
-      found += await auditChat(page, name, () => page.locator("#chat [data-chat-replay]").scrollIntoViewIfNeeded());
+      found += await auditChat(
+        page,
+        name,
+        () => page.locator("#chat [data-chat-replay]").scrollIntoViewIfNeeded(),
+        DOCS_CHAT,
+      );
       // overlays are only in the tree while open
       const trigger = page.locator("[data-menu-trigger]").first();
       await trigger.click();

@@ -641,14 +641,14 @@ export interface AcpElicitationOptions {
 
 ## src/core/chat/chat-composer.ts
 
-- `composerState` — What the composer's one button is: "Send" (primary) while the agent is idle or its last turn failed, "Send" (secondary) while a question is open, "Stop" (secondary, and nothing can be sent) while a turn runs. Signal orange is on the work while it runs, never on Stop.
+- `composerState` — What the composer's one button is: "Send" (primary) while the agent is idle or its last turn failed, "Send" (secondary) while a question is open, "Stop" (secondary, and nothing can be sent) while a turn runs. Signal orange is on the work while it runs, never on Stop. A turn that cannot be stopped from here (`stop: false`) shows no Stop: the button stays "Send" (secondary), and does nothing until the turn ends.
 - `composerLabel` — The name of a chat's message box, for its `label` and its `placeholder`: "Message Claude", or "Message" when the agent has no name. The name is the agent's own word: it is kept to one short line, with direction marks written out.
 - `CHAT_COMPOSER` — Classes for the composer. `root` stacks the row and the hint; `row` holds the `group` (an `InputGroup` around the `control`, a `<textarea rows="1">`) and beside it the `action` button, level with the last line of text. Where the pointer is a finger, the box and the button are 44 px tall.
 - `isCoarsePointer` — Whether the main pointer is a finger. False where that cannot be known (a server).
 - `isAppleKeyboard` — Whether the keyboard is Apple's, where the key that sends with Enter is ⌘. False where that cannot be known.
 - `sendsOnEnter` — Pure helper: whether a plain Enter sends. Ctrl+Enter and ⌘+Enter always do.
 - `composerEnterKey` — The `enterkeyhint` for the text area: what a touch keyboard writes on its Enter key.
-- `composerHint` — The one line under the composer: which key sends. `coarse` is `isCoarsePointer()`; read it after mount, a server cannot know it.
+- `composerHint` — The one line under the composer: which key sends, or the app's own `hint` while it gives one. `coarse` is `isCoarsePointer()`; read it after mount, a server cannot know it.
 - `fitComposer` — Size a text area to its text where the browser cannot (`field-sizing`): its height becomes what its text needs, and the `max-h-*` of its class still caps it. Call it after you change the value yourself; `attachComposer` calls it when the reader types. Does nothing where the browser does it, or while the text area is not laid out.
 - `attachComposer` — Make a text area send on the right key. Enter sends (`onSubmit(text)`) unless Shift or Alt is held, an input method is composing, the text is blank or `canSubmit()` says no; then nothing happens and the text stays. With `submitOn: "mod-enter"`, and with `"auto"` where the pointer is a finger, Enter adds a line instead. Ctrl+Enter and ⌘+Enter send in every mode. A held key sends once. It never changes the value: what is sent is reported, and the text is cleared by whoever owns it (`sendComposer`). It also keeps the box as tall as its text where the browser cannot (`fitComposer`). Handlers are read at each key press, so the object may change. Returns a cleanup function.
 - `setComposerText` — Write a text area's value as the reader would have: through the element's own setter, followed by an `input` event that bubbles. A framework that watches the value (React's `onChange`, Svelte's `bind:value`) hears it, and the box is sized again. For an uncontrolled composer; a controlled one changes its own state instead.
@@ -665,6 +665,8 @@ export interface ComposerStateOptions {
   turn: Status;
   /** How many questions are open (`chatSummary(state).questions`). */
   questions?: number;
+  /** Whether a running turn can be stopped from here (there is an `onStop`). Default true. */
+  stop?: boolean;
 }
 
 export interface ComposerState {
@@ -674,6 +676,8 @@ export interface ComposerState {
   variant: "primary" | "secondary";
   /** Whether text can be sent now. False while a turn runs: Enter then does nothing and the draft stays. */
   submit: boolean;
+  /** The button does nothing now (Send while a turn runs that cannot be stopped): mark it `aria-disabled`, so it keeps focus. */
+  disabled: boolean;
   /** The button's name. */
   label: string;
   icon: IconName;
@@ -686,6 +690,8 @@ export interface ComposerHintOptions {
   submit?: boolean;
   /** Name ⌘ in place of Ctrl (`isAppleKeyboard()`). */
   apple?: boolean;
+  /** The app's own words for a state it owns ("Recording · 0:12. Press Dictate to finish."): the line says them instead. Blank: not given. */
+  hint?: string;
 }
 
 export interface ComposerHandlers {
@@ -790,6 +796,8 @@ export interface ChatThoughtProps {
 - `answerOutcome` — Where an answer takes a question, or null when it is not an answer to that ask: an option must be one that was offered, a form answer must fit the fields, a URL ask takes accept (→ `awaiting`), and a question that cannot be shown can only be cancelled.
 - `createChatState` — An empty conversation.
 - `appendChunk` — Adds one piece of streamed output. A chunk with a `messageId` continues the item of the same stream, id and parent as long as nothing else was appended after it in the same container (the two halves of one message, a thought and its answer, do not close each other); a chunk without an id continues the last item of its container when that is the same stream. Anything else starts a new item at the end; a `local` message is never continued. Adjacent text is concatenated; a thought takes text only. The item written to becomes the one live item while a turn is in flight (a user message is never live).
+- `upsertMessage` — Adds a whole message, or replaces the one with the same `messageId` (and the same stream: a thought and the answer after it may share an id) where it stands: text that grew, or was edited. The replaced item keeps its generated id and its place; a new message is appended. A reader's message that the app put in itself with `startTurn` (still `local`, with no `messageId`) is the one a `user` message with the same parts confirms: it takes the `messageId` instead of being added twice. While a turn is in flight the agent's message written to becomes the one live item, as with `appendChunk`. A new message with nothing in it, and a message that says what it already says, change nothing: the same state comes back. Messages are never removed.
+- `upsertMessages` — `upsertMessage` for each message of a list, in order: for an app that is handed the whole list (or its last page) each time. Messages missing from the list are kept, so a list that is a window slides without losing what scrolled out of it. The same list again gives the same state, and so does a list that arrives one message at a time.
 - `upsertTool` — Creates or patches a tool call, found by `toolCallId`. A patch changes only the fields it carries (`content` and `locations` replace) and never moves the tool. A new tool with no status is `queued`, with no kind `other`, and is titled by its name, then "Tool call", until a title arrives. A status from the agent clears a "Stopped" note.
 - `setPlan` — Replaces the plan (`null` removes it). The same state when the entries say what the plan already says.
 - `openQuestion` — Opens a question at the end of the transcript (the new item is the last one). While it is open, the tool it names and every tool that one runs inside read `blocked`.
@@ -1125,6 +1133,17 @@ export interface ChatErrorEnd {
 }
 
 export type ChatEnd = ChatStopEnd | ChatErrorEnd;
+
+export interface ChatMessageInput {
+  /** Your id for the message (a backend's, a protocol's): the same id again is the same message. Kept as `messageId`. */
+  messageId: string;
+  /** Who it is from: `user` (the reader), `agent`, or `thought` (the agent's thinking, drawn as a thought). */
+  from: ChatChunkKind;
+  /** The message as text. Ignored when `parts` is given. */
+  text?: string;
+  /** The message as parts (text, an image, a link, a file); a thought keeps only their text. */
+  parts?: ChatPart[];
+}
 ```
 
 ## src/core/chat/chat-plan.ts
@@ -2542,7 +2561,7 @@ export type FrameContainer = "prose" | "page";
 - `icon` — One icon from `ICONS`, in the current text colour. Next to text it is decoration; alone it needs a `label`.
 
 ```ts
-export type IconName = "check" | "close" | "chevron-down" | "chevron-right" | "chevron-up" | "arrow-up" | "arrow-down" | "send" | "stop" | "plus" | "minus" | "copy" | "attach" | "search" | "more" | "external" | "warning" | "info" | "file" | "folder" | "terminal" | "edit" | "refresh" | "question";
+export type IconName = "check" | "close" | "chevron-down" | "chevron-right" | "chevron-up" | "arrow-up" | "arrow-down" | "send" | "stop" | "plus" | "minus" | "copy" | "attach" | "search" | "more" | "external" | "warning" | "info" | "file" | "folder" | "terminal" | "edit" | "refresh" | "question" | "mic";
 
 export interface IconProps {
   name: IconName;

@@ -46,6 +46,7 @@ describe("composerState", () => {
       action: "send",
       variant: "primary",
       submit: true,
+      disabled: false,
       label: "Send",
       icon: "send",
     });
@@ -71,9 +72,26 @@ describe("composerState", () => {
         action: "stop",
         variant: "secondary",
         submit: false,
+        disabled: false,
         label: "Stop",
         icon: "stop",
       });
+  });
+
+  it("without a way to stop, stays Send while a turn runs: secondary, and it does nothing", () => {
+    for (const questions of [0, 2])
+      expect(composerState({ turn: "running", questions, stop: false })).toEqual({
+        action: "send",
+        variant: "secondary",
+        submit: false,
+        disabled: true,
+        label: "Send",
+        icon: "send",
+      });
+    // only the running turn is different: idle, failed and waiting on a question read as before
+    for (const turn of STATUSES.filter((status) => status !== "running"))
+      for (const questions of [0, 1])
+        expect(composerState({ turn, questions, stop: false })).toEqual(composerState({ turn, questions }));
   });
 
   it("answers for every status with an icon that exists", () => {
@@ -82,6 +100,7 @@ describe("composerState", () => {
       expect(ICONS[state.icon]).toBeTypeOf("string");
       expect(state.action === "stop").toBe(turn === "running");
       expect(state.submit).toBe(turn !== "running");
+      expect(state.disabled).toBe(false);
     }
   });
 });
@@ -100,6 +119,14 @@ describe("CHAT_COMPOSER", () => {
       secondary.filter((name) => name.startsWith("min-w-")),
     );
     expect(primary.some((name) => name.startsWith("min-w-"))).toBe(true);
+    // a button that does nothing now looks it, and takes no presses, without giving up focus
+    expect(secondary).toEqual(
+      expect.arrayContaining([
+        "aria-disabled:opacity-45",
+        "aria-disabled:shadow-none",
+        "aria-disabled:pointer-events-none",
+      ]),
+    );
   });
 
   it("keeps the box and its addons on the last line of text, and makes the box 44 px under a finger", () => {
@@ -107,6 +134,10 @@ describe("CHAT_COMPOSER", () => {
     expect(names(CHAT_COMPOSER.group)).toEqual(
       expect.arrayContaining(["items-end", "flex-1", "pointer-coarse:min-h-11"]),
     );
+    // addons that leave the text too little room send it to a line of its own, never wider than the frame
+    expect(names(CHAT_COMPOSER.group)).toContain("flex-wrap");
+    expect(names(CHAT_COMPOSER.control)).toContain("min-w-[min(10rem,100%)]");
+    expect(names(CHAT_COMPOSER.control)).not.toContain("min-w-0");
     // a bare, self-sizing text area: the group draws the frame
     expect(names(CHAT_COMPOSER.control)).toEqual(
       expect.arrayContaining(["field-sizing-content", "resize-none", "outline-none", "bg-transparent"]),
@@ -145,6 +176,15 @@ describe("which key sends", () => {
     const working = composerHint("auto", false, { submit: false });
     expect(working).toBe("The agent is working. Your message stays here until it is done.");
     expect(composerHint("mod-enter", true, { submit: false, apple: true })).toBe(working);
+  });
+
+  it("composerHint says the app's own words while it gives them, whatever else is true", () => {
+    const own = "Recording · 0:12. Press Dictate to finish.";
+    expect(composerHint("auto", false, { hint: own })).toBe(own);
+    expect(composerHint("mod-enter", true, { submit: false, apple: true, hint: own })).toBe(own);
+    // blank words are no words: the line says which key sends
+    for (const hint of ["", "  ", undefined])
+      expect(composerHint("auto", false, { submit: false, hint })).toBe(composerHint("auto", false, { submit: false }));
   });
 
   it("isCoarsePointer reads the page, and is false where there is none to read", () => {

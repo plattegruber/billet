@@ -68,6 +68,7 @@
   import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "../docs/basics";
   import { yardScene } from "../docs/yard";
   import ChatSection from "./ChatSection.svelte";
+  import ChatTailSection from "./ChatTailSection.svelte";
   import ContentSection from "./ContentSection.svelte";
   import FormsSection from "./FormsSection.svelte";
   import LayoutSection from "./LayoutSection.svelte";
@@ -459,6 +460,7 @@
     <ContentSection code="03" />
     <LayoutSection code="04" />
     <ChatSection code="05" />
+    <ChatTailSection code="05.1" />
 
     <Section
       id="charts"

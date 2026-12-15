@@ -3,7 +3,7 @@ import { h, type VNode } from "../vnode";
 import { CHECKBOX, SELECT } from "./field";
 
 // prettier-ignore
-export type IconName = "check" | "close" | "chevron-down" | "chevron-right" | "chevron-up" | "arrow-up" | "arrow-down" | "send" | "stop" | "plus" | "minus" | "copy" | "attach" | "search" | "more" | "external" | "warning" | "info" | "file" | "folder" | "terminal" | "edit" | "refresh" | "question";
+export type IconName = "check" | "close" | "chevron-down" | "chevron-right" | "chevron-up" | "arrow-up" | "arrow-down" | "send" | "stop" | "plus" | "minus" | "copy" | "attach" | "search" | "more" | "external" | "warning" | "info" | "file" | "folder" | "terminal" | "edit" | "refresh" | "question" | "mic";
 
 /**
  * Path data for every icon, drawn by hand for a 12×12 viewBox: one stroke of 1.5 in `currentColor`, square caps,
@@ -34,6 +34,7 @@ export const ICONS: Record<IconName, string> = {
   edit: "M8 2 10 4 4 10H2V8Z",
   refresh: "M9.75 6.75A3.75 3.75 0 1 1 6 3h2M7 1.25 8.75 3 7 4.75",
   question: "M3.75 4.25A2.25 2.25 0 1 1 7.45 5.97C6.6 6.6 6 7 6 8M6 10.25v.01",
+  mic: "M4.5 3a1.5 1.5 0 0 1 3 0v1.5a1.5 1.5 0 0 1-3 0ZM2.5 5a3.5 3.5 0 0 0 7 0M6 8.5v2M3.75 10.5h4.5",
 };
 
 export interface IconProps {

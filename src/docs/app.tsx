@@ -77,6 +77,7 @@ import { useTheme } from "@/react";
 import { PaneBoardPanel, SelectableFloorPanel, SelectableGraphPanel } from "./select-demos";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
+import { ChatTailSection } from "./chat-tail-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
 import { Section } from "./parts";
 import { AttentionQueueDemo, CollapsibleDemo, StatRowDemo, WorkspaceCardDemo } from "./work-demos";
@@ -534,6 +535,7 @@ export function App() {
         <ContentSection />
         <LayoutSection />
         <ChatSection />
+        <ChatTailSection />
 
         {/* ── Charts ── */}
         <Section

@@ -18,8 +18,8 @@
   import View from "./View.svelte";
 
   interface Props extends Omit<ChatThreadProps, "idPrefix" | "errors" | "expanded" | "cache"> {
-    /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). */
-    onAnswer: (questionId: string, answer: ChatAnswer) => void;
+    /** The reader answered a question. Hand it to the store (`chat.answer(id, answer)`). Leave it out only where nothing asks. */
+    onAnswer?: (questionId: string, answer: ChatAnswer) => void;
     /** Opens a link or a question's page for the reader, in place of the browser. Throw or reject: not opened. */
     onOpen?: (href: string) => void | Promise<void>;
     /** Copies text for the reader, in place of the page's clipboard. Throw or reject: not copied. */
@@ -50,7 +50,7 @@
     untrack(() =>
       attachChat(el, {
         items: () => items,
-        onAnswer: (questionId, answer) => onAnswer(questionId, answer),
+        onAnswer: (questionId, answer) => onAnswer?.(questionId, answer),
         onInvalid: (questionId, messages) => hold(heldInvalid(held, questionId, messages)),
         onEdit: (questionId, fieldKey) => hold(heldEdited(held, questionId, fieldKey)),
         onExpand: (itemId) => hold(heldExpanded(held, itemId)),

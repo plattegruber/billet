@@ -285,7 +285,7 @@ The rest of what an app's plain screens need, on the same rules. Every one is in
 - **Forms**: `Fieldset` (a group with one legend, hint and error), `Radio` / `RadioGroup`, `Choice` (a radio or
   checkbox drawn as a card with a description), `Segmented` (a few exclusive options in a row), `InputGroup` (an
   input with an icon, a prefix, a unit or a button inside its border), and `Textarea` with `autosize`.
-- **Content**: `Icon` (24 drawn icons), `Callout` (a message in the status vocabulary, with actions), `Disclosure`
+- **Content**: `Icon` (25 drawn icons), `Callout` (a message in the status vocabulary, with actions), `Disclosure`
   (native `<details>`), `CodeBlock` with a copy button, `Diff`, `KeyValues`, `EmptyState`, `Divider`,
   `IdentityPlate`, and `Markdown`.
 - **Layout**: `AppFrame` (a bar, an aside and a dock around one region that scrolls), `ScrollFollow` (a container that stays at its
@@ -533,6 +533,70 @@ card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answ
   44 px tall; the header menus, the rows that open a tool or the plan, and copy buttons are smaller.
 - Never run: a real agent process (in CI or by hand; the agent at the other end of every test is scripted, with
   the SDK or without), Tauri, Safari, Firefox, Windows, and a screen reader.
+
+### A chat without ACP
+
+An app that is handed whole messages (it polls its backend for the tail of a session, say) needs no protocol edge.
+`upsertMessage(state, { messageId, from, text })` adds a message, or replaces the one with that `messageId` where it
+stands (text that grew, or was edited); `from` is `user`, `agent` or `thought`, and `parts` may stand in for `text`.
+`upsertMessages(state, list)` does that for each message of a list, keeps what is missing from it (a list that is only
+the last page slides), and gives back the same state when nothing changed. One message at a time or the whole list
+at once, the state is the same.
+
+```ts
+import { createChat, upsertMessages, type ChatMessageInput } from "@/core";
+
+const chat = createChat();
+let turn: number | undefined;
+
+/** Each poll: the session's messages (or the last page of them) as { messageId, from, text }, and whether it still works. */
+export function onPoll(messages: ChatMessageInput[], working: boolean) {
+  chat.update((state) => upsertMessages(state, messages));
+  if (turn !== undefined && !working) {
+    chat.endTurn(turn, { kind: "stop", reason: "end_turn" });
+    turn = undefined;
+  }
+}
+
+/** The reader sent: show it now, and wait for the reply. */
+export function send(text: string) {
+  turn = chat.startTurn([{ type: "text", text }]);
+  void postToBackend(text);
+}
+```
+
+- `startTurn` shows the reader's words at once, and the chat reads "Working" until `endTurn`, which is also what
+  says "Agent finished." and the first sentence of the reply aloud: a message that arrives outside a turn is shown
+  but not announced. When the poll brings the reader's message back with the same parts, it confirms the copy already
+  shown (which takes the `messageId`) instead of adding it again.
+- While a turn runs, the agent's message written last is drawn as text still arriving, as streamed text is.
+- `Chat` needs only `state`, `label` and `onSubmit`. Without `onStop` there is no Stop: while a turn runs the button
+  reads Send, is `aria-disabled` and secondary, and the draft stays in the box until the turn ends. `onAnswer` is
+  only needed where something asks (`chat.ask`).
+
+The composer takes the app's own things: `composerStart` and `composerEnd` on `Chat` (`start` and `end` on
+`ChatComposer`) go inside its frame, before and after the text, and `composerHint` (`hint`) replaces the line under
+the box while the app owns the state. That line is the box's description and not a live region, so a clock in it
+does not chatter; a state that must be heard needs its own signal (a toggle's `aria-pressed`). Where the addons
+leave the text too little room, the text takes a line of its own. `Icon` has `mic`; the microphone is the app's,
+and Billet records nothing. The Plain chat section of both docs pages has a context chip and a Dictate button that
+toggles a simulated recording, with a `StatusLamp` while it records.
+
+```tsx
+<Chat
+  state={useChat(chat)}
+  label="Chat about a work order"
+  onSubmit={send}
+  composerStart={<ContextChip />}
+  composerEnd={<DictateButton />}
+  composerHint={recording ? `Recording · ${time}. Press Dictate again to finish.` : undefined}
+/>
+```
+
+In Svelte `composerStart` and `composerEnd` are snippets. Not covered: an app cannot write into the box of a whole
+`Chat` (`draft` is only the text it starts with), so a transcript cannot be put there; `ChatComposer` with `value`
+can. Messages are never removed. A change to how the reader's own words begin reads as another transcript
+(`chatContinues`): the thread is drawn anew, and what was opened or half-filled in it is let go.
 
 ## Running in Tauri
 

@@ -20,6 +20,7 @@ import {
   findTool,
   openQuestions,
 } from "../src/core/chat/chat-model";
+import { chatContinues } from "../src/core/chat/chat-thread";
 import { STATUSES } from "../src/core/status";
 import { readSchemaValues, schemaFields, type SchemaField, type SchemaRaw } from "../src/core/ui/schema-fields";
 
@@ -45,6 +46,8 @@ const startTurn = frozen(model.startTurn);
 const endTurn = frozen(model.endTurn);
 const chatRestore = frozen(model.chatRestore);
 const stopWork = frozen(model.stopWork);
+const upsertMessage = frozen(model.upsertMessage);
+const upsertMessages = frozen(model.upsertMessages);
 
 function prng(seed: number): () => number {
   let a = seed >>> 0;
@@ -1615,4 +1618,209 @@ describe("a random walk through every helper keeps the invariants", () => {
       }
     }
   }, 30_000);
+});
+
+/* ── whole messages, for an app with no stream ── */
+
+describe("upsertMessage", () => {
+  const said = (messageId: string, text: string, from: model.ChatChunkKind = "agent") => ({ messageId, from, text });
+
+  it("adds a whole message with an id of its own, and keeps yours beside it", () => {
+    let state = upsertMessage(createChatState(), said("w-1", "Fix the login test", "user"));
+    state = upsertMessage(state, said("w-2", "Looking at it."));
+    state = upsertMessage(state, said("w-3", "The fixture is stale.", "thought"));
+    expect(shape(state)).toEqual(["user:Fix the login test", "agent:Looking at it.", "thought:The fixture is stale."]);
+    expect(state.items.map((item) => item.id)).toEqual(["m1", "m2", "th3"]);
+    expect(state.items.map((item) => (item as ChatMessage | ChatThought).messageId)).toEqual(["w-1", "w-2", "w-3"]);
+    expect(state.seq).toBe(3);
+    // nothing in flight: nothing is live, local, or anyone's turn
+    expect(state.items.every((item) => !("live" in item) && !("local" in item) && !("turn" in item))).toBe(true);
+    check(state, "three messages");
+  });
+
+  it("takes parts as well as text: an image beside the words, a thought keeping only the words", () => {
+    const image: ChatPart = { type: "image", src: "https://example.com/a.png", alt: "Diagram" };
+    let state = upsertMessage(createChatState(), {
+      messageId: "a",
+      from: "agent",
+      parts: [t("See "), t("this"), image],
+    });
+    expect((last(state) as ChatMessage).parts).toEqual([t("See this"), image]);
+    // parts win over text when both are there
+    state = upsertMessage(state, {
+      messageId: "b",
+      from: "thought",
+      text: "ignored",
+      parts: [t("Hm, "), image, t("ok")],
+    });
+    expect(last(state)).toMatchObject({ kind: "thought", text: "Hm, ok" });
+  });
+
+  it("replaces a message with the same id where it stands: text that grew, and text that was edited", () => {
+    const first = upsertMessages(createChatState(), [said("u", "Go", "user"), said("a", "Work"), said("n", "Note")]);
+    const grown = upsertMessage(first, said("a", "Working on it"));
+    expect(shape(grown)).toEqual(["user:Go", "agent:Working on it", "agent:Note"]);
+    expect(grown.items[1].id).toBe(first.items[1].id);
+    expect(grown.seq).toBe(first.seq);
+    // what did not change is the very object it was
+    expect(grown.items[0]).toBe(first.items[0]);
+    expect(grown.items[2]).toBe(first.items[2]);
+    const edited = upsertMessage(grown, said("a", "Done"));
+    expect(shape(edited)).toEqual(["user:Go", "agent:Done", "agent:Note"]);
+    expect(edited.items[1].id).toBe(first.items[1].id);
+    check(edited, "edited");
+  });
+
+  it("gives back the same state when nothing changes", () => {
+    const state = upsertMessages(createChatState(), [
+      said("u", "Go", "user"),
+      said("a", "Hi"),
+      said("t", "Hm", "thought"),
+    ]);
+    // the same messages again, as new objects
+    expect(upsertMessage(state, said("a", "Hi"))).toBe(state);
+    expect(upsertMessage(state, { messageId: "a", from: "agent", parts: [t("H"), t("i")] })).toBe(state);
+    expect(upsertMessage(state, said("t", "Hm", "thought"))).toBe(state);
+    expect(upsertMessages(state, [said("u", "Go", "user"), said("a", "Hi"), said("t", "Hm", "thought")])).toBe(state);
+    // a new message with nothing in it
+    expect(upsertMessage(state, said("x", ""))).toBe(state);
+    expect(upsertMessage(state, { messageId: "x", from: "thought", parts: [{ type: "other", label: "Audio" }] })).toBe(
+      state,
+    );
+    // what is not a message
+    for (const junk of [
+      said("", "Hi"),
+      said("   ", "Hi"),
+      { messageId: "z", from: "system", text: "Hi" },
+      { from: "agent", text: "Hi" },
+      null,
+    ])
+      expect(upsertMessage(state, junk as unknown as model.ChatMessageInput)).toBe(state);
+    expect(upsertMessages(state, null as unknown as model.ChatMessageInput[])).toBe(state);
+  });
+
+  it("keeps a thought and the answer after it apart, though they share an id", () => {
+    let state = upsertMessage(createChatState(), said("r1", "Thinking", "thought"));
+    state = upsertMessage(state, said("r1", "Answer"));
+    state = upsertMessage(state, said("r1", "Thinking more", "thought"));
+    expect(shape(state)).toEqual(["thought:Thinking more", "agent:Answer"]);
+  });
+
+  it("confirms the reader's own copy of what they sent instead of adding it twice", () => {
+    let state = startTurn(createChatState(), 1, [t("Fix "), t("it")]);
+    const local = last(state);
+    state = upsertMessage(state, said("w-7", "Fix it", "user"));
+    expect(shape(state)).toEqual(["user:Fix it"]);
+    expect(last(state)).toEqual({ ...local, messageId: "w-7" });
+    // the reply, then the turn ends: the copy is the reader's message like any other
+    state = upsertMessage(state, said("w-8", "Fixed."));
+    state = endTurn(state, 1, END);
+    expect(last(state)).toMatchObject({ messageId: "w-8" });
+    expect(state.items[0]).toEqual({
+      kind: "message",
+      id: local.id,
+      from: "user",
+      parts: [t("Fix it")],
+      messageId: "w-7",
+      turn: 1,
+    });
+    // polled again: nothing to do
+    expect(upsertMessages(state, [said("w-7", "Fix it", "user"), said("w-8", "Fixed.")])).toBe(state);
+    // only a local copy with the same words and no id of its own is confirmed: the oldest one
+    let two = startTurn(createChatState(), 1, [t("Again")]);
+    two = startTurn(two, 2, [t("Again")]);
+    two = upsertMessage(two, said("x", "Other words", "user"));
+    two = upsertMessage(two, said("y", "Again", "user"));
+    expect(shape(two)).toEqual(["user:Again", "user:Again", "user:Other words"]);
+    expect(two.items.map((item) => (item as ChatMessage).messageId)).toEqual(["y", undefined, "x"]);
+    check(two, "two prompts");
+  });
+
+  it("makes the message it writes the one live item while a turn is in flight, as streamed text is", () => {
+    let state = startTurn(createChatState(), 1, [t("Go")]);
+    state = upsertMessage(state, said("a", "One"));
+    expect(liveIds(state)).toEqual([last(state).id]);
+    state = upsertMessage(state, said("b", "Two"));
+    const [, one, two] = state.items;
+    expect(liveIds(state)).toEqual([two.id]);
+    // an unchanged message polled again does not take it back
+    expect(upsertMessage(state, said("a", "One"))).toBe(state);
+    // a message that changes does
+    state = upsertMessage(state, said("a", "One, edited"));
+    expect(liveIds(state)).toEqual([one.id]);
+    check(state, "live");
+    state = endTurn(state, 1, END);
+    expect(liveIds(state)).toEqual([]);
+    // outside a turn nothing is live, and a live message written to outside one is live no more
+    const after = upsertMessage(state, said("a", "One, edited again"));
+    expect(liveIds(after)).toEqual([]);
+    check(after, "after the turn");
+  });
+
+  it("continues the transcript when the agent's words change, and not when the reader's begin differently", () => {
+    const state = upsertMessages(createChatState(), [said("u", "Fix the test", "user"), said("a", "On it")]);
+    expect(chatContinues(state.items, upsertMessage(state, said("a", "Done, in fact")).items)).toBe(true);
+    expect(chatContinues(state.items, upsertMessage(state, said("u", "Fix the test now", "user")).items)).toBe(true);
+    expect(chatContinues(state.items, upsertMessage(state, said("u", "Fix the build", "user")).items)).toBe(false);
+  });
+
+  it("leaves a state that needs nothing to be shown again", () => {
+    let state = startTurn(createChatState(), 1, [t("Go")]);
+    state = upsertMessages(state, [said("u", "Go", "user"), said("a", "Done")]);
+    state = endTurn(state, 1, END);
+    expect(chatRestore(state)).toBe(state);
+  });
+});
+
+describe("upsertMessages", () => {
+  const random = prng(7);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+  /** A backend's list as it is polled: messages that arrive, grow and are sometimes edited. */
+  function history(length: number): model.ChatMessageInput[][] {
+    const polls: model.ChatMessageInput[][] = [];
+    let list: model.ChatMessageInput[] = [];
+    for (let step = 0; step < length; step++) {
+      const roll = random();
+      if (roll < 0.4 || list.length === 0)
+        list = [
+          ...list,
+          {
+            messageId: `w${list.length}`,
+            from: pick(["user", "agent", "thought"] as const),
+            text: pick(["a", "b", "c d"]),
+          },
+        ];
+      else {
+        const at = Math.floor(random() * list.length);
+        const message = list[at];
+        list = list.map((m, i) => (i === at ? { ...message, text: roll < 0.8 ? `${message.text}+` : "edited" } : m));
+      }
+      polls.push(list);
+    }
+    return polls;
+  }
+
+  it("gives the same state whether the messages arrive one at a time or all at once", () => {
+    for (let walk = 0; walk < 20; walk++) {
+      const polls = history(30);
+      const final = polls[polls.length - 1];
+      const before = random() < 0.5 ? createChatState() : startTurn(createChatState(), 1, []);
+      const together = upsertMessages(before, final);
+      const oneByOne = final.reduce((state, message) => upsertMessage(state, message), before);
+      // polled thirty times, the whole list each time
+      const polled = polls.reduce((state, list) => upsertMessages(state, list), before);
+      expect(oneByOne, `walk ${walk}`).toEqual(together);
+      expect(shape(polled), `walk ${walk}`).toEqual(shape(together));
+      expect(upsertMessages(polled, final), `walk ${walk}: the same list again`).toBe(polled);
+      check(polled, `walk ${walk}`);
+    }
+  });
+
+  it("keeps what slid out of a list that is only the last few messages", () => {
+    const all = ["a", "b", "c", "d", "e"].map((id) => ({ messageId: id, from: "agent" as const, text: id }));
+    let state = createChatState();
+    for (let end = 2; end <= all.length; end++) state = upsertMessages(state, all.slice(end - 2, end));
+    expect(shape(state)).toEqual(["agent:a", "agent:b", "agent:c", "agent:d", "agent:e"]);
+    expect(state).toEqual(upsertMessages(createChatState(), all));
+  });
 });
