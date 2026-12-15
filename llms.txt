@@ -14,9 +14,9 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, AppFrame, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Panel, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
 
 ## src/core/charts/cycle-strip.ts
 
@@ -1986,6 +1986,32 @@ export interface AgentCardProps {
 }
 ```
 
+## src/core/ui/attention-card.ts
+
+- `ATTENTION` — Classes for a card that needs its owner: an approval, a blocked run, a question. The header holds the status lamp, the title and the actions; under it the detail and the badges; then, when there is one, a body that opens and closes (a `Collapsible`). In a queue of many, exactly one card holds the primary action, as the oldest open question does in a chat: give the cards `primary={i === attentionPrimary(items)}`. A composer in the same view gives way the same way: pass `questions: 1` to `composerState` (or give Send `variant="secondary"`) while a card holds it.
+- `attentionTitle` — What a card's title reads: the status lamp (its name said to screen readers), then the title.
+- `attentionLead` — The variant for the leading action of a card.
+- `attentionPrimary` — Pure helper: the index of the card that holds the view's primary action, the first that waits on its owner (`blocked`, or what `waits` says), or -1 when none does: then no card has a primary and the view's own (a composer's Send) keeps it.
+
+```ts
+export interface AttentionCardOptions extends CollapsibleOptions {
+  /** Where the thing stands, drawn as a lamp (shape and colour) before the title and read with it. */
+  status: Status;
+  /** What needs the owner, in a line. It may be someone else's words: marks that reorder letters are written out. */
+  title: string;
+  /** A line or two of context under the title, as text. */
+  detail?: string;
+  /**
+   * This card holds the view's one primary action: its actions are told `"primary"`, every other card's
+   * `"secondary"`. Set it on one card at most (`attentionPrimary` picks it), and none while a composer's Send or
+   * another question already holds it.
+   */
+  primary?: boolean;
+}
+
+export type AttentionLead = "primary" | "secondary";
+```
+
 ## src/core/ui/badge.ts
 
 - `badgeClass` — Classes for a small metadata tag: branch names, model ids, counts. Wrap the text in `badgeTextClass`.
@@ -2125,6 +2151,28 @@ export interface CopyHandlers {
   onCopy?: (text: string) => void;
   /** Copies the text, in place of the page's clipboard (a webview may refuse that one). Throw or reject: not copied. */
   write?: (text: string) => void | Promise<void>;
+}
+```
+
+## src/core/ui/collapsible.ts
+
+- `COLLAPSIBLE` — Classes for a section that opens and closes whose header row also holds actions that stay visible and pressable while it is closed (a to-do with "Chat about this", a queue item with "Approve"). The title is a heading that holds the toggle: a native `<button>` with `aria-expanded` and `aria-controls`, the chevron first inside it. The actions sit beside the heading, outside the button. This is not a `Disclosure`: a `<summary>` is one big control, and a button placed inside it is not reachable as a button of its own. With nothing in the body there is nothing to open: the title is shown without a toggle, in the same place.
+- `collapsibleIds` — The ids that tie a collapsible's toggle to its body, from one unique base (React `useId()`, Svelte `$props.id()`).
+
+```ts
+export interface CollapsibleOptions {
+  /** Whether the body is shown. Pass it with `onOpenChange` to control it; leave it out and the component keeps its own state. */
+  open?: boolean;
+  /** Open at first, then left to the reader. Ignored when `open` is set. Default false. */
+  defaultOpen?: boolean;
+  /** Heading level of the title, to fit the page outline. Default 3. */
+  level?: 2 | 3 | 4 | 5;
+  class?: string;
+}
+
+export interface CollapsibleIds {
+  title: string;
+  body: string;
 }
 ```
 
@@ -2294,6 +2342,31 @@ export interface EmptyStateProps {
 }
 ```
 
+## src/core/ui/external-link.ts
+
+- `EXTERNAL_LINK` — Classes for a text link that leaves the page, the `external` icon after its text.
+- `externalLinkParts` — What an external link is made of. `handled` is true when the app opens it itself (`onOpen`): it then opens outside the page, not in a tab of this browser.
+- `isPlainClick` — Whether a click on a link is an ordinary one (the main button, no modifier key, not already cancelled): the one an `onOpen` handler takes over. Any other (a new-tab or new-window click, a download) stays the browser's.
+
+```ts
+export interface ExternalLinkOptions {
+  /** Where it goes. Checked with `safeHref`: a target it refuses is shown as plain text, not as a link. */
+  href: string;
+  /** The app's own link schemes to keep as links (`["tower"]` keeps `tower://run/42`), passed to `safeHref`. */
+  schemes?: readonly string[];
+  class?: string;
+}
+
+export interface ExternalLinkParts {
+  /** The target to put on the `<a>`, or null when it must not be a link. */
+  href: string | null;
+  /** What the link says when it has no text of its own: the address, its reordering marks written out. */
+  text: string;
+  /** Said after the text to screen readers, for the icon: where it opens. */
+  hint: string;
+}
+```
+
 ## src/core/ui/field.ts
 
 - `CONTROL_FRAME` — The frame every text control draws: radius, hairline, surface, and the hairline answering the pointer.
@@ -2301,6 +2374,8 @@ export interface EmptyStateProps {
 - `CONTROL_AUTOSIZE` — A text area that sizes itself to its content, up to a limit. Where `field-sizing` is not supported it stays at its `rows`.
 - `controlBorder` — The hairline's tone. A failing control keeps the fail tone under the pointer: hovering must not take the one mark of the failure away.
 - `inputClass` — Classes for a native `<input>`. A `readonly` one sits in a well: you can copy from it, not type in it.
+- `suggestionList` — The `<datalist>` an input's `list` attribute points at (`id`), one option per value, each value once. A value someone else wrote is offered as it is; where it holds marks that reorder letters, the option's label writes them out (`showMarks`), so the list shows what will be typed.
+- `suggestionsId` — The id of an input's suggestion list, from one unique base (React `useId()`, Svelte `$props.id()`).
 - `textareaClass` — Classes for a native `<textarea>`. With `autosize` give it `rows={1}`, which is what it falls back to.
 - `SELECT` — Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it.
 - `CHECKBOX` — Classes for a checkbox built on `<label><input type="checkbox">`. The mark is a drawn tick, not a colour change alone.
@@ -2318,6 +2393,15 @@ export interface InputOptions {
   invalid?: boolean;
   size?: "sm" | "md";
   class?: string;
+}
+
+export interface InputSuggestOptions {
+  /**
+   * Values offered as the reader types, from a native `<datalist>`: the browser filters them and the keyboard picks
+   * one. They suggest and do not restrict: any text is still a value, so check it yourself when it must be one of
+   * them (and set `invalid`).
+   */
+  suggestions?: readonly string[];
 }
 
 export interface TextareaOptions extends Omit<InputOptions, "size"> {
@@ -2733,6 +2817,27 @@ export interface PanelOptions {
 }
 ```
 
+## src/core/ui/panes.ts
+
+- `PANES` — Classes for regions side by side that each scroll on their own (chat, canvas, queue), inside a parent that gives them a height: an `AppFrame` with `scroll={false}`, a `Panel` with `fill`, a box with a height. The root is a size container; the panes sit side by side once it is `@3xl` (48rem) wide. Narrower (a phone, a small window), they stack in order with a rule between them and the whole set scrolls as one, so nothing is trapped off-screen. The `minmax(0,1fr)` rows and `min-h-0` / `min-w-0` on every level are here so no app writes them again.
+
+```ts
+export interface PanesOptions {
+  /**
+   * Column widths once the panes sit side by side, as a CSS grid track list: `"20rem minmax(0,1fr) 24rem"`. Left
+   * out, the panes share the width equally. Tracks wider than the panes' box scroll sideways; nothing is cut off.
+   */
+  columns?: string;
+  class?: string;
+}
+
+export interface PaneOptions {
+  /** The pane scrolls on its own. Default true; false when its child brings its own scroller (a `ScrollFollow`) and should fill the pane. */
+  scroll?: boolean;
+  class?: string;
+}
+```
+
 ## src/core/ui/pipeline.ts
 
 - `pipeline` — The stations a unit of work passes through, left to right. The link *into* a running stage flows; links behind finished stages are solid; the rest are dotted.
@@ -2972,6 +3077,18 @@ export interface StampProps {
   by?: string;
   /** Skip the landing animation (for stamps that were already there when the view opened). */
   settled?: boolean;
+  class?: string;
+}
+```
+
+## src/core/ui/stat-row.ts
+
+- `STAT_ROW` — Classes for a row of `Stat`s with hairlines between them at every width: two across in a narrow box, `columns` across in a wide one (`@2xl` for three, `@3xl` for four, measured on the row's own box, so a row in a side pane stays two across). The root is a size container; the grid inside it (`data-part="grid"`) holds the cells. Each direct child of the grid is a cell, padded `p-3.5`: restyle from the root, `[&_[data-part=grid]>*]:p-2`.
+
+```ts
+export interface StatRowOptions {
+  /** How many across once the row is wide enough: 2, 3 or 4. Default 4. Narrower, it is always two. */
+  columns?: 2 | 3 | 4;
   class?: string;
 }
 ```
