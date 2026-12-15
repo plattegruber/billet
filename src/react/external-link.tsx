@@ -44,7 +44,8 @@ export function ExternalLink({ href, schemes, onOpen, className, children, onCli
         {text}
       </span>
       {render(icon({ name: "external", class: EXTERNAL_LINK.icon }))}
-      <span className={EXTERNAL_LINK.hint}>{parts.hint}</span>
+      {/* a space first: the hint is read after the text as its own words */}
+      <span className={EXTERNAL_LINK.hint}> {parts.hint}</span>
     </a>
   );
 }

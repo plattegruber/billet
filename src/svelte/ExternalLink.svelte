@@ -40,6 +40,7 @@
   >
     <span data-part="text" class={EXTERNAL_LINK.text}>{@render text()}</span>
     <View node={icon({ name: "external", class: EXTERNAL_LINK.icon })} />
-    <span class={EXTERNAL_LINK.hint}>{parts.hint}</span>
+    <!-- a space first: the hint is read after the text as its own words -->
+    <span class={EXTERNAL_LINK.hint}>{" "}{parts.hint}</span>
   </a>
 {/if}

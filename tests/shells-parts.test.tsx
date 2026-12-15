@@ -362,7 +362,7 @@ describe.each(SHELLS)("%s ExternalLink", (shell) => {
     expect(a.dataset.id).toBe("pr");
     expect(a.querySelector('[data-part="text"]')?.textContent).toBe("Pull request #431");
     expect(a.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(a.querySelector(".sr-only")?.textContent).toBe("(opens in a new tab)");
+    expect(a.querySelector(".sr-only")?.textContent).toBe(" (opens in a new tab)");
   });
   it("with no text of its own it shows the address, reordering marks written out", () => {
     const el = setup({ href: "https://example.com/a‮gnp.exe" });
@@ -373,7 +373,7 @@ describe.each(SHELLS)("%s ExternalLink", (shell) => {
     const el = setup({ href: "https://example.com/runs/42", text: "Run", onOpen });
     const a = el.querySelector("a")!;
     expect(a.getAttribute("href")).toBe("https://example.com/runs/42");
-    expect(a.querySelector(".sr-only")?.textContent).toBe("(opens outside this page)");
+    expect(a.querySelector(".sr-only")?.textContent).toBe(" (opens outside this page)");
     const e = press(a);
     expect(e.defaultPrevented).toBe(true);
     expect(onOpen.mock.calls).toEqual([["https://example.com/runs/42"]]);
