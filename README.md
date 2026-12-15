@@ -344,6 +344,28 @@ must tell them apart at a glance, put the ones waiting on them in a place of the
 `AttentionCard`s) rather than adding a seventh status: the colour would mean two things and the queue already says
 "yours".
 
+A queue still holds one primary button. Give it to the card the reader should act on first, and draw the others'
+leading actions as secondary; when the first is done, the next one takes it:
+
+```tsx
+const lead = attentionPrimary(queue); // the first card waiting on its owner, or -1
+queue.map((item, i) => (
+  <AttentionCard
+    key={item.id}
+    status={item.status}
+    title={item.title}
+    primary={i === lead}
+    actions={(variant) => (
+      <Button variant={variant} onClick={() => approve(item)}>
+        Approve
+      </Button>
+    )}
+  />
+));
+```
+
+When no card waits on the reader (`-1`), none is primary and the view's own action keeps it.
+
 ### A toast or a callout
 
 - A **toast** (`createToaster()`, `<Toaster>`) reports the result of something the reader just did and needs nothing
