@@ -127,6 +127,23 @@ describe("board cards", () => {
   it("renders no footer, and no stray zero, without an assignee or tags", () => {
     for (const extra of [{}, { tags: [] }, { tags: undefined }]) expect(card(extra).textContent).toBe("aT");
   });
+  it("columns are named groups, not landmarks, so two boards with the same columns can share a page", () => {
+    const columns = [
+      { id: "todo", label: "To do" },
+      { id: "doing", label: "Doing" },
+    ];
+    const one = () => toHtml(board({ label: "Board", columns, cards: [] }));
+    const root = mount(one() + one());
+    const cols = root.querySelectorAll("[data-column]");
+    expect(cols).toHaveLength(4);
+    for (const col of cols) {
+      expect(col.tagName).toBe("DIV");
+      expect(col.getAttribute("role")).toBe("group");
+      expect(col.getAttribute("aria-label")).toMatch(/^(To do|Doing), 0 cards$/);
+    }
+    // a <header> outside a section would be a banner landmark of its own
+    expect(root.querySelectorAll("section, header, [role=region], [role=banner]")).toHaveLength(0);
+  });
   it("renders tags and assignee when given", () => {
     expect(card({ tags: ["api", "infra"] }).textContent).toContain("api · infra");
     expect(card({ assignee: "builder-07", tags: [] }).textContent).toContain("builder-07");

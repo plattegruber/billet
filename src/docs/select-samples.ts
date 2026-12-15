@@ -10,10 +10,7 @@ export const LINKED_PLAN: TaskNode[] = PLAN.map((n) =>
   n.id === "spec" || n.id === "ship" ? { ...n, href: `#plan-${n.id}` } : n,
 );
 
-/**
- * The same stages under the names this project uses. A named column is a landmark, and two boards on one page
- * whose columns share names would make landmarks no one can tell apart.
- */
+/** The same stages under the names this project uses. */
 const PANE_NAMES: Record<string, string> = {
   backlog: "Inbox",
   planned: "Ready",

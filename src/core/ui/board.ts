@@ -184,18 +184,20 @@ export function board({ columns, cards, selectedId, movable = false, label, clas
     columns.map((col) => {
       const mine = cards.filter((c) => c.column === col.id);
       const over = col.limit !== undefined && mine.length > col.limit;
+      // a group, not a <section>: a named section is a landmark, and every board on a page would add one per column
       return h(
-        "section",
+        "div",
         {
           key: col.id,
+          role: "group",
           "data-column": col.id,
           "data-label": col.label,
           "aria-label": `${col.label}, ${mine.length} cards`,
           class: "group/col flex min-w-40 flex-1 @2xl:min-w-52 basis-0 flex-col gap-2",
         },
         h(
-          "header",
-          { class: "flex items-center gap-2 px-0.5" },
+          "div",
+          { "data-part": "column-header", class: "flex items-center gap-2 px-0.5" },
           h("div", { "data-part": "column-title", class: cn("label", over ? "text-warn" : "text-ink") }, col.label),
           col.limit !== undefined &&
             h(
