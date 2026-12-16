@@ -200,6 +200,7 @@
       "dependencies": [],
       "registryDependencies": [
         "@billet/core",
+        "@billet/core-icon",
         "@billet/core-status-lamp"
       ],
       "files": [
@@ -2420,6 +2421,7 @@
       "description": "markdown for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-external-link",
         "@billet/core-markdown",
         "@billet/react-view"
       ],
@@ -3890,6 +3892,7 @@
       "description": "markdown for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-external-link",
         "@billet/core-markdown",
         "@billet/svelte-view"
       ],

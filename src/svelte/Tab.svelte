@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack, type Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { TABS, nextTabIndex } from "../core/ui/tabs";
   import { getTabs } from "./tabs-context";
@@ -16,10 +16,11 @@
   }
   let { id, disabled, class: className, children, ...rest }: Props = $props();
   const tabs = getTabs();
-  // The list decides which tab is current, so a disabled or missing selection falls back to an enabled tab.
+  // The list decides which tab is current, so a disabled or missing selection falls back to an enabled tab. It reads
+  // the id when it needs it: a tab kept in place with another id (an unkeyed list whose ids changed) stays current.
   onDestroy(
     tabs.register(
-      untrack(() => id),
+      () => id,
       () => !!disabled,
     ),
   );

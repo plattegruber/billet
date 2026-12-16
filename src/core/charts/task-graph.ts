@@ -21,7 +21,10 @@ export interface TaskGraphProps {
   nodes: TaskNode[];
   /** Accessible summary. */
   label: string;
-  /** Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. */
+  /**
+   * Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. Hovering it does not dim the
+   * rest, as hovering any other node does.
+   */
   selected?: string;
   /** Every node without an `href` is a button that reports `onSelect`. Set by the shell when `onSelect` is passed. */
   selectable?: boolean;
@@ -136,8 +139,11 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label, selected, sel
         return pointer.x >= p.x && pointer.x <= p.x + nodeW && pointer.y >= p.y && pointer.y <= p.y + nodeH;
       })
     : undefined;
+  // hovering a node dims what it does not touch; not the selected node, which is still under the pointer after a
+  // click and whose frame is what the reader should see
+  const dimming = hovered && hovered.id !== selected ? hovered : undefined;
   const near = (n: TaskNode) =>
-    !hovered || n.id === hovered.id || hovered.after?.includes(n.id) || n.after?.includes(hovered.id);
+    !dimming || n.id === dimming.id || dimming.after?.includes(n.id) || n.after?.includes(dimming.id);
   // With a link or a button in it, the drawing is a group of nodes to reach in reading order, not one image.
   const interactive = !!selectable || nodes.some((n) => n.href !== undefined);
   const chars = Math.floor((nodeW - 30) / 6.2);
@@ -188,7 +194,7 @@ export const taskGraph: ChartFn<TaskGraphProps> = ({ nodes, label, selected, sel
               stroke: flowing ? "var(--color-signal)" : reached || lit ? "var(--color-ink)" : "var(--color-ink-3)",
               "stroke-width": flowing ? 2 : 1.25,
               "stroke-dasharray": flowing ? "5 3" : reached ? undefined : "1 3",
-              opacity: hovered && !lit ? 0.25 : 1,
+              opacity: dimming && !lit ? 0.25 : 1,
               style: flowing ? { animation: "iso-flow 0.8s linear infinite" } : undefined,
             });
           }),

@@ -58,7 +58,8 @@ export function agentCard({ name, role, status, task, progress, meta, class: cla
         value: progress,
         tone: s.tone === "neutral" ? "info" : s.tone,
         active: s.active,
-        ariaLabel: `${name} progress`,
+        label: `${name} progress`,
+        hideLabel: true,
       }),
     meta &&
       meta.length > 0 &&

@@ -217,7 +217,8 @@ export function chatHeader(summary: ChatSummary, { class: className }: ChatHeade
         { key: "usage", "data-part": "usage", class: "flex items-center gap-1.5 whitespace-nowrap" },
         meter({
           value: usage.value,
-          ariaLabel: "Context used",
+          label: "Context used",
+          hideLabel: true,
           tone: usage.tone,
           size: "sm",
           class: "w-14 @max-md:hidden",

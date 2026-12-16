@@ -97,8 +97,10 @@ export function textareaClass({ invalid, autosize, class: className }: TextareaO
 
 /** Classes for a native `<select>`: wrap it in `root` and put the `chevron` after it. */
 export const SELECT = {
-  root: (className?: string) => cn("relative inline-flex w-full", className),
-  select: (o: InputOptions = {}) => inputClass({ ...o, class: cn("cursor-default appearance-none pr-8", o.class) }),
+  /** Never wider than its container, and free to shrink in a row: a long option is cut short, not let out of the row. */
+  root: (className?: string) => cn("relative inline-flex w-full max-w-full min-w-0", className),
+  select: (o: InputOptions = {}) =>
+    inputClass({ ...o, class: cn("min-w-0 cursor-default appearance-none pr-8", o.class) }),
   chevron: "pointer-events-none absolute top-1/2 right-2.5 size-3 -translate-y-1/2 text-ink-2",
   /** Path for the chevron, in a 12×12 viewBox. */
   chevronPath: "M2.5 4.5 6 8l3.5-3.5",

@@ -307,6 +307,15 @@ again from the start; blocks that were already complete keep their elements. It 
 subset plus tables, task lists and strikethrough. There is no syntax highlighting, and no setext headings,
 reference links or footnotes.
 
+With `inline`, `Markdown` draws one line in a `span`, in the size and colour of what holds it: emphasis, code and
+links only, block syntax as text, line ends as spaces. Use it for a title, an option's label or a table cell whose
+words someone else wrote (`<Markdown inline text={decision.title} className="font-medium" />`).
+
+**Opening links in an Electron or Tauri app.** Pass `onOpen` to `Markdown` and `ExternalLink` (and `Chat`): an
+ordinary click then calls it with the target (`shell.openExternal`, Tauri's opener) and cancels the click, and a
+new-tab click stays the browser's. Do not also catch link clicks at the document, or each click opens twice; if
+you must have such a handler for links of your own, skip events that are already `defaultPrevented`.
+
 A chat for agent sessions is built on these: see [Chat over ACP](#chat-over-acp).
 
 ### Charts with nothing to show
@@ -373,6 +382,8 @@ When no card waits on the reader (`-1`), none is primary and the view's own acti
   dismissed. Nothing on the page should depend on it being read.
 - A **callout** (`<Callout>`) is a state of the page that lasts: a failure with a way out ("Retry"), a warning, a
   decision to make. It sits next to what it is about and stays until that changes or the reader dismisses it.
+  Without a `status` it is a notice, which is not a state: "GitHub's hourly limit is used up, this is the last
+  known state".
 
 When an action fails, use both only if the reader may have moved on: the toast says it failed, the callout at the
 place says what to do.

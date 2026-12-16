@@ -298,3 +298,48 @@ describe("rover depth bands", () => {
     );
   });
 });
+
+describe("placeItems and factoryFloor: the reader's choice is never buried", () => {
+  const stations = ["plan", "build"];
+  const at = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `W${i + 1}`, at: "plan" }));
+  const view = (highlight?: string, selected?: string, n = 7) =>
+    placeItems(at(n), stations, highlight, selected).map(
+      (p) => `${p.item.id}@${p.slot}${p.hidden ? " hidden" : ""}${p.more ? ` +${p.more}` : ""}`,
+    );
+
+  it("a selected item deep in a queue gets a place in the row, as a highlighted one does", () => {
+    expect(view(undefined, "W7")).toEqual([
+      "W1@0",
+      "W2@1",
+      "W7@2",
+      "W3@3 +3",
+      "W4@3 hidden",
+      "W5@3 hidden",
+      "W6@3 hidden",
+    ]);
+    expect(view(undefined, "W7")).toEqual(view("W7"));
+  });
+  it("both kept, in arrival order, when the followed item and the chosen one differ", () => {
+    expect(view("W7", "W5").slice(0, 3)).toEqual(["W1@0", "W5@1", "W7@2"]);
+    expect(view("W5", "W7").slice(0, 3)).toEqual(["W1@0", "W5@1", "W7@2"]);
+    // the same id passed to both is one item
+    expect(view("W6", "W6")).toEqual(view("W6"));
+  });
+  it("an item already in the row stays where it is", () => {
+    expect(view(undefined, "W2")).toEqual(view());
+  });
+  it("factoryFloor shows the selected item, framed, without highlight", () => {
+    const floorStations = [
+      { id: "plan", label: "Plan", status: "running" as const },
+      { id: "build", label: "Build", status: "idle" as const },
+    ];
+    const items = at(7);
+    const html = (selected?: string) =>
+      toHtml(isoScene(factoryFloor({ stations: floorStations, items, selected, selectable: true }), "t"));
+    const shown = (out: string, id: string) => out.includes(`data-select="${id}" role="button"`);
+    expect(shown(html(), "W7")).toBe(false);
+    const chosen = html("W7");
+    expect(shown(chosen, "W7")).toBe(true);
+    expect(chosen).toMatch(/data-select="W7" role="button" tabindex="0" aria-label="[^"]*" aria-current="true"/);
+  });
+});

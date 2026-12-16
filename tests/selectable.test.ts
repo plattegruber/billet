@@ -405,3 +405,34 @@ describe("board in a narrow pane, with links and badges", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+describe("taskGraph hovered while selected", () => {
+  /** The graph with the pointer at the middle of `id`'s node: how many nodes and edges are dimmed. */
+  const hover = (id: string, selected?: string) => {
+    const still = graph({ selectable: true });
+    const box = still.querySelector(`[data-select="${id}"]`)!.parentElement!.querySelector("rect[stroke]")!;
+    const num = (a: string) => Number(box.getAttribute(a));
+    const pointer = { x: num("x") + num("width") / 2, y: num("y") + num("height") / 2 };
+    const m = taskGraph(
+      { nodes: PIN_PLAN, label: "Plan", selectable: true, selected },
+      { width: 900, pointer, id: "t" },
+    );
+    const root = mount(toHtml(m.svg));
+    return {
+      nodes: root.querySelectorAll('g[opacity="0.35"]').length,
+      edges: root.querySelectorAll('path[opacity="0.25"]').length,
+      tip: m.tip?.title,
+    };
+  };
+
+  it("hovering the selected node dims nothing: its frame is what the reader looks at after the click", () => {
+    expect(hover("api", "api")).toEqual({ nodes: 0, edges: 0, tip: "Sessions" });
+  });
+  it("hovering any other node still dims what it does not touch, whatever is selected", () => {
+    const plain = hover("api");
+    expect(plain.nodes).toBeGreaterThan(0);
+    expect(plain.edges).toBeGreaterThan(0);
+    expect(hover("api", "spec")).toEqual(plain);
+    expect(hover("docs", "api").nodes).toBeGreaterThan(0);
+  });
+});

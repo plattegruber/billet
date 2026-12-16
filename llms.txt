@@ -192,7 +192,10 @@ export interface TaskGraphProps {
   nodes: TaskNode[];
   /** Accessible summary. */
   label: string;
-  /** Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. */
+  /**
+   * Id of the node to mark as chosen: raised on a hard shadow, with a heavier outline. Hovering it does not dim the
+   * rest, as hovering any other node does.
+   */
   selected?: string;
   /** Every node without an `href` is a button that reports `onSelect`. Set by the shell when `onSelect` is passed. */
   selectable?: boolean;
@@ -1579,7 +1582,7 @@ export interface IsoCraneProps {
 ## src/core/iso/factory-floor.ts
 
 - `FLOOR_SLOTS` — How many crates a station shows side by side. The last place becomes a pile when more are waiting.
-- `placeItems` — Decide where each tracked item sits at its station. Up to `FLOOR_SLOTS` stand in a row in arrival order. Beyond that the last place is a pile: its top crate carries the count of those under it (`more`) and the rest are `hidden`. The highlighted item always gets a place in the row, so the one being followed is never buried. Items at an unknown station are dropped.
+- `placeItems` — Decide where each tracked item sits at its station. Up to `FLOOR_SLOTS` stand in a row in arrival order. Beyond that the last place is a pile: its top crate carries the count of those under it (`more`) and the rest are `hidden`. The highlighted item and the selected one always get a place in the row, so neither the one being followed nor the reader's choice is ever buried; the row stays in arrival order. Items at an unknown station are dropped.
 - `factoryFloor` — A whole production line from data: one station per stage, belts between them, queues in front, workers alongside. A belt runs when the station it feeds is running; everything else derives from each station's `status`. Returns scene props: pass them to `isoScene` or the shell's `IsoScene`, or add your own parts first.
 
 ```ts
@@ -1621,7 +1624,11 @@ export interface FactoryFloorProps {
    * change an item's `at` and it travels there. Replaces the anonymous belt crates and queue stacks.
    */
   items?: FloorItem[];
-  /** Id of one item to pick out, so the reader can follow it: drawn solid, with a pennant. */
+  /**
+   * Id of the item the app follows: the one this view is about (the current job, the run on screen). Drawn solid
+   * in signal with a pennant, and always given a place in its station's row. The reader's choice is `selected`;
+   * an item that is both needs only `selected`, unless the app also follows it.
+   */
   highlight?: string;
   /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
   rovers?: number;
@@ -1631,7 +1638,12 @@ export interface FactoryFloorProps {
   unit?: number;
   /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
   fit?: boolean;
-  /** Id of the station or item the reader chose: framed in ink, and a station's label raised on a hard shadow. */
+  /**
+   * Id of the station or item the reader chose (what `onSelect` reported): framed in ink, and a station's label
+   * raised on a hard shadow. A selected item is always given a place in its station's row, like `highlight`, so
+   * passing the same id to both is unnecessary: use `highlight` for what the app follows, `selected` for the
+   * reader's choice.
+   */
   selected?: string;
   /**
    * Stations and items are buttons that report `onSelect` with their id: a station by its label (a click on the
@@ -2162,14 +2174,18 @@ export interface ButtonOptions {
 ## src/core/ui/callout.ts
 
 - `CALLOUT` — Classes for the parts of a Callout. The shell uses them to add an `actions` slot after the text.
-- `calloutRole` — How a callout is announced: something that needs the reader now is an `alert`, anything else a `status`.
-- `calloutHead` — The drawing shared by an inline callout and a toast: an edge bar in the status tone, the status glyph, then the title (with the status name for screen readers, so colour is not the only signal) and the detail.
+- `calloutRole` — How a callout is announced: something that needs the reader now is an `alert`, anything else (a notice too) a `status`.
+- `calloutHead` — The drawing shared by an inline callout and a toast: an edge bar in the status tone, the status glyph, then the title (with the status name for screen readers, so colour is not the only signal) and the detail. Without a status it is a notice: the `info` icon in the info tone, and no status name.
 - `callout` — A message that stays in the page: what happened, in the status vocabulary. For one that floats and leaves, use a toast.
 
 ```ts
 export interface CalloutProps {
-  /** Sets the glyph, the edge colour and how urgently it is announced: `failed` and `blocked` are alerts. */
-  status: Status;
+  /**
+   * Sets the glyph, the edge colour and how urgently it is announced: `failed` and `blocked` are alerts. Leave it
+   * out for a notice, which is not a state: "the hourly limit is used up, this is the last known state". A notice
+   * has the `info` icon, a hairline border and `role="status"`, and no status word is read out.
+   */
+  status?: Status;
   title: string;
   detail?: string;
   /** `false` writes no `role`: for a callout inside a region whose changes are announced elsewhere. Default true. */
@@ -2414,9 +2430,10 @@ export interface EmptyStateProps {
 
 ## src/core/ui/external-link.ts
 
-- `EXTERNAL_LINK` — Classes for a text link that leaves the page, the `external` icon after its text.
+- `EXTERNAL_LINK` — Classes for a text link that leaves the page, the `external` icon after its text. It gives way in a row that is short of room (a header beside a `Select`): in prose its text wraps, and styled as chrome (`label`, on the link or around it) it stays one line and is cut short with an ellipsis.
 - `externalLinkParts` — What an external link is made of. `handled` is true when the app opens it itself (`onOpen`): it then opens outside the page, not in a tab of this browser.
 - `isPlainClick` — Whether a click on a link is an ordinary one (the main button, no modifier key, not already cancelled): the one an `onOpen` handler takes over. Any other (a new-tab or new-window click, a download) stays the browser's.
+- `attachLinks` — Make the links inside `root` (rendered Markdown) open through `on.onOpen`, so an app needs no click handler of its own at the document. It takes an ordinary click (`isPlainClick`) on a link inside `root` and nothing else: a click someone already cancelled, a new-tab click and a link inside the page (`#…`) stay as they are. When it opens a link it cancels the click, so a handler further out that skips `defaultPrevented` clicks does not open it again. Reads `on.onOpen` when the click happens, so a shell attaches once and keeps the handler current. Returns a cleanup function.
 
 ```ts
 export interface ExternalLinkOptions {
@@ -2434,6 +2451,15 @@ export interface ExternalLinkParts {
   text: string;
   /** Said after the text to screen readers, for the icon: where it opens. */
   hint: string;
+}
+
+export interface LinkHandlers {
+  /**
+   * Opens a link in the app's own way (Electron's `shell.openExternal`, Tauri's opener) instead of the browser:
+   * called on an ordinary click with the link's target as written, which `safeHref` already checked. Without it,
+   * links are the browser's.
+   */
+  onOpen?: (href: string) => void;
 }
 ```
 
@@ -2792,6 +2818,12 @@ export interface MarkdownProps {
    * like are refused whatever this says (see `safeHref`).
    */
   schemes?: readonly string[];
+  /**
+   * One line of text, for a title, an option's label or a table cell: inline syntax only (emphasis, code, links and
+   * autolinks), block syntax stays text, an image is its alt text, and line ends are spaces. The root is a `span`
+   * with no block inside it, in the size and colour of what holds it. Default false.
+   */
+  inline?: boolean;
   class?: string;
 }
 ```
@@ -2841,11 +2873,19 @@ export interface MenuProps extends Pick<ButtonOptions, "variant" | "size"> {
 export interface MeterProps {
   /** 0–1. */
   value: number;
-  /** Visible label on the left. */
+  /** Names the meter: shown on the left of the row above the bar, and its accessible name. */
   label?: string;
+  /**
+   * The `label` names the meter for assistive technology only: the row above the bar is not drawn, unless a
+   * `valueLabel` needs it. For a meter whose name stands next to it already (inside a `Stat`).
+   */
+  hideLabel?: boolean;
   /** Text at the right of the label row, e.g. "42 / 60". Defaults to a percentage. */
   valueLabel?: string;
-  /** Accessible name when there is no visible `label`. */
+  /**
+   * Accessible name when there is no visible `label`.
+   * @deprecated Use `label` with `hideLabel`. Still works: without a `label` it names the meter, as before.
+   */
   ariaLabel?: string;
   tone?: Tone;
   /** Work is in flight: the filled part gets a moving hatch. */
@@ -2930,7 +2970,7 @@ export interface PipelineProps {
 
 ## src/core/ui/prose.ts
 
-- `PROSE_CLASS` — Class for long-form text such as rendered Markdown: 14 px sans on a 24 px line with a steady vertical rhythm. It styles descendants by element (`p`, `ul` / `ol` / `li` including nested and task-list items, `blockquote`, `a`, `strong`, `em`, `del`, inline `code`, `hr`, `img`, `table` / `th` / `td`) and headings by attribute (`data-heading="1"` … `"4"` on any element, so a heading level is never hard-coded). Every rule has zero specificity: a utility class on an element inside always wins. Defined in `billet.css`.
+- `PROSE_CLASS` — Class for long-form text such as rendered Markdown: 14 px sans on a 24 px line with a steady vertical rhythm. It styles descendants by element (`p`, `ul` / `ol` / `li` including nested and task-list items, `blockquote`, `a`, `strong`, `em`, `del`, inline `code`, `hr`, `img`, `table` / `th` / `td`) and headings by attribute (`data-heading="1"` … `"4"` on any element, so a heading level is never hard-coded). Every rule has zero specificity: a utility class on an element inside always wins. On a `span` (one line of it) it keeps the size, leading and colour of what holds it. Defined in `billet.css`.
 - `LINK_CLASS` — Classes for a text link outside `prose`: ink with a hairline underline that darkens on hover.
 
 ## src/core/ui/radio.ts

@@ -276,6 +276,12 @@
     line-height: 1.5rem;
     overflow-wrap: break-word;
   }
+  /* one line of it (Markdown with `inline`, drawn in a span): the size, leading and colour of what holds it */
+  :where(&):where(span) {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
 
   /* vertical rhythm: a block is spaced from the block before it, at every depth */
   :where(&) > * + *,

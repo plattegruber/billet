@@ -199,6 +199,14 @@ export const CALLOUT_ACTION = {
   detail: "R-2294 stopped at 200,000 tokens with one step left.",
   actions: ["Raise budget", "Scrap run"],
 };
+/** A callout with no status: a notice. Not a failure, not a success, and no state of any work. */
+export const CALLOUT_NOTICE = {
+  title: "GitHub's hourly limit is used up",
+  detail: "This is the last known state. It refreshes at 14:00.",
+};
+/** A title someone wrote in Markdown, drawn as one line (`inline`): its issue references are links. */
+export const MARKDOWN_TITLE =
+  "Retry webhooks with **backoff**, as [#88](https://example.com/tower/issues/88) asks: cap at `30 s`";
 
 /** `CodeBlock` with a header and a copy button; the last line is long, so it scrolls sideways. */
 export const CODE_SAMPLE = {

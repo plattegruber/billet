@@ -39,6 +39,7 @@ import {
 import {
   CALLOUTS,
   CALLOUT_ACTION,
+  CALLOUT_NOTICE,
   CODE_INLINE,
   CODE_OUTPUT,
   CODE_SAMPLE,
@@ -60,6 +61,7 @@ import {
   ICON_NAMES,
   MARKDOWN_REPLY,
   MARKDOWN_STREAM,
+  MARKDOWN_TITLE,
   MERGE_DEFAULT,
   MERGE_OPTIONS,
   MODE_DEFAULT,
@@ -324,6 +326,17 @@ function GroupsDemo() {
 
 /* ── 04 Content ────────────────────────────────────────────────────────── */
 
+/** Content: a title written in Markdown, on one line, whose links the app opens itself (`onOpen`). */
+function MarkdownLine() {
+  const [opened, setOpened] = useState("");
+  return (
+    <>
+      <Markdown inline className="text-sm font-medium" text={MARKDOWN_TITLE} onOpen={setOpened} />
+      {opened && <span className="num text-xs text-ink-2">onOpen("{opened}")</span>}
+    </>
+  );
+}
+
 export function ContentSection() {
   return (
     <Section
@@ -344,6 +357,8 @@ export function ContentSection() {
             {CALLOUTS.map((c) => (
               <Callout key={c.status} {...c} />
             ))}
+            {/* no status: a notice, not a state */}
+            <Callout title={CALLOUT_NOTICE.title} detail={CALLOUT_NOTICE.detail} />
             {/* on a phone the buttons go under the text instead of squeezing it into a narrow column */}
             <Callout
               status={CALLOUT_ACTION.status}
@@ -409,6 +424,8 @@ export function ContentSection() {
             <div className="flex min-w-0 flex-col gap-2 border-line max-md:border-t max-md:pt-4 md:border-l md:pl-6">
               <Caption>Streaming · the text stops mid-sentence</Caption>
               <Markdown level={3} live text={MARKDOWN_STREAM} />
+              <Caption>One line · inline, its links opened by the app</Caption>
+              <MarkdownLine />
               <p className="mt-2 border-t border-line pt-3 text-xs leading-5 text-ink-3">
                 The text is untrusted and may be half-arrived: raw HTML is shown as text, and every prefix of a reply
                 draws. A link outside <span className="num text-ink-2">prose</span> takes{" "}

@@ -212,7 +212,8 @@
               value={yieldRatio}
               target={0.95}
               tone={yieldRatio < 0.93 ? "warn" : "ok"}
-              ariaLabel="Yield vs target"
+              label="Yield vs target"
+              hideLabel
             />
           </Stat>
           <Stat label="Cycle time p50" value={formatDuration(p50)} delta={-0.082} lowerIsBetter>
@@ -230,7 +231,8 @@
               tone="info"
               active={live}
               valueLabel={`${wip} / 50`}
-              ariaLabel="WIP limit"
+              label="WIP limit"
+              hideLabel
             />
           </Stat>
         </StatRow>

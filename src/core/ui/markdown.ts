@@ -1144,6 +1144,12 @@ export interface MarkdownProps {
    * like are refused whatever this says (see `safeHref`).
    */
   schemes?: readonly string[];
+  /**
+   * One line of text, for a title, an option's label or a table cell: inline syntax only (emphasis, code, links and
+   * autolinks), block syntax stays text, an image is its alt text, and line ends are spaces. The root is a `span`
+   * with no block inside it, in the size and colour of what holds it. Default false.
+   */
+  inline?: boolean;
   class?: string;
 }
 
@@ -1335,7 +1341,8 @@ function drawn(node: MdBlock, index: number, level: number, tail: boolean): VInp
  * paragraphs starting at `level`, never fixed `h1`…`h6`. Fenced code is a `codeBlock`. A text that continues one
  * drawn before (a message arriving) is read from where it last settled, and its settled blocks are the same VNodes.
  */
-export function markdown({ text, level = 3, live, schemes, class: className }: MarkdownProps): VNode {
+export function markdown({ text, level = 3, live, schemes, inline: oneLine, class: className }: MarkdownProps): VNode {
+  if (oneLine) return markdownLine(text, schemes, live, className);
   const blocks = parseGrowing(text, schemes);
   const base = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 3;
   return h(
@@ -1344,5 +1351,42 @@ export function markdown({ text, level = 3, live, schemes, class: className }: M
     blocks.map((node, i) => drawn(node, i, base, !!live && i === blocks.length - 1)),
     // nothing has arrived yet: the cursor waits where the first paragraph will be
     live && blocks.length === 0 && h("p", { key: "0:paragraph" }, cursor()),
+  );
+}
+
+/** What may stand in one line: an image becomes its alt text, a break a space. */
+function onLine(nodes: MdInline[]): MdInline[] {
+  return nodes.map((node): MdInline => {
+    switch (node.kind) {
+      case "image":
+        return { kind: "text", text: node.alt };
+      case "break":
+        return { kind: "text", text: " " };
+      case "text":
+      case "code":
+        return node;
+      default:
+        return { ...node, children: onLine(node.children) };
+    }
+  });
+}
+
+/** `markdown({ inline: true })`: the text read as one line of inline syntax, in a `span`. */
+function markdownLine(
+  text: string,
+  schemes: readonly string[] | undefined,
+  live: boolean | undefined,
+  className?: string,
+) {
+  // a line end (with the spaces around it, and the backslash of a hard break) is a space; nothing else of a block is read
+  const line =
+    typeof text === "string" ? text.replace(/\0/g, "\ufffd").replace(/[ \t]*\\?(?:\r\n?|\n)[ \t]*/g, " ") : "";
+  const nodes = line === "" ? [] : withSchemes(schemeSet(schemes), () => onLine(parseInline(line)));
+  return h(
+    "span",
+    // `prose` in a span takes the size, leading and colour of what holds it: a title stays a title
+    { "data-part": "prose", class: cn(PROSE_CLASS, className) },
+    inline(nodes),
+    caret(!!live),
   );
 }

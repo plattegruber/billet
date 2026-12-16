@@ -60,8 +60,10 @@ export interface TabProps extends ClassName<Omit<AriaTabProps, "children">> {
   children?: ReactNode;
 }
 export function Tab({ disabled, className, children, ...props }: TabProps) {
+  // keyed by its id: where React reuses a Tab with another id (two layouts that each draw a Tabs in the same place),
+  // React Aria gets a new item instead of an item whose id changed, which it refuses
   return (
-    <AriaTab {...props} isDisabled={disabled ?? props.isDisabled} className={TABS.tab(className)}>
+    <AriaTab key={props.id} {...props} isDisabled={disabled ?? props.isDisabled} className={TABS.tab(className)}>
       {children}
       <span aria-hidden className={TABS.marker} />
     </AriaTab>

@@ -55,7 +55,11 @@ export interface FactoryFloorProps {
    * change an item's `at` and it travels there. Replaces the anonymous belt crates and queue stacks.
    */
   items?: FloorItem[];
-  /** Id of one item to pick out, so the reader can follow it: drawn solid, with a pennant. */
+  /**
+   * Id of the item the app follows: the one this view is about (the current job, the run on screen). Drawn solid
+   * in signal with a pennant, and always given a place in its station's row. The reader's choice is `selected`;
+   * an item that is both needs only `selected`, unless the app also follows it.
+   */
   highlight?: string;
   /** Carts that shuttle along the aisle. They drive while any station is running. Default 0. */
   rovers?: number;
@@ -65,7 +69,12 @@ export interface FactoryFloorProps {
   unit?: number;
   /** Fill the container's width at any size, growing as well as shrinking; labels scale with the drawing. */
   fit?: boolean;
-  /** Id of the station or item the reader chose: framed in ink, and a station's label raised on a hard shadow. */
+  /**
+   * Id of the station or item the reader chose (what `onSelect` reported): framed in ink, and a station's label
+   * raised on a hard shadow. A selected item is always given a place in its station's row, like `highlight`, so
+   * passing the same id to both is unnecessary: use `highlight` for what the app follows, `selected` for the
+   * reader's choice.
+   */
   selected?: string;
   /**
    * Stations and items are buttons that report `onSelect` with their id: a station by its label (a click on the
@@ -87,18 +96,23 @@ export const FLOOR_SLOTS = 4;
 /**
  * Decide where each tracked item sits at its station. Up to `FLOOR_SLOTS` stand in a row in arrival order.
  * Beyond that the last place is a pile: its top crate carries the count of those under it (`more`) and the rest
- * are `hidden`. The highlighted item always gets a place in the row, so the one being followed is never buried.
- * Items at an unknown station are dropped.
+ * are `hidden`. The highlighted item and the selected one always get a place in the row, so neither the one being
+ * followed nor the reader's choice is ever buried; the row stays in arrival order. Items at an unknown station
+ * are dropped.
  */
-export function placeItems(items: FloorItem[], stationIds: string[], highlight?: string) {
+export function placeItems(items: FloorItem[], stationIds: string[], highlight?: string, selected?: string) {
   const queues = stationIds.map((): FloorItem[] => []);
   for (const item of items) queues[stationIds.indexOf(item.at)]?.push(item);
+  const kept = (item: FloorItem) =>
+    (highlight !== undefined && item.id === highlight) || (selected !== undefined && item.id === selected);
   return queues.flatMap((queue, station) => {
     if (queue.length <= FLOOR_SLOTS)
       return queue.map((item, slot) => ({ item, station, slot, more: 0, hidden: false }));
-    const row = queue.slice(0, FLOOR_SLOTS - 1);
-    const followed = queue.findIndex((item) => item.id === highlight);
-    if (followed >= row.length) row[row.length - 1] = queue[followed];
+    // the places in the row: the items that must not be buried, then the earliest arrivals, in arrival order
+    const places = FLOOR_SLOTS - 1;
+    const must = queue.filter(kept).slice(0, places);
+    const early = queue.filter((item) => !must.includes(item)).slice(0, places - must.length);
+    const row = queue.filter((item) => must.includes(item) || early.includes(item));
     const pile = queue.filter((item) => !row.includes(item));
     return [
       ...row.map((item, slot) => ({ item, station, slot, more: 0, hidden: false })),
@@ -184,6 +198,7 @@ export function factoryFloor({
     items ?? [],
     stations.map((s) => s.id),
     highlight,
+    selected,
   ).map(({ item, station, slot, more, hidden }): IsoLaneCrate => ({
     id: item.id,
     status: item.status,

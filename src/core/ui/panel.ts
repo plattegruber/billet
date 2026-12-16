@@ -28,7 +28,8 @@ export const PANEL = {
   header: "relative z-2 flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-3.5 py-2",
   code: "num text-[11px] text-ink-3",
   title: "label text-ink",
-  actions: "ml-auto flex items-center gap-2",
+  /** Free to shrink, so a link or a `Select` in it gives way before the header overflows. */
+  actions: "ml-auto flex min-w-0 items-center gap-2",
   body: (layout: PanelLayout = {}) =>
     cn(
       "relative z-1",

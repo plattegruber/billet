@@ -150,7 +150,8 @@ export function App() {
                     value={yieldRatio}
                     target={0.95}
                     tone={yieldRatio < 0.93 ? "warn" : "ok"}
-                    ariaLabel="Yield vs target"
+                    label="Yield vs target"
+                    hideLabel
                   />
                 </Stat>
                 <Stat
@@ -174,7 +175,8 @@ export function App() {
                     tone="info"
                     active={live}
                     valueLabel={`${wip} / 8`}
-                    ariaLabel="Work in progress against the limit"
+                    label="Work in progress against the limit"
+                    hideLabel
                   />
                 </Stat>
               </div>

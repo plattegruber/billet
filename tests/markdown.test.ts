@@ -1611,3 +1611,66 @@ describe("markdown(): a message that is arriving", () => {
       });
   });
 });
+
+/* ── one line (`inline`) ───────────────────────────────────────────────────── */
+
+describe("markdown inline: one line for a title, an option or a cell", () => {
+  const line = (text: string, props: Partial<MarkdownProps> = {}) => markdown({ text, inline: true, ...props });
+  const inner = (text: string, props: Partial<MarkdownProps> = {}) => line(text, props).children.map(show).join("");
+  const BLOCKS = ["p", "div", "ul", "ol", "li", "pre", "blockquote", "table", "hr", "h1", "h2", "h3", "img", "br"];
+
+  it("is a span holding inline syntax: emphasis, code, links and autolinks", () => {
+    const root = line("Fix **#42** in `runner.ts`, see [the issue](https://example.com/42) or <https://example.com>");
+    expect(root.tag).toBe("span");
+    expect(root.attrs["data-part"]).toBe("prose");
+    expect(root.children.map(show).join("")).toBe(
+      `Fix <strong>#42</strong> in <code>runner.ts</code>, see ${link("https://example.com/42", "the issue")} or ` +
+        link("https://example.com", "https://example.com"),
+    );
+  });
+  it("reads block syntax as text: a heading, a list, a quote, a fence and a rule stay their characters", () => {
+    const text = "# Title\n- item\n> quote\n```\ncode\n```\n---\n| a | b |";
+    const root = line(text);
+    for (const tag of BLOCKS) expect(all(root, tag), tag).toEqual([]);
+    // a fence on one line is a code span, as backticks are anywhere in a sentence
+    expect(textOf(root)).toBe("# Title - item > quote code --- | a | b |");
+    expect(all(root, "code").map(textOf)).toEqual(["code"]);
+  });
+  it("turns every line end into one space, a hard break too", () => {
+    expect(inner("one\ntwo  \nthree\\\nfour\r\nfive \n  six")).toBe("one two three four five six");
+  });
+  it("draws an image as its alt text, inside a link too", () => {
+    expect(
+      inner("![a chart](https://example.com/c.png) and [![logo](https://example.com/l.png)](https://example.com)"),
+    ).toBe(`a chart and ${link("https://example.com", "logo")}`);
+  });
+  it("is as safe as the block reader: raw HTML is text, a script link is no link, the app's schemes are kept", () => {
+    const root = line('<img src=x onerror="alert(1)"> [x](javascript:alert(1)) [run](tower://run/42)');
+    expect(all(root, "img")).toEqual([]);
+    expect(textOf(root)).toContain('<img src=x onerror="alert(1)">');
+    expect(all(root, "a")).toEqual([]);
+    expect(all(line("[run](tower://run/42)", { schemes: ["tower"] }), "a").map((a) => a.attrs.href)).toEqual([
+      "tower://run/42",
+    ]);
+    expect(all(line("[x](javascript:alert(1))", { schemes: ["javascript"] }), "a")).toEqual([]);
+  });
+  it("takes the class, and empty or missing text is an empty span", () => {
+    expect(line("Title", { class: "font-medium" }).attrs.class).toContain("font-medium");
+    expect(line("Title").attrs.class).toContain("prose");
+    for (const text of ["", undefined as unknown as string, 42 as unknown as string]) {
+      const root = line(text);
+      expect(root.tag).toBe("span");
+      expect(root.children).toEqual([]);
+    }
+  });
+  it("shows the cursor at the end while live, and nothing else of a block", () => {
+    const root = line("Thinking about **it", { live: true });
+    expect(cursors(root)).toHaveLength(1);
+    expect(root.children[root.children.length - 1]).toBe(cursors(root)[0]);
+    expect(toHtml(root)).not.toMatch(/<(p|div)\b/);
+  });
+  it("without inline, the same text is still blocks", () => {
+    expect(md("# Title\n\nText").tag).toBe("div");
+    expect(kinds("# Title\n\nText")).toEqual(["heading", "paragraph"]);
+  });
+});

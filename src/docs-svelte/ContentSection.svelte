@@ -18,6 +18,7 @@
   import {
     CALLOUTS,
     CALLOUT_ACTION,
+    CALLOUT_NOTICE,
     CODE_INLINE,
     CODE_OUTPUT,
     CODE_SAMPLE,
@@ -31,6 +32,7 @@
     ICON_NAMES,
     MARKDOWN_REPLY,
     MARKDOWN_STREAM,
+    MARKDOWN_TITLE,
     PLAN_STEPS,
     PLATE_AGENTS,
     RUN_FACTS,
@@ -42,6 +44,8 @@
 
   const ICON_SIZES = [12, 14, 16] as const;
   let reruns = $state(0);
+  // what the one-line Markdown handed the app to open
+  let opened = $state("");
 </script>
 
 <!-- A quiet caption over one sample inside a panel. -->
@@ -125,6 +129,8 @@
     <Panel code="CN-03" title="Callout">
       <div class="flex flex-col gap-2.5">
         {#each CALLOUTS as c (c.status)}<Callout {...c} />{/each}
+        <!-- no status: a notice, not a state -->
+        <Callout title={CALLOUT_NOTICE.title} detail={CALLOUT_NOTICE.detail} />
         <!-- on a phone the buttons go under the text instead of squeezing it into a narrow column -->
         <Callout
           status={CALLOUT_ACTION.status}
@@ -214,6 +220,9 @@
         <div class="flex min-w-0 flex-col gap-2 border-line max-md:border-t max-md:pt-4 md:border-l md:pl-6">
           {@render caption("Streaming · the text stops mid-sentence")}
           <Markdown level={3} live text={MARKDOWN_STREAM} />
+          {@render caption("One line · inline, its links opened by the app")}
+          <Markdown inline class="text-sm font-medium" text={MARKDOWN_TITLE} onOpen={(href) => (opened = href)} />
+          {#if opened}<span class="num text-xs text-ink-2">onOpen("{opened}")</span>{/if}
           <p class="mt-2 border-t border-line pt-3 text-xs leading-5 text-ink-3">
             The text is untrusted and may be half-arrived: raw HTML is shown as text, and every prefix of a reply draws.
             A link outside <span class="num text-ink-2">prose</span> takes

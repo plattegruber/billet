@@ -11,10 +11,15 @@ export interface ExternalLinkOptions {
   class?: string;
 }
 
-/** Classes for a text link that leaves the page, the `external` icon after its text. */
+/**
+ * Classes for a text link that leaves the page, the `external` icon after its text. It gives way in a row that is
+ * short of room (a header beside a `Select`): in prose its text wraps, and styled as chrome (`label`, on the link or
+ * around it) it stays one line and is cut short with an ellipsis.
+ */
 export const EXTERNAL_LINK = {
-  root: (className?: string) => cn(LINK_CLASS, "relative inline-flex max-w-full items-baseline gap-1", className),
-  text: "min-w-0 wrap-anywhere",
+  root: (className?: string) =>
+    cn(LINK_CLASS, "relative inline-flex max-w-full min-w-0 items-baseline gap-1", className),
+  text: "min-w-0 wrap-anywhere in-[.label]:truncate",
   icon: "shrink-0 self-center text-ink-3",
   /** The hint for screen readers. */
   hint: "sr-only",
@@ -56,4 +61,36 @@ export function isPlainClick(e: {
   defaultPrevented: boolean;
 }): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
+}
+
+export interface LinkHandlers {
+  /**
+   * Opens a link in the app's own way (Electron's `shell.openExternal`, Tauri's opener) instead of the browser:
+   * called on an ordinary click with the link's target as written, which `safeHref` already checked. Without it,
+   * links are the browser's.
+   */
+  onOpen?: (href: string) => void;
+}
+
+/**
+ * Make the links inside `root` (rendered Markdown) open through `on.onOpen`, so an app needs no click handler of
+ * its own at the document. It takes an ordinary click (`isPlainClick`) on a link inside `root` and nothing else: a
+ * click someone already cancelled, a new-tab click and a link inside the page (`#…`) stay as they are. When it opens
+ * a link it cancels the click, so a handler further out that skips `defaultPrevented` clicks does not open it again.
+ * Reads `on.onOpen` when the click happens, so a shell attaches once and keeps the handler current. Returns a
+ * cleanup function.
+ */
+export function attachLinks(root: Element, on: LinkHandlers): () => void {
+  const click = (e: Event) => {
+    const open = on.onOpen;
+    if (!open || !(e instanceof MouseEvent) || !isPlainClick(e) || !(e.target instanceof Element)) return;
+    const link = e.target.closest("a[href]");
+    if (!link || !root.contains(link)) return;
+    const href = link.getAttribute("href") ?? "";
+    if (href.startsWith("#")) return;
+    e.preventDefault();
+    open(href);
+  };
+  root.addEventListener("click", click);
+  return () => root.removeEventListener("click", click);
 }

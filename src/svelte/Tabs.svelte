@@ -18,13 +18,13 @@
   }
   let { selected = $bindable(), defaultSelected, onChange, class: className, children }: Props = $props();
   const baseId = $props.id();
-  let tabs = $state.raw<{ id: string; disabled: () => boolean }[]>([]);
+  let tabs = $state.raw<{ id: () => string; disabled: () => boolean }[]>([]);
   const initial = untrack(() => defaultSelected);
   const wanted = $derived(selected ?? initial);
   const current = $derived(
     resolveTab(
       wanted,
-      tabs.map((t) => ({ id: t.id, disabled: t.disabled() })),
+      tabs.map((t) => ({ id: t.id(), disabled: t.disabled() })),
     ),
   );
   // keep `selected` honest: it starts on a real tab, and moves on when its tab is removed or disabled
