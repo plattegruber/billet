@@ -14,9 +14,9 @@ Read AGENTS.md first: it holds the rules (tokens, status vocabulary, texture mea
   React uses `className`, `children` and `onClick`; Svelte uses `class`, snippets and `onclick`.
 - Isometric scenes take data, not children: `<IsoScene extent={[w, d, h]} label="…" parts={[isoFloor({…}), isoStation({…})]} />`.
 
-React components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, WorkOrderList, YieldGauge
+React components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CopyButton, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, ItemGroup, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, UsageList, WorkOrderList, YieldGauge
 
-Svelte components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, View, WorkOrderList, YieldGauge
+Svelte components: AgentCard, AppFrame, AttentionCard, Badge, Board, Button, Callout, Chart, Chat, ChatComposer, ChatPlan, ChatQuestion, ChatThread, Checkbox, Choice, CodeBlock, Collapsible, CopyButton, CycleStrip, DataTable, Dialog, Diff, Disclosure, Divider, EmptyState, ExternalLink, FactoryFloor, Field, Fieldset, FlowRibbon, Icon, IdentityPlate, Input, InputGroup, IsoScene, ItemGroup, Kbd, KeyValues, LoadMatrix, LogStream, Markdown, Menu, Meter, NumberTicker, Pane, Panel, Panes, Pipeline, Radio, RadioGroup, RunTape, SchemaForm, ScrollFollow, Segmented, Select, Sparkline, Stamp, Stat, StatRow, StatusLamp, Switch, Tab, TabList, TabPanel, Tabs, TaskGraph, Textarea, Texture, Timeline, Toaster, Tooltip, TrendChart, UsageList, View, WorkOrderList, YieldGauge
 
 ## src/core/charts/cycle-strip.ts
 
@@ -2116,6 +2116,21 @@ export interface BoardCard extends WorkOrder {
   href?: string;
   /** Badges under the title. */
   badges?: BoardBadge[];
+  /**
+   * What the card shows (and its accessible name reads) in place of `id`: "WO-1093" for an internal
+   * `todo:keen-brook:skr.md`. `id` stays the key, and what `onSelect`, `onMove` and `onAction` report. Default: the id.
+   */
+  reference?: string;
+  /**
+   * Small secondary buttons at the foot of the card ("Retry", "Open"). A press reports `onAction(cardId, actionId)`
+   * and neither selects, drags nor moves the card. Never a primary action: a board is a list of many.
+   */
+  actions?: BoardAction[];
+}
+
+export interface BoardAction {
+  id: string;
+  label: string;
 }
 
 export interface BoardProps {
@@ -2137,6 +2152,8 @@ export interface BoardHandlers {
   onMove?: (id: string, column: string, beforeId?: string) => void;
   /** A card was clicked or activated with Enter/Space. */
   onSelect?: (id: string) => void;
+  /** One of a card's `actions` was pressed (click, Enter or Space): the card's id and the action's id. */
+  onAction?: (cardId: string, actionId: string) => void;
 }
 ```
 
@@ -2243,6 +2260,32 @@ export interface CollapsibleOptions {
 export interface CollapsibleIds {
   title: string;
   body: string;
+}
+```
+
+## src/core/ui/copy-button.ts
+
+- `COPY_CONFIRM_MS` — How long "Copied" stays before the button reads as ready again.
+- `copyWords` — What the button says in each state: the label while ready, "Copied", "Copy failed".
+- `copyAnnouncement` — What the button's live region says: nothing while ready, so only a change is announced.
+- `copyButtonContent` — The inside of a copy button: a copy icon while ready, the `done` glyph once copied, the `failed` glyph after a failure, then the words. With `iconOnly` (the square sizes) the words are left to the button's `aria-label`.
+- `createCopy` — The copy button's controller: writes to the clipboard and reports each state to `onChange`. "Copied" lasts `ms` (default `COPY_CONFIRM_MS`); "Copy failed" stays until the next press. A press while one is still showing starts over. `write` defaults to `navigator.clipboard.writeText`; a missing clipboard (an insecure page) is a failure.
+
+```ts
+export type CopyState = Extract<Status, "idle" | "done" | "failed">;
+
+export interface CopyButtonOptions extends Omit<ButtonOptions, "pending"> {
+  /** What a press puts on the clipboard. */
+  text: string;
+  /** What the button says while ready. Default "Copy". With `size` `icon` or `icon-sm` it is the accessible name. */
+  label?: string;
+}
+
+export interface Copier {
+  /** Write `text` to the clipboard, then report "done" (back to "idle" after the delay) or "failed". */
+  copy(text: string): Promise<void>;
+  /** Stop the timer and ignore a write still in flight. Call when the button goes away. */
+  dispose(): void;
 }
 ```
 
@@ -2618,6 +2661,45 @@ export interface InputGroupPress {
 }
 ```
 
+## src/core/ui/item-group.ts
+
+- `itemGroupFold` — What a group draws: the first `limit` items while folded, all of them unfolded, and the words of the button between the two. The button only ever counts items the group was given, never `count`: it cannot show what it does not have.
+- `ITEM_GROUP` — Classes for a heading with a count over a list that folds after a few items ("Needs you: 25, three shown, Show 22 more"). The items are the app's own markup, each in an `<li>`. Unfolding moves focus to the first item it revealed (`focusRevealed`), so a keyboard or screen reader carries on reading where the new items begin, and the button (now "Show fewer") follows them; folding leaves focus on the button. With no items the group says so in one line (`empty`) rather than vanishing, so a cleared group reads as clear, not as missing.
+- `itemGroupIds` — The ids that tie the heading, the list and the fold button together, from one unique base (React `useId()`, Svelte `$props.id()`).
+- `focusRevealed` — After unfolding, move focus to the item at `index` (the first one revealed, which is `limit`). The item's `<li>` takes focus without becoming a tab stop. Does nothing if that item is not there (the app refused to unfold).
+
+```ts
+export interface ItemGroupOptions {
+  /** The number beside the heading. Default: the number of items; pass the server's total when it knows of more than it sent. */
+  count?: number;
+  /** Items shown while the group is folded. Default 3. */
+  limit?: number;
+  /** Whether every item is shown. Pass it with `onExpandedChange` to control it; leave it out and the component keeps its own state. */
+  expanded?: boolean;
+  /** Unfolded at first, then left to the reader. Ignored when `expanded` is set. Default false. */
+  defaultExpanded?: boolean;
+  /** Heading level of the title, to fit the page outline. Default 3. */
+  level?: 2 | 3 | 4 | 5;
+  /** The one line shown in place of the list when there are no items. Default "Nothing here." */
+  empty?: string;
+  class?: string;
+}
+
+export interface ItemGroupFold {
+  /** How many items, from the start, are drawn. */
+  shown: number;
+  /** How many items the fold keeps back right now (0 when unfolded). */
+  hidden: number;
+  /** What the fold button says ("Show 4 more", "Show fewer"), or null when there is nothing to fold. */
+  more: string | null;
+}
+
+export interface ItemGroupIds {
+  title: string;
+  list: string;
+}
+```
+
 ## src/core/ui/kbd.ts
 
 - `KBD_CLASS` — Classes for a keyboard key.
@@ -2890,12 +2972,17 @@ export interface PanelOptions {
 ## src/core/ui/panes.ts
 
 - `PANES` — Classes for regions side by side that each scroll on their own (chat, canvas, queue), inside a parent that gives them a height: an `AppFrame` with `scroll={false}`, a `Panel` with `fill`, a box with a height. The root is a size container; the panes sit side by side once it is `@3xl` (48rem) wide. Narrower (a phone, a small window), they stack in order with a rule between them and the whole set scrolls as one, so nothing is trapped off-screen. The `minmax(0,1fr)` rows and `min-h-0` / `min-w-0` on every level are here so no app writes them again.
+- `splitTracks` — A CSS grid track list split into its tracks; spaces inside `minmax( … )` or `[name]` stay in their track.
+- `panesColumns` — The track list once collapsed panes have left: `collapsed[i]` says whether the i-th pane is hidden. `columns` must name one track per pane; when the counts differ (a `repeat()`, a pane added), it is returned as given, since which track belongs to which pane cannot be known. Undefined columns stay undefined: equal columns need no list.
+- `attachPanes` — Keep a `Panes` grid's tracks in step with which of its panes are collapsed (`hidden`). Shells call it from an effect with the grid element and `columns`; it sets the grid's own `--panes` and follows panes as they are hidden, shown, added or removed. Returns a cleanup function.
+- `paneToggle` — Attributes for the button that hides and shows panes ("Hide side panels"), to spread on it: `aria-controls` names the panes by id, `aria-expanded` is true while they are shown. The label and the state stay with the app.
 
 ```ts
 export interface PanesOptions {
   /**
    * Column widths once the panes sit side by side, as a CSS grid track list: `"20rem minmax(0,1fr) 24rem"`. Left
    * out, the panes share the width equally. Tracks wider than the panes' box scroll sideways; nothing is cut off.
+   * Give one track per pane (no `repeat()`) and a collapsed pane's track leaves with it.
    */
   columns?: string;
   class?: string;
@@ -2904,6 +2991,11 @@ export interface PanesOptions {
 export interface PaneOptions {
   /** The pane scrolls on its own. Default true; false when its child brings its own scroller (a `ScrollFollow`) and should fill the pane. */
   scroll?: boolean;
+  /**
+   * The pane is not drawn (`hidden`) and its column leaves the grid, so the others take the room. The state is the
+   * app's; give the pane an `id` and spread `paneToggle()` on the button that hides and shows it.
+   */
+  collapsed?: boolean;
   class?: string;
 }
 ```
@@ -3313,6 +3405,36 @@ export interface ToastListProps {
 
 - `TOOLTIP_CLASS` — Classes for the tooltip bubble: ink-on-paper inverted so it reads as an annotation.
 - `describeWith` — Add `id` to an element's `aria-describedby` without disturbing what is already there (a field's hint or error). Returns a cleanup that takes out only that id.
+
+## src/core/ui/usage-list.ts
+
+- `sharePercent` — A share as a whole percentage, or undefined when there is none to draw (absent or not a number).
+- `usageList` — Usage in rows: a name, a few figures and a share of the whole on one line each, the figures lined up in columns across rows. A real `<table>` (its headers visually hidden), because a row is one thing measured several ways. At narrow widths the share's bar gives way and its percentage stays.
+
+```ts
+export interface UsageRow {
+  /** What is being counted: a model, a tool, an agent. */
+  name: string;
+  /** The row's figures, already formatted ("42", "3m 12s"), in the same order on every row. */
+  values: string[];
+  /** 0–1 share of the whole, drawn as a thin bar with the percentage beside it. */
+  share?: number;
+  /** Marks the row with a status glyph (and colours its bar). */
+  status?: Status;
+}
+
+export interface UsageListProps {
+  /** Accessible name of the list, e.g. "Usage by model today". */
+  label: string;
+  rows: UsageRow[];
+  /**
+   * What each value is ("Runs", "Time"), in the order of `values`. Read to assistive technology as column headers
+   * (visually hidden); with them, the name column is read as "Name" and the share as "Share".
+   */
+  columns?: string[];
+  class?: string;
+}
+```
 
 ## src/core/ui/work-order-list.ts
 

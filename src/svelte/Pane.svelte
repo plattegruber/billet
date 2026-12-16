@@ -9,7 +9,7 @@
     label?: string;
     children?: Snippet;
   }
-  let { label, scroll = true, class: className, children, ...rest }: Props = $props();
+  let { label, scroll = true, collapsed, class: className, children, ...rest }: Props = $props();
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -18,6 +18,7 @@
   aria-label={label}
   tabindex={scroll ? 0 : undefined}
   {...rest}
+  hidden={collapsed || rest.hidden}
   class={PANES.pane({ scroll, class: className })}
 >
   {@render children?.()}

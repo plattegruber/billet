@@ -32,12 +32,35 @@ const PULLS: Record<string, BoardCard["badges"]> = {
   ],
 };
 
-/** The board's work orders, each title a link to the order, some with a pull-request badge. */
+/** Buttons on some cards: a stuck order can be retried, one at work can be opened. */
+const PANE_ACTIONS: Record<string, BoardCard["actions"]> = {
+  "WO-1093": [{ id: "open", label: "Open" }],
+  "WO-1090": [
+    { id: "retry", label: "Retry" },
+    { id: "open", label: "Open" },
+  ],
+  "WO-1087": [{ id: "retry", label: "Retry" }],
+};
+
+/**
+ * The board's work orders, each title a link to the order, some with a pull-request badge and buttons. Each card's
+ * id is the app's internal one (`order:checkout:wo-1093`); the card shows its `reference` (`WO-1093`) instead.
+ */
 export const PANE_CARDS: BoardCard[] = BOARD_CARDS.map((c) => ({
   ...c,
+  id: `order:checkout:${c.id.toLowerCase()}`,
+  reference: c.id,
   href: `#order-${c.id.toLowerCase()}`,
   badges: PULLS[c.id],
+  actions: PANE_ACTIONS[c.id],
 }));
+
+/** What the last press of a card's button asked for, in words: "Retry WO-1087". */
+export function describeAction(cardId: string, actionId: string) {
+  const card = PANE_CARDS.find((c) => c.id === cardId);
+  const action = card?.actions?.find((a) => a.id === actionId);
+  return card && action ? `${action.label} ${card.reference}` : "";
+}
 
 /** What the reader chose on the floor, in words: a station by its label and status, an item by its title. */
 export function describeChoice(id: string, stations: FloorStation[], orders: WorkOrder[], items: FloorItem[]) {

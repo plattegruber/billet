@@ -90,6 +90,7 @@ import {
 } from "./kit-samples";
 import { Caption, Section } from "./parts";
 import { PanesDemo, SuggestDemo } from "./work-demos";
+import { CollapsiblePanesDemo } from "./fold-demos";
 
 /* ── 03 Forms ──────────────────────────────────────────────────────────── */
 
@@ -609,6 +610,9 @@ export function LayoutSection() {
         </Panel>
         <Panel code="LY-06" title="Panes · chat, canvas, queue" flush className="md:col-span-2">
           <PanesDemo />
+        </Panel>
+        <Panel code="LY-07" title="Panes · side panes that collapse" flush className="md:col-span-2">
+          <CollapsiblePanesDemo />
         </Panel>
       </div>
     </Section>

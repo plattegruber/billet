@@ -75,6 +75,7 @@ import {
 import { createTheme } from "@/core";
 import { useTheme } from "@/react";
 import { PaneBoardPanel, SelectableFloorPanel, SelectableGraphPanel } from "./select-demos";
+import { CopyButtonDemo, ItemGroupDemo, UsageListDemo } from "./fold-demos";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
 import { ChatTailSection } from "./chat-tail-section";
@@ -527,6 +528,17 @@ export function App() {
             </Panel>
             <Panel code="C-16" title="Stat row" flush className="md:col-span-2">
               <StatRowDemo />
+            </Panel>
+
+            {/* ── Round two: groups that fold, usage, copy ── */}
+            <Panel code="C-17" title="Item group · Needs you" className="md:col-span-2">
+              <ItemGroupDemo />
+            </Panel>
+            <Panel code="C-18" title="Usage list">
+              <UsageListDemo />
+            </Panel>
+            <Panel code="C-19" title="Copy button">
+              <CopyButtonDemo />
             </Panel>
           </div>
         </Section>
