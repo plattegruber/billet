@@ -55,7 +55,7 @@ export function segmentText(option: SegmentedOption): string {
 const CELL = cn(
   "label relative -ml-px inline-flex shrink-0 cursor-default items-center justify-center border border-line bg-surface whitespace-nowrap text-ink-2 transition-colors duration-150 select-none",
   "first-of-type:ml-0 first-of-type:rounded-l-sm last-of-type:rounded-r-sm",
-  "has-focus-visible:z-20 has-focus-visible:focus-ring has-disabled:opacity-45",
+  "has-focus-visible:z-20 has-focus-visible:focus-ring",
 );
 const CELL_SIZE = { sm: "h-7 px-2.5", md: "h-9 px-3" } as const;
 
@@ -70,7 +70,7 @@ export const SEGMENTED = {
   item: (size: "sm" | "md" = "md") =>
     cn(
       CELL,
-      "has-enabled:not-has-checked:hover:text-ink",
+      "has-disabled:opacity-45 has-enabled:not-has-checked:hover:text-ink",
       "has-checked:z-10 has-checked:border-ink has-checked:bg-ink has-checked:text-surface",
       "forced-colors:has-checked:underline forced-colors:has-checked:underline-offset-4",
       CELL_SIZE[size],
@@ -90,11 +90,12 @@ export const SEGMENTED = {
     cn(
       CELL,
       CELL_SIZE[size],
-      // the chevron needs less room after it than words do
-      "gap-1.5 pr-2",
+      // the chevron needs less room after it than words do; the select's own placeholder option is disabled, so
+      // whether the cell is disabled or enabled is asked of the select alone
+      "gap-1.5 pr-2 has-[select:disabled]:opacity-45",
       checked
         ? "z-10 border-ink bg-ink text-surface forced-colors:underline forced-colors:underline-offset-4"
-        : "border-line bg-surface text-ink-2 has-enabled:hover:text-ink",
+        : "border-line bg-surface text-ink-2 has-[select:enabled]:hover:text-ink",
     ),
   /** The select itself: it spans the whole cell, so a press anywhere on it opens the list. */
   select:
