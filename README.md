@@ -51,8 +51,10 @@ CI (`.github/workflows/ci.yml`) runs all of the above and fails if the generated
 
 ## Use it
 
-Billet is source you own, not a package you pin. Install it with the [shadcn CLI](https://ui.shadcn.com/docs/cli),
-one component at a time or all at once. Add the registry to your `components.json`:
+Billet is source you own, not a package you pin. When you pull a newer copy, read [CHANGELOG.md](CHANGELOG.md)
+first: its upgrade notes list what can change an app that already uses Billet. Install it with the
+[shadcn CLI](https://ui.shadcn.com/docs/cli), one component at a time or all at once. Add the registry to your
+`components.json`:
 
 ```json
 {

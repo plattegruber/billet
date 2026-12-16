@@ -1,0 +1,144 @@
+# Changelog
+
+Billet is copied into your repository (shadcn registry or a checkout), so there are no package versions yet. Entries
+are by date and by the commit on `main` they end at. Each change names the feedback item it answers (`#12`), from the
+notes written while building Works. **Upgrade notes** list what can change an app that already uses Billet; read them
+before you pull.
+
+## Unreleased: round two (Works feedback #23–#39)
+
+### Upgrade notes
+
+- **`Meter`: name it with `label`.** `ariaLabel` still works but is deprecated. For a meter whose name should not be
+  drawn (inside a `Stat`), pass `label` with `hideLabel` (#29).
+- **`Callout` without a `status`** is now a neutral notice (info icon, hairline border, read as a status). If you
+  used `status="queued"` or `"idle"` for a plain notice, drop the status (#31).
+- **A chrome-styled `ExternalLink` (`label` on it or around it) stays on one line and ends in an ellipsis** when
+  short of room, instead of wrapping. In prose it still wraps (#23).
+- **`Select`, `ExternalLink` and a `Panel`'s actions now shrink in a flex row** (`min-w-0`). Remove the
+  `min-w-0 flex-1` / `shrink-0` workarounds; check that a select you meant to stay wide still is (#23).
+- **`TaskGraph`: hovering the selected node no longer dims the rest.** Hovering any other node dims as before (#25).
+- **`FactoryFloor`: a `selected` item is never buried** in a pile, as `highlight` already wasn't. Passing the same id
+  to both is no longer needed (#24).
+- **`Panes`: the rule between panes** is drawn before every pane that follows a shown one, so a collapsed first pane
+  leaves no rule at the edge. A custom selector on the old `not-first:` rule needs updating (#37).
+- **`Board`:** a drag or touch-hold that starts on a button or form control inside a card no longer lifts the card.
+- **`Board` columns are named groups, not landmarks** (`div role="group"`, the title row a `div`, not a `section` and
+  a `header`). Two boards with the same column names can now share a page. Styles or tests that select columns by
+  `section` should use `[data-column]` (and `[data-part=column-header]` for the title row).
+
+### Added
+
+- **`ItemGroup`**: a heading with a count over a list that folds after `limit` items (default 3) behind
+  "Show N more" / "Show fewer". `count` can be the server's total. The expanded state is the shell's, or yours
+  (`expanded` + `onExpandedChange`; `bind:expanded` in Svelte). Unfolding moves focus to the first revealed item. An
+  empty group says so (`empty`) (#35).
+- **`UsageList`**: usage in rows (a name, already-formatted figures, a share bar, an optional status), as a real
+  table with visually hidden headers (`columns`). Below a narrow width the bar gives way to its percentage (#38).
+- **`CopyButton`**: copies `text`, then says "Copied" for 2 s with the done glyph, or "Copy failed" until the next
+  press, and announces the result. In the core: `createCopy`, `copyWords`, `COPY_CONFIRM_MS` (#39).
+- **`Pane collapsed`**: a collapsed pane leaves the grid and the others take its room. Spread `paneToggle({ controls,
+collapsed })` on your "Hide side panels" button for `aria-controls` and `aria-expanded`. In the core:
+  `panesColumns`, `splitTracks`, `attachPanes` (#37).
+- **Board cards:**
+  - `reference`: what the card shows and reads (`WO-1093`) in place of its `id` (`todo:keen-brook:skr.md`). The `id`
+    stays the key and what callbacks report (#28).
+  - `actions: { id, label }[]`: small secondary buttons in the card. `Board` takes `onAction(cardId, actionId)`.
+    Pressing one does not select, drag or move the card (#36).
+- **`Markdown`:**
+  - `onOpen(href)`: the app opens links itself (Electron, Tauri) without a click handler at the document. Only plain
+    clicks are taken; a click already handled (`defaultPrevented`) is left alone. In the core: `attachLinks` (#26).
+  - `inline`: one line of inline syntax (emphasis, code, links) in a `span`, with no paragraph. For titles, option
+    labels and table cells (#30).
+- **`Meter hideLabel`** (#29).
+
+### Fixed
+
+- React `Tabs` no longer crashes ("Cannot change the id of an item") when a layout with other tabs replaces it in the
+  same place; no `key` is needed. Svelte `Tabs` in the same situation showed no panel; fixed too (#27).
+- A `prose` span (inline `Markdown`) takes its size, line height and colour from what holds it, so a title stays a
+  title (#30).
+
+### Docs
+
+- README: opening links in an Electron or Tauri app (#26); a notice in "A toast or a callout" (#31).
+- Docs pages: a GitHub rate-limit notice, a one-line Markdown title whose link the app opens, an item group, a usage
+  list, a copy button, side panes that collapse, and board cards with references and actions. Both pages and the
+  demo app keep the top bar inside a 320 px screen.
+
+## 2026-12-15: round one, `f13966a` (Works feedback #1–#22)
+
+### Upgrade notes
+
+- **Scroll containers are positioned.** Every scroller in Billet (`AppFrame` regions, `Panel` bodies, `DataTable`,
+  `Dialog` body, `Tabs`, `Board`, `CodeBlock`, `Diff`, `LogStream`, Markdown tables, `ScrollFollow`, the chat plan)
+  is now `relative`, so screen-reader-only text inside it cannot make the page scroll away (#1). An absolutely
+  positioned element of yours inside one of them is now placed against the scroller.
+- **`IsoScene` frames its labels.** The viewBox grows to include every `isoLabel`, so a label near the edge is no
+  longer clipped (#4). A scene whose labels reached past the edge is drawn slightly smaller in the same box.
+- **`Board`**:
+  - It scrolls inside its own width (`@container`) and never widens its pane. Its column minimum follows the board's
+    width, not the window's (#20).
+  - The scroller is a labelled tab stop, so it can be scrolled from the keyboard.
+- **`TaskGraph` markup changes when it can be selected** (`onSelect` or a node `href`): the SVG becomes a group of
+  buttons and links. Without those props the markup is unchanged (#9).
+- **`StatusLamp`**: a lamp whose label is hidden now reads your `label`, not the bare status word.
+- **`Chat`**: `onStop` and `onAnswer` are optional. Without `onStop` a running turn shows a disabled secondary Send
+  instead of Stop (`composerState({ stop: false })`, which also returns `disabled`) (#6).
+
+### Added
+
+- **Chat without ACP** (#6):
+  - `upsertMessage` / `upsertMessages` take whole messages (`{ messageId, from, text | parts }`). They replace a
+    message in place by id, confirm the reader's own copy, and return the same state for the same input, so polling is
+    safe. See README "A chat without ACP".
+- **An extensible composer** (#7, #18):
+  - `Chat` takes `composerStart` and `composerEnd` slots and a `composerHint`; `ChatComposer` takes `hint`.
+  - New `mic` icon.
+- **`Panes` / `Pane`**: regions side by side that each scroll, stacking in order below 48rem of their own width (#8).
+- **`TaskGraph`**: `onSelect`, `selected`, and `href` per node (a native link). It answers click, Tab, Enter and
+  Space (#9).
+- **`FactoryFloor` and `IsoScene`** (#19):
+  - Stations and items can be selected (`onSelect`, `selected`).
+  - `fit` fills the container's width.
+  - `isoLabel` takes `select` and `selected`.
+  - In the core: `selectable.ts`, with `attachSelect`, `selectButton`, `selectArea` and `selectTarget`.
+- **`AttentionCard`**: status lamp, title, detail, badges, actions beside the title, and a body that opens.
+  `attentionPrimary(items)` picks the one card that holds the view's primary button (#12, #10).
+- **`Collapsible`**: a section that opens and closes with actions beside its title that stay pressable (#16).
+- **`ExternalLink`**: a link out with the external icon. It takes `schemes` for app links and `onOpen` for an app that
+  opens links itself (#13).
+- **`StatRow`**: stats with hairlines between them, 2 to 4 across by the row's own width (#14).
+- **`createTheme`**: the page's theme. It follows the system until the reader chooses, and keeps the choice under a
+  `storageKey`. Use `useTheme(theme)` in React and `themeState(theme)` in Svelte (#15).
+- **`Input suggestions`**: a list of values offered as the reader types, using the native datalist (#21).
+- **Board cards**: `href` makes the title a link; `badges` are `{ label, tone, variant, href }` (#20).
+- **`Markdown schemes`** and `safeHref(url, schemes)`: the app's own link schemes (`tower://`) are kept.
+  `javascript:`, `data:`, `file:` and the like are always refused (#2).
+- **`styles/fonts.css`**: the seven font files in one import (#5).
+- **`billet.css`** declares `@source ".."`, so Tailwind generates Billet's classes wherever the folder lives (#5).
+
+### Fixed
+
+- `Markdown` dropped links with a custom scheme (#2).
+- An `isoLabel` at the edge of a `FactoryFloor` (`layout="line"`, small `unit`) was clipped (#4).
+- Screen-reader-only text inside an unpositioned scroller could make the page scroll by itself (#1).
+
+### Docs
+
+- README:
+  - "From a checkout, in a Vite, Electron or Tauri app": the alias, `dedupe`, the two CSS imports, and when to pin
+    React's types (#5).
+  - "Your states, in six words": mapping an app's states onto the six statuses, and why needs-you work goes in a queue
+    rather than a seventh status (#11).
+  - A queue of `AttentionCard`s keeps one primary button (#10).
+  - "A toast or a callout" (#22).
+  - "A chat without ACP" (#6).
+
+### Tooling
+
+- The rule checker:
+  - Reads a hex value as a colour only where a colour is expected, so `"#431"` passes (#3).
+  - A new `scroll-anchor` rule fails a scroller that is not positioned (#1).
+- `npm run a11y` fails a page whose screen-reader-only text sits in a scroller it is not positioned against.
+- Vitest and Prettier skip `.claude/` (coding agents' worktrees).

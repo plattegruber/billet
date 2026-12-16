@@ -171,3 +171,6 @@ stand in for a member of the form.
 6. Look at it in both shells and both themes (`npm run dev`, then `/` and `/svelte.html`), and run
    `npm run a11y` (axe in a real browser, both themes). If you touched the chat, run `npm run e2e` too. New text colours must reach 4.5:1 on paper, surface and
    sunk; `tests/tokens.test.ts` checks the tokens.
+7. Add an entry to `CHANGELOG.md` under "Unreleased": what an app can now do, in the words an app author would use,
+   with the prop or function names. Anything that can change an app that already uses Billet (markup, layout, a
+   default, a renamed or deprecated prop) goes under "Upgrade notes" with what to do about it.
