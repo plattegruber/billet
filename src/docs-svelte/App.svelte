@@ -154,7 +154,7 @@
 
 <div class="tx-grain min-h-screen bg-paper text-ink">
   <header class="sticky top-0 z-20 border-b border-ink bg-paper">
-    <div class="mx-auto flex h-12 max-w-[1180px] items-center gap-4 px-5">
+    <div class="mx-auto flex min-h-12 max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-1.5">
       <span class="label text-lg font-bold tracking-[0.18em]">Billet</span>
       <Badge tone="signal">Svelte<span class="max-sm:hidden">&nbsp;shell</span></Badge>
       <a href="./" class="label text-ink-3 outline-none hover:text-ink focus-visible:focus-ring max-sm:hidden">

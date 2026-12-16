@@ -68,7 +68,7 @@ export function App() {
   return (
     <div className="tx-grain min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-20 border-b border-ink bg-paper">
-        <div className="mx-auto flex h-12 max-w-3xl items-center gap-3 px-3">
+        <div className="mx-auto flex min-h-12 max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
           <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden>
             <path
               d="M12 2 21 7v10l-9 5-9-5V7Z"

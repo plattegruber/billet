@@ -115,13 +115,13 @@ export function App() {
   return (
     <div className="tx-grain min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-20 border-b border-ink bg-paper">
-        <div className="mx-auto flex h-12 max-w-[1180px] items-center gap-4 px-5">
+        <div className="mx-auto flex min-h-12 max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-1.5">
           <a href="#top" className="flex items-center gap-2 outline-none focus-visible:focus-ring">
             <Mark />
             <span className="label text-lg font-bold tracking-[0.18em]">Billet</span>
           </a>
           {/* more links than a tablet has room for: the row scrolls sideways instead of widening the page */}
-          <nav className="relative label ml-4 hidden min-w-0 gap-3 overflow-x-auto px-1 py-2 whitespace-nowrap text-ink-3 [scrollbar-width:none] md:flex xl:gap-4">
+          <nav className="relative label ml-4 hidden min-w-0 flex-1 basis-0 gap-3 overflow-x-auto px-1 py-2 whitespace-nowrap text-ink-3 [scrollbar-width:none] md:flex xl:gap-4">
             <a href="./svelte.html" className="text-signal-ink outline-none focus-visible:focus-ring">
               Svelte →
             </a>
