@@ -241,6 +241,7 @@
         "@billet/core-chat-model",
         "@billet/core-chat-plan",
         "@billet/core-chat-thread",
+        "@billet/core-commands",
         "@billet/core-follow",
         "@billet/core-icon",
         "@billet/core-markdown",

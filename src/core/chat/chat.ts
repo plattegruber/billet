@@ -13,6 +13,7 @@ import { showMarks } from "../ui/marks";
 import type { MenuItem } from "../ui/menu";
 import { meter } from "../ui/meter";
 import { statusGlyph, statusLamp } from "../ui/status-lamp";
+import type { SlashCommand } from "../ui/commands";
 import { h, type VChild, type VNode } from "../vnode";
 import { isOpenQuestion, type ChatItem, type ChatOption, type ChatQuestion, type ChatState } from "./chat-model";
 import { planProgress } from "./chat-plan";
@@ -118,6 +119,18 @@ const amount = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
 
 const summaries = new WeakMap<ChatState, ChatSummary>();
+
+/**
+ * The commands the agent advertises (`state.commands`), as the composer lists them when the reader types "/":
+ * `Chat` offers these when the app passes no `commands` of its own. Undefined while the agent advertises none, so
+ * the box does not announce a list that cannot open. Choosing one types `/name ` into the box; sending it is
+ * sending a prompt, which is how an agent receives a command.
+ */
+export function chatCommands(state: ChatState): SlashCommand[] | undefined {
+  const advertised = Array.isArray(state.commands) ? state.commands : [];
+  if (advertised.length === 0) return undefined;
+  return advertised.map((c) => ({ id: c.name, label: c.name, detail: c.detail ?? c.hint }));
+}
 
 /**
  * Pure helper: the few facts the frame around a transcript shows, read from the state. The same state gives the

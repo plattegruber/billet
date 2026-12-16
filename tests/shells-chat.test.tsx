@@ -3199,6 +3199,33 @@ describe.each(SHELLS)("ChatComposer and Chat: commands: %s", (shell) => {
     expect(box.value).toBe("/retry ");
     expect(onCommand.mock.calls).toEqual([["retry"]]);
   });
+
+  it("without commands of the app's own, a Chat offers the ones the agent advertises; [] offers none", () => {
+    const state = {
+      ...createChatState(),
+      commands: [
+        { name: "compact", detail: "Shrink the context" },
+        { name: "review", hint: "a path to review" },
+      ],
+    };
+    const at = mountChat(shell, { state, label: "Chat", onSubmit: vi.fn() });
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    act(() => box.focus());
+    type(box, "/");
+    const list = $(at.el, "[role=listbox]");
+    expect([...list.querySelectorAll("[data-part=label]")].map(textOf)).toEqual(["/compact", "/review"]);
+    expect(textOf(list)).toContain("a path to review");
+    press("Enter");
+    expect(box.value).toBe("/compact ");
+    const none = mountChat(shell, { state, label: "Chat", onSubmit: vi.fn(), commands: [] });
+    const other = $<HTMLTextAreaElement>(none.el, "textarea");
+    act(() => other.focus());
+    type(other, "/");
+    expect(none.el.querySelector("[role=listbox]")).toBeNull();
+    // an agent that advertises nothing: the box offers no list at all
+    const quiet = mountChat(shell, { state: createChatState(), label: "Chat", onSubmit: vi.fn() });
+    expect($<HTMLTextAreaElement>(quiet.el, "textarea").hasAttribute("aria-autocomplete")).toBe(false);
+  });
 });
 
 describe.each(SHELLS)("ChatQuestion: a decision: %s", (shell) => {

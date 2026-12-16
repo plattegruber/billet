@@ -26,6 +26,15 @@ before you pull.
 - **`Board` columns are named groups, not landmarks** (`div role="group"`, the title row a `div`, not a `section` and
   a `header`). Two boards with the same column names can now share a page. Styles or tests that select columns by
   `section` should use `[data-column]` (and `[data-part=column-header]` for the title row).
+- **`Chat` lists the agent's slash commands.** When the reader types "/" in a chat whose agent advertises commands
+  (`state.commands`), the composer offers them. Pass `commands={[]}` to keep the old behaviour, or your own list.
+- **React `ChatComposer` no longer controls its textarea through React.** Billet writes `value` into the box itself
+  and keeps the caret where it was. A parent that refuses an edit (by not updating `value`) no longer reverts what is
+  in the box; correct the text by passing the value you want.
+- **Svelte `Chat` / `ChatComposer`: `draft` follows the prop.** A new `draft` replaces the text in the box; before,
+  it only set the starting text. Bind it (`bind:draft`) or leave it unchanged after mount.
+- **`ChatAnswer` has a new member, `{ type: "text", text }`** (a question's free-text answer). A `switch` over
+  `answer.type` in your code needs a case for it; TypeScript will point it out.
 
 ### Added
 
@@ -51,6 +60,26 @@ collapsed })` on your "Hide side panels" button for `aria-controls` and `aria-ex
   - `inline`: one line of inline syntax (emphasis, code, links) in a `span`, with no paragraph. For titles, option
     labels and table cells (#30).
 - **`Meter hideLabel`** (#29).
+- **A chat draft the app holds**, for dictation: `Chat` takes `draft` with `onDraftChange` (Svelte: `bind:draft`).
+  The app can write a transcript into the box while the reader types. Sending clears it through `onDraftChange("")`.
+  Without `onDraftChange`, `draft` is the starting text as before. In the core: `writeComposerText`, `caretAfter`.
+- **A decision card** (#33), built on `ChatQuestion`, so an agent's question and an app's own decision look the same:
+  - Options take `detail` (a line on what choosing it leads to; any detail stacks the options as full-width rows) and
+    `recommended` (a visible "Recommended" mark, and the primary button when the card holds the view's primary).
+  - `ask.other: { label, placeholder? }` adds a free-text answer ("Something else"), answered as
+    `{ type: "text", text }`. A blank answer is refused with a message, and focus returns to the box.
+  - `decisionQuestion({ title, detail, options, other })` makes the question an app shows on its own, and
+    `answeredQuestion(question, answer)` closes it.
+  - Over ACP a text answer is never offered (permissions have no free text) and is refused if handed one.
+- **A slash-command menu** for `Textarea`, `ChatComposer` and `Chat` (#34): `commands: { id, label, detail? }[]` and
+  `onCommand(id)`. Typing "/" lists them above the box and narrows as you type. Arrows, Home and End move through
+  the list. Enter or Tab writes `/label ` into the box and reports the command without sending. Escape closes the
+  list and keeps the text. The box keeps its textbox role and points at the list with `aria-activedescendant`. In
+  the core: `attachCommands`, `commandToken`, `filterCommands`, `commandList`; for chats, `chatCommands(state)`.
+- **`Segmented` past five** (#32):
+  - `max` keeps that many options as cells and puts the rest in a last "More" cell, a native select drawn checked when
+    the value is one of its options.
+  - An option's `count` ("25") is drawn in its own fixed-width box, so a ticking count does not move the cells.
 
 ### Fixed
 
@@ -62,8 +91,10 @@ collapsed })` on your "Hide side panels" button for `aria-controls` and `aria-ex
 ### Docs
 
 - README: opening links in an Electron or Tauri app (#26); a notice in "A toast or a callout" (#31).
+- README: "Decisions, commands, and more views than cells", and a draft the app holds in the chat sections.
 - Docs pages: a GitHub rate-limit notice, a one-line Markdown title whose link the app opens, an item group, a usage
-  list, a copy button, side panes that collapse, and board cards with references and actions. Both pages and the
+  list, a copy button, side panes that collapse, board cards with references and actions, a decision, a composer with
+  commands and dictation into its box, and a segmented control with more views than cells. Both pages and the
   demo app keep the top bar inside a 320 px screen.
 
 ## 2026-12-15: round one, `f13966a` (Works feedback #1–#22)

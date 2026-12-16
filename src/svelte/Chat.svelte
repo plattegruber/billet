@@ -10,6 +10,7 @@
     CHAT,
     chatAnnouncements,
     chatAttention,
+    chatCommands,
     chatHeader,
     chatHold,
     chatJump,
@@ -65,7 +66,10 @@
     composerEnd?: Snippet;
     /** The line under the composer, in the app's own words while it owns the state (`ChatComposer`'s `hint`). */
     composerHint?: string;
-    /** Commands offered in the composer when the reader types "/" (`ChatComposer`'s `commands`). */
+    /**
+     * Commands offered in the composer when the reader types "/" (`ChatComposer`'s `commands`). Left out: the
+     * ones the agent advertises (`chatCommands(state)`); `[]` offers none.
+     */
     commands?: SlashCommand[];
     /** A command was taken from the composer's list: its `/label ` is in the box already. */
     onCommand?: (id: string) => void;
@@ -174,7 +178,7 @@
           start={composerStart}
           end={composerEnd}
           hint={composerHint}
-          {commands}
+          commands={commands ?? chatCommands(chat)}
           {onCommand}
         />
       </div>

@@ -264,7 +264,8 @@ function otherAnswer(other: ChatOtherOption, base: string, errors: Record<string
     h("label", { key: "label", for: controlId, "data-part": "label", class: FIELD.label }, label),
     h(
       "div",
-      { key: "row", class: "flex min-w-0 items-start gap-2" },
+      // the button goes under the box when the box would be left too narrow to show what it asks for
+      { key: "row", class: "flex min-w-0 flex-wrap items-start gap-2" },
       h("input", {
         key: "text",
         type: "text",
@@ -275,7 +276,7 @@ function otherAnswer(other: ChatOtherOption, base: string, errors: Record<string
         placeholder: words(other.placeholder),
         "aria-invalid": error ? "true" : undefined,
         "aria-describedby": error ? errorId : undefined,
-        class: inputClass({ invalid: !!error, class: "min-w-0 flex-1 pointer-coarse:min-h-11" }),
+        class: inputClass({ invalid: !!error, class: "min-w-0 flex-1 basis-48 pointer-coarse:min-h-11" }),
       }),
       h(
         "button",

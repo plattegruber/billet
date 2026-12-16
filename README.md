@@ -553,9 +553,9 @@ card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answ
 
 ### What is not covered
 
-- @-mentions, and drawing the commands an agent advertises by itself: they are kept in `state.commands`; pass
-  them as `commands={state.commands.map((c) => ({ id: c.name, label: c.name, detail: c.detail }))}` to list them
-  when the reader types "/". An attachments UI (`link.send(text, attachments)` takes them; there is no picker), and audio.
+- @-mentions. (The commands an agent advertises are listed when the reader types "/": `Chat` offers
+  `chatCommands(state)` unless you pass `commands` of your own, and `commands={[]}` turns the list off.) An
+  attachments UI (`link.send(text, attachments)` takes them; there is no picker), and audio.
 - Terminal output as it streams and a subagent's own session: a tool call that has either shows a labelled
   placeholder.
 - Paging through `session/load`. A replay into an empty store is handled; paging is not.
