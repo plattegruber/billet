@@ -152,12 +152,25 @@ export interface ChatAskOption {
   intent: "allow" | "reject" | "neutral";
   /** The choice is remembered ("always"). */
   lasting?: boolean;
+  /** One line on what choosing it leads to, drawn under it. With any, the options are full-width rows. */
+  detail?: string;
+  /** The option the asker recommends: marked "Recommended", and the card's primary button when the card holds one. */
+  recommended?: boolean;
+}
+
+/** An answer in the reader's own words, beside the options. */
+export interface ChatOtherOption {
+  /** Names the text box ("Something else"). */
+  label: string;
+  placeholder?: string;
 }
 
 /** Pick one of the agent's options (a permission request). No options: it can only be dismissed. */
 export interface ChatOptionsAsk {
   type: "options";
   options: ChatAskOption[];
+  /** Also take an answer in words (`{ type: "text" }`). ACP never asks this way. */
+  other?: ChatOtherOption;
 }
 
 export interface ChatFormAsk {
@@ -204,7 +217,14 @@ export interface ChatCancelAnswer {
   type: "cancel";
 }
 
-export type ChatAnswer = ChatOptionAnswer | ChatFormAnswer | ChatAcceptAnswer | ChatDeclineAnswer | ChatCancelAnswer;
+/** For an options ask with `other`: the reader's own words, never blank. */
+export interface ChatTextAnswer {
+  type: "text";
+  text: string;
+}
+
+export type ChatAnswer =
+  ChatOptionAnswer | ChatFormAnswer | ChatAcceptAnswer | ChatDeclineAnswer | ChatCancelAnswer | ChatTextAnswer;
 
 /** How a question ended. `awaiting`: the page was opened and has not reported back; nothing is waiting on the reader. */
 export type ChatOutcome = "answered" | "declined" | "cancelled" | "withdrawn" | "awaiting";
@@ -562,6 +582,7 @@ export function answerLabel(question: Pick<ChatQuestion, "ask">, answer: ChatAns
     return clip(option?.label ?? answer.optionId);
   }
   if (answer.type === "accept") return ask.type === "url" ? ask.host : undefined;
+  if (answer.type === "text") return typeof answer.text === "string" ? clip(answer.text) || undefined : undefined;
   if (answer.type !== "form" || ask.type !== "form" || !isRecord(answer.values)) return undefined;
   const pairs: string[] = [];
   for (const field of ask.fields) {
@@ -608,14 +629,17 @@ function formFits(fields: SchemaField[], values: unknown): boolean {
 
 /**
  * Where an answer takes a question, or null when it is not an answer to that ask: an option must be one that was
- * offered, a form answer must fit the fields, a URL ask takes accept (→ `awaiting`), and a question that cannot be
- * shown can only be cancelled.
+ * offered (or words that are not blank, where the ask takes `other`), a form answer must fit the fields, a URL ask
+ * takes accept (→ `awaiting`), and a question that cannot be shown can only be cancelled.
  */
 export function answerOutcome(ask: ChatAsk, answer: ChatAnswer): ChatOutcome | null {
   if (!isRecord(answer) || !isRecord(ask)) return null;
   if (answer.type === "cancel") return "cancelled";
-  if (ask.type === "options")
+  if (ask.type === "options") {
+    if (answer.type === "text")
+      return isRecord(ask.other) && typeof answer.text === "string" && answer.text.trim() !== "" ? "answered" : null;
     return answer.type === "option" && ask.options.some((option) => option.id === answer.optionId) ? "answered" : null;
+  }
   if (ask.type === "unsupported") return null;
   if (answer.type === "decline") return "declined";
   if (ask.type === "form") return answer.type === "form" && formFits(ask.fields, answer.values) ? "answered" : null;
@@ -852,6 +876,64 @@ export function openQuestion(state: ChatState, question: ChatQuestionInput): Cha
     ...(question.turn !== undefined && { turn: question.turn }),
   };
   return { ...state, seq, items: syncTools([...settleLive(state.items), item]) };
+}
+
+/** One option of a decision, as `decisionQuestion` takes it: the intent is `neutral` unless you say otherwise. */
+export type ChatDecisionOption = Omit<ChatAskOption, "intent"> & { intent?: ChatAskOption["intent"] };
+
+/** What `decisionQuestion` takes. */
+export interface ChatDecisionInput {
+  /** Default "decision". Unique among the questions you show at once. */
+  id?: string;
+  /** The question. */
+  title: string;
+  /** A few lines of context. */
+  detail?: string;
+  /** Two to four, usually, each with a `detail` (what it leads to) and one `recommended`. */
+  options: ChatDecisionOption[];
+  /** Also take an answer in words. */
+  other?: ChatOtherOption;
+}
+
+/**
+ * Pure helper: a decision to put to the reader outside a chat, as the open question `ChatQuestion` draws (a choice
+ * card): the question, its context, the options and, with `other`, a text box for an answer in words. Answer it with
+ * `answeredQuestion`.
+ */
+export function decisionQuestion({ id = "decision", title, detail, options, other }: ChatDecisionInput): ChatQuestion {
+  return {
+    kind: "question",
+    id,
+    title,
+    ...(detail !== undefined && { detail }),
+    ask: {
+      type: "options",
+      options: (Array.isArray(options) ? options : []).map((option) => ({
+        ...option,
+        intent: option.intent ?? "neutral",
+      })),
+      ...(other !== undefined && { other }),
+    },
+    status: QUESTION_STATUS.open,
+  };
+}
+
+/**
+ * Pure helper: a question once the reader answered it, outside a store: its outcome, status, answer and the line
+ * its record shows. The same question when the answer does not fit it (`answerOutcome`) or it has ended already.
+ */
+export function answeredQuestion(question: ChatQuestion, answer: ChatAnswer): ChatQuestion {
+  if (question.outcome !== undefined) return question;
+  const outcome = answerOutcome(question.ask, answer);
+  if (outcome === null) return question;
+  const label = answerLabel(question, answer);
+  return {
+    ...question,
+    status: QUESTION_STATUS[outcome],
+    outcome,
+    answer,
+    ...(label !== undefined && { answerLabel: label }),
+  };
 }
 
 /**

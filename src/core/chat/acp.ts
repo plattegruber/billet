@@ -1066,7 +1066,8 @@ const ELICITATION_ANSWER: Record<string, (answer: Answered, ask: ChatAsk) => Acp
  * The result to send for a question that ended, or null when `answer` is not an answer to that ask.
  * `session/request_permission`: an offered option → `selected`; cancel (and a withdrawn question) → `cancelled`.
  * `elicitation/create`: a form answer → `accept` with `content`; a page → `accept` without; decline → `decline`;
- * cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled.
+ * cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled. An answer in words
+ * (`{ type: "text" }`) is never one: the protocol has no place for it, so it gives null.
  */
 export function acpAnswer(
   method: string,
@@ -1074,6 +1075,8 @@ export function acpAnswer(
   answer: ChatAnswer | ChatWithdrawn,
 ): AcpPermissionResponse | AcpElicitationResponse | null {
   if (!isRecord(answer) || !isRecord(ask) || typeof answer.type !== "string") return null;
+  // ACP has no answer in words: neither a permission nor an elicitation can carry one, whatever the ask allows
+  if (answer.type === "text") return null;
   if (answer.type !== "withdrawn" && answerOutcome(ask, answer as ChatAnswer) === null) return null;
   if (method === PERMISSION)
     return ask.type === "options" || ask.type === "unsupported"

@@ -30,7 +30,7 @@ import {
   type ChatThought,
   type ChatTool,
 } from "./chat-model";
-import { attachQuestion, chatQuestion, findQuestion } from "./chat-question";
+import { attachQuestion, chatQuestion, findQuestion, OTHER_ANSWER_KEY } from "./chat-question";
 import { chatTool, toolNeedsAttention } from "./chat-tool";
 
 /* ── classes ── */
@@ -578,7 +578,8 @@ const TYPED =
  * something happens, so its members may change, and `onOpen` / `onCopy` may come and go).
  *
  * - Questions answer (`attachQuestion`): `onAnswer`, `onInvalid`, the guard against presses nobody meant.
- * - A change in a question's form reports `onEdit(questionId, fieldKey)`.
+ * - A change in a question's form reports `onEdit(questionId, fieldKey)`; in its answer in words,
+ *   `onEdit(questionId, "other")`.
  * - With `onOpen`, a press on a link calls it with the address instead of following the link; without it the browser
  *   follows the link. Links inside the page (`#…`) are always the browser's.
  * - Copy buttons copy (`attachCopy`). With `onCopy`, the text is handed to it instead of the page's clipboard.
@@ -735,6 +736,8 @@ export function attachChat(root: HTMLElement, on: ChatHandlers): () => void {
     const id = card && root.contains(card) ? card.dataset.question : undefined;
     if (id === undefined) return;
     const ask = findQuestion(on.items(), id)?.ask;
+    // the answer in words beside a question's options has one message of its own
+    if (ask?.type === "options" && e.target.matches("[data-other]")) return on.onEdit(id, OTHER_ANSWER_KEY);
     if (ask?.type !== "form" || !Array.isArray(ask.fields)) return;
     // the fields as the card drew them: a control answers to its field's place among these
     const field = schemaFieldAt(e.target, ask.fields.filter(Boolean));

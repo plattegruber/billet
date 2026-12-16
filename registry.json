@@ -353,6 +353,7 @@
         "@billet/core",
         "@billet/core-button",
         "@billet/core-chat-model",
+        "@billet/core-field",
         "@billet/core-icon",
         "@billet/core-marks",
         "@billet/core-schema-fields",
@@ -493,6 +494,24 @@
           "path": "src/core/ui/collapsible.ts",
           "type": "registry:file",
           "target": "billet/core/ui/collapsible.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-commands",
+      "type": "registry:item",
+      "title": "core-commands",
+      "description": "Framework-free drawing and logic for commands.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-marks"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/commands.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/commands.ts"
         }
       ]
     },
@@ -1621,6 +1640,7 @@
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-collapsible",
+        "@billet/core-commands",
         "@billet/core-copy-button",
         "@billet/core-crane",
         "@billet/core-cursor",
@@ -1924,6 +1944,7 @@
         "@billet/core-chat",
         "@billet/core-chat-composer",
         "@billet/core-chat-model",
+        "@billet/core-commands",
         "@billet/react-chat-composer",
         "@billet/react-chat-plan",
         "@billet/react-chat-thread",
@@ -1947,7 +1968,9 @@
       "description": "chat-composer for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core",
         "@billet/core-chat-composer",
+        "@billet/core-commands",
         "@billet/core-icon",
         "@billet/react-input-group",
         "@billet/react-view"
@@ -2720,6 +2743,7 @@
       "description": "segmented for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-fieldset",
         "@billet/core-segmented",
         "@billet/react-view"
       ],
@@ -2901,6 +2925,7 @@
       "description": "textarea for React 19: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core-commands",
         "@billet/core-field",
         "@billet/react-view"
       ],
@@ -3140,6 +3165,7 @@
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-collapsible",
+        "@billet/core-commands",
         "@billet/core-copy-button",
         "@billet/core-crane",
         "@billet/core-cursor",
@@ -3443,6 +3469,7 @@
         "@billet/core-chat",
         "@billet/core-chat-composer",
         "@billet/core-chat-model",
+        "@billet/core-commands",
         "@billet/svelte-chat-composer",
         "@billet/svelte-chat-plan",
         "@billet/svelte-chat-thread",
@@ -3466,7 +3493,9 @@
       "description": "chat-composer for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
+        "@billet/core",
         "@billet/core-chat-composer",
+        "@billet/core-commands",
         "@billet/core-icon",
         "@billet/svelte-input-group",
         "@billet/svelte-view"
@@ -4482,7 +4511,9 @@
       "description": "textarea for Svelte 5: a thin shell over the core.",
       "dependencies": [],
       "registryDependencies": [
-        "@billet/core-field"
+        "@billet/core-commands",
+        "@billet/core-field",
+        "@billet/svelte-view"
       ],
       "files": [
         {

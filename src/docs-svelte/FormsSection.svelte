@@ -36,6 +36,7 @@
     VIEW_OPTIONS,
     WORKSPACE_CHOICES,
   } from "../docs/kit-samples";
+  import { QUEUE_DEFAULT, QUEUE_MAX, QUEUE_VIEWS } from "../docs/decide-samples";
   import Section from "./Section.svelte";
   import WorkSuggest from "./WorkSuggest.svelte";
 
@@ -109,6 +110,19 @@
           <Segmented label="View" name="{uid}-view" options={VIEW_OPTIONS} defaultValue={VIEW_DEFAULT} />
           <Segmented size="sm" label="Range" name="{uid}-range" options={RANGE_OPTIONS} defaultValue={RANGE_DEFAULT} />
           <Switch name="pause-intake">Pause intake</Switch>
+        </div>
+        <div class="flex flex-col gap-2 border-t border-line pt-4">
+          <span class="label text-ink-3">Segmented · max 3, the rest under More</span>
+          <div class="relative overflow-x-auto p-1">
+            <Segmented
+              size="sm"
+              label="Queue"
+              name="{uid}-queue"
+              options={QUEUE_VIEWS}
+              max={QUEUE_MAX}
+              defaultValue={QUEUE_DEFAULT}
+            />
+          </div>
         </div>
       </div>
     </Panel>

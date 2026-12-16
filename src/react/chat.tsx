@@ -16,6 +16,7 @@ import {
 } from "../core/chat/chat";
 import { composerLabel } from "../core/chat/chat-composer";
 import type { ChatAnswer, ChatState } from "../core/chat/chat-model";
+import type { SlashCommand } from "../core/ui/commands";
 import { ChatComposer } from "./chat-composer";
 import { ChatPlan } from "./chat-plan";
 import { ChatThread } from "./chat-thread";
@@ -33,9 +34,13 @@ export interface ChatProps {
   level?: 2 | 3 | 4 | 5;
   /** Who the agent's rows are attributed to, in place of `state.agent`. */
   agent?: { name: string };
-  /** The text the composer starts with: a draft kept from last time. */
+  /**
+   * The composer's text. With `onDraftChange` it is yours: the box shows it (write a transcript into it, and the
+   * caret stays where the reader had it), and every change comes back through `onDraftChange`. Without it, it is only
+   * the text the box starts with.
+   */
   draft?: string;
-  /** Called with the composer's text when the reader changes it, and with "" once it has been sent. */
+  /** Called with the composer's text when the reader changes it, and with "" once it has been sent. Makes `draft` the text. */
   onDraftChange?: (text: string) => void;
   /** Send this text to the agent. Return `false`, or a promise that rejects or resolves to `false`: not sent, the text stays or comes back. */
   onSubmit: (text: string) => unknown;
@@ -55,6 +60,10 @@ export interface ChatProps {
   composerEnd?: ReactNode;
   /** The line under the composer, in the app's own words while it owns the state (`ChatComposer`'s `hint`). */
   composerHint?: string;
+  /** Commands offered in the composer when the reader types "/" (`ChatComposer`'s `commands`). */
+  commands?: SlashCommand[];
+  /** A command was taken from the composer's list: its `/label ` is in the box already. */
+  onCommand?: (id: string) => void;
   className?: string;
 }
 /**
@@ -79,6 +88,8 @@ export function Chat({
   composerStart,
   composerEnd,
   composerHint,
+  commands,
+  onCommand,
   className,
 }: ChatProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -156,6 +167,7 @@ export function Chat({
               questions={summary.questions}
               label={composerLabel(who)}
               placeholder={composerLabel(who)}
+              value={onDraftChange ? (draft ?? "") : undefined}
               defaultValue={draft}
               onChange={onDraftChange}
               onSubmit={onSubmit}
@@ -163,6 +175,8 @@ export function Chat({
               start={composerStart}
               end={composerEnd}
               hint={composerHint}
+              commands={commands}
+              onCommand={onCommand}
             />
           </div>
         }

@@ -192,7 +192,8 @@ export function fitComposer(textarea: HTMLTextAreaElement): void {
  * Make a text area send on the right key. Enter sends (`onSubmit(text)`) unless Shift or Alt is held, an input
  * method is composing, the text is blank or `canSubmit()` says no; then nothing happens and the text stays. With
  * `submitOn: "mod-enter"`, and with `"auto"` where the pointer is a finger, Enter adds a line instead. Ctrl+Enter
- * and ⌘+Enter send in every mode. A held key sends once.
+ * and ⌘+Enter send in every mode. A held key sends once. An Enter whose default something before it prevented (an
+ * open command menu, `attachCommands`) is left alone.
  *
  * It never changes the value: what is sent is reported, and the text is cleared by whoever owns it
  * (`sendComposer`). It also keeps the box as tall as its text where the browser cannot (`fitComposer`). Handlers
@@ -200,7 +201,8 @@ export function fitComposer(textarea: HTMLTextAreaElement): void {
  */
 export function attachComposer(textarea: HTMLTextAreaElement, on: ComposerHandlers): () => void {
   const keydown = (e: KeyboardEvent) => {
-    if (e.key !== "Enter") return;
+    // a key something before it took (a command menu that is open) is not a send
+    if (e.key !== "Enter" || e.defaultPrevented) return;
     // an input method uses Enter to take a word; 229 is what browsers send while one is composing
     if (e.isComposing || e.keyCode === 229) return;
     if (e.shiftKey || e.altKey) return;
@@ -236,6 +238,40 @@ export function setComposerText(textarea: HTMLTextAreaElement, text: string): vo
   if (own?.set) own.set.call(textarea, text);
   else textarea.value = text;
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Pure helper: where one end of the caret goes when the text changes under it (`before` → `after`). At the end it
+ * stays at the end; where the text before it is unchanged (words added after it) it stays where it was; where the text
+ * after it is unchanged (words added before it) it keeps its distance from the end; otherwise it goes to the end.
+ */
+export function caretAfter(before: string, after: string, at: number): number {
+  const p = Math.min(Math.max(0, Number.isFinite(at) ? Math.trunc(at) : before.length), before.length);
+  if (p === before.length) return after.length;
+  if (after.startsWith(before.slice(0, p))) return p;
+  const tail = before.length - p;
+  if (after.length >= tail && after.endsWith(before.slice(p))) return after.length - tail;
+  return after.length;
+}
+
+/**
+ * Write a text the app holds into a text area, as the app's change and not the reader's: no `input` event, so whoever
+ * holds the text is not told of what it did itself. While the box has focus the caret is kept where it makes sense
+ * (`caretAfter`): a dictation added at the end leaves a reader who was at the end at the new end, and one who was in
+ * the middle where they were. The box is sized again (`fitComposer`). Does nothing when the text is already there.
+ */
+export function writeComposerText(textarea: HTMLTextAreaElement, text: string): void {
+  if (typeof text !== "string" || textarea.value === text) return;
+  const before = textarea.value;
+  const focused = textarea.ownerDocument.activeElement === textarea;
+  const { selectionStart, selectionEnd, selectionDirection } = textarea;
+  textarea.value = text;
+  if (focused) {
+    const start = caretAfter(before, text, selectionStart);
+    const end = Math.max(start, caretAfter(before, text, selectionEnd));
+    textarea.setSelectionRange(start, end, selectionDirection ?? undefined);
+  }
+  fitComposer(textarea);
 }
 
 /**

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   attachComposer,
   attachComposerButton,
@@ -6,22 +15,34 @@ import {
   composerEnterKey,
   composerHint,
   composerState,
-  fitComposer,
   isAppleKeyboard,
   isCoarsePointer,
   restoredDraft,
   sendComposer,
   setComposerText,
+  writeComposerText,
   type ComposerStateOptions,
   type ComposerSubmitOn,
 } from "../core/chat/chat-composer";
+import { cn } from "../core/cn";
+import {
+  attachCommands,
+  commandBoxAttrs,
+  commandList,
+  COMMANDS,
+  COMMANDS_CLOSED,
+  type SlashCommand,
+} from "../core/ui/commands";
 import { icon } from "../core/ui/icon";
 import { InputGroup } from "./input-group";
 import { render } from "./view";
 
 type Owned = "value" | "defaultValue" | "onChange" | "onSubmit" | "rows" | "children" | "aria-label";
 export interface ChatComposerProps extends ComposerStateOptions, Omit<ComponentProps<"textarea">, Owned> {
-  /** The text, when you hold it yourself: then `onChange` is how it changes. Leave it out and the box holds it. */
+  /**
+   * The text, when you hold it yourself: then `onChange` is how it changes. Change it and the box shows it, with the
+   * caret kept where it was while the reader is in the box. Leave it out and the box holds it.
+   */
   value?: string;
   /** The text the box starts with, when it holds the text itself. */
   defaultValue?: string;
@@ -41,6 +62,10 @@ export interface ChatComposerProps extends ComposerStateOptions, Omit<ComponentP
   end?: ReactNode;
   /** The line under the box, in the app's own words while it owns the state ("Recording · 0:12"). Leave it out: which key sends. */
   hint?: string;
+  /** Commands offered when the reader types "/" at the start or after a space: a list above the box. Enter then takes one, and does not send. */
+  commands?: SlashCommand[];
+  /** A command was taken from the list: its `/label ` is in the box already. */
+  onCommand?: (id: string) => void;
 }
 /**
  * The box a reader writes to the agent in, and the one button beside it: Send while the agent is idle, Stop while a
@@ -63,14 +88,19 @@ export function ChatComposer({
   start,
   end,
   hint,
+  commands,
+  onCommand,
   className,
   ref,
   ...props
 }: ChatComposerProps) {
   const id = useId();
+  const listId = `${id}-commands`;
+  const [menu, setMenu] = useState(COMMANDS_CLOSED);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const now = composerState({ turn, questions, stop: onStop !== undefined });
+  const offered = commands !== undefined;
   // what the pointer and the keyboard are is only known in the page
   const [coarse, setCoarse] = useState(false);
   const [apple, setApple] = useState(false);
@@ -80,10 +110,17 @@ export function ChatComposer({
   }, []);
 
   // The controllers read these when a key or the button is pressed, so they are attached once.
-  const latest = useRef({ now, onSubmit, onStop, submitOn });
-  latest.current = { now, onSubmit, onStop, submitOn };
+  const latest = useRef({ now, onSubmit, onStop, submitOn, commands, onCommand });
+  latest.current = { now, onSubmit, onStop, submitOn, commands, onCommand };
   useEffect(() => {
     const el = box.current!;
+    // first, so an Enter that takes a command is the menu's and never also a send
+    const offCommands = attachCommands(el, {
+      commands: () => latest.current.commands ?? [],
+      listId,
+      onMenu: setMenu,
+      onCommand: (picked) => latest.current.onCommand?.(picked),
+    });
     // the text is the reader's: it is written the way typing writes it, so whoever holds it hears of the change
     const send = (text: string) =>
       sendComposer(text, (sent) => latest.current.onSubmit(sent), {
@@ -103,12 +140,17 @@ export function ChatComposer({
       onStop: () => latest.current.onStop?.(),
     });
     return () => {
+      offCommands();
       offKeys();
       offButton();
     };
-  }, []);
-  // a text you changed yourself is sized again where the browser does not do it
-  useEffect(() => fitComposer(box.current!), [value]);
+  }, [listId]);
+  // The text area is never React's to write: a text you hold is written here, so the caret stays where the reader
+  // had it (React would put it at the end), and the box is sized again where the browser does not do it.
+  const [initial] = useState(() => value ?? defaultValue);
+  useLayoutEffect(() => {
+    if (value !== undefined) writeComposerText(box.current!, value);
+  }, [value]);
 
   const setRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -119,19 +161,20 @@ export function ChatComposer({
     [ref],
   );
   return (
-    <div className={CHAT_COMPOSER.root(className)}>
+    <div className={CHAT_COMPOSER.root(cn(offered && COMMANDS.anchor, className))}>
+      {offered && render(commandList({ id: listId, menu }))}
       <div className={CHAT_COMPOSER.row}>
         <InputGroup start={start} end={end} className={CHAT_COMPOSER.group}>
           <textarea
             {...props}
+            {...(offered && commandBoxAttrs(menu, listId))}
             ref={setRef}
             rows={1}
             aria-label={label}
             aria-describedby={`${id}-hint`}
             enterKeyHint={composerEnterKey(submitOn, coarse)}
             disabled={disabled}
-            value={value}
-            defaultValue={value === undefined ? defaultValue : undefined}
+            defaultValue={initial}
             onChange={(e) => onChange?.(e.target.value)}
             className={CHAT_COMPOSER.control}
           />

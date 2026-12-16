@@ -361,7 +361,7 @@ export interface AcpChatLink {
 - `foldOther` — Folds a free-text companion into its choice field as "Other", under strict conditions: the companion's key is exactly `<key>_custom` and it comes directly after `<key>`; it is a plain string with no enum, format, pattern, lengths or default; neither key is required. The folded field gets `other: { key, label, detail }` from the companion's title and description ("Other" when it has no title) and the companion is removed. Pass the schema the fields came from so the companion's own definition is checked too. The same array when nothing folds.
 - `acpElicitation` — An elicitation as a question. `form` → a form ask from `schemaFields(requestedSchema)`, with `foldOther` unless `otherField` is false; a schema with no fields is a plain confirm, and one that is not an object schema is unsupported. `url` → a url ask for an http(s) address, else unsupported. Any other mode → unsupported. The title is the schema's title, else the message; the message (when a title took its place) and the schema's description are the detail. A form with one untitled field labels that field with the message. `toolCallId` becomes `toolId` when the transcript has that tool.
 - `unfoldOther` — The `content` of an accepted form: the answered fields in the form's order, under their own keys. A field with "Other" answers under its companion key (`<key>_custom`) as well as, or instead of, its own, exactly as `readSchemaValues` returned it; blank Other text is not sent. Keys the form does not have are left out.
-- `acpAnswer` — The result to send for a question that ended, or null when `answer` is not an answer to that ask. `session/request_permission`: an offered option → `selected`; cancel (and a withdrawn question) → `cancelled`. `elicitation/create`: a form answer → `accept` with `content`; a page → `accept` without; decline → `decline`; cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled.
+- `acpAnswer` — The result to send for a question that ended, or null when `answer` is not an answer to that ask. `session/request_permission`: an offered option → `selected`; cancel (and a withdrawn question) → `cancelled`. `elicitation/create`: a form answer → `accept` with `content`; a page → `accept` without; decline → `decline`; cancel (and withdrawn) → `cancel`. A question that could not be shown can only be cancelled. An answer in words (`{ type: "text" }`) is never one: the protocol has no place for it, so it gives null.
 - `acpEnd` — How a turn ended, from what `session/prompt` gave: its result (`{ stopReason }`) or `{ error }` holding whatever the request rejected with. The five known stop reasons pass through; any other is `{ reason: "other", raw }`. An error keeps its code and message (never its `data`): -32000 reads "Sign-in required", -32002 "Session not found", a rate limit "Rate limited" (and can be sent again), and -32800 (request cancelled) is a `cancelled` stop.
 - `acpPrompt` — The content blocks of a prompt. Text and links are what every agent takes; an image is sent only when the agent said it takes images, a file's text only when it takes embedded context, and otherwise the file goes as a link by its name. What cannot be sent at all (an image the agent does not take, content with no protocol form, a part without what its kind needs) is left out: compare the length with what you passed to tell the reader.
 - `acpClientCapabilities` — The client capabilities to advertise in `initialize`: form questions, pages (unless `url` is false) and notices.
@@ -653,8 +653,10 @@ export interface AcpElicitationOptions {
 - `composerEnterKey` — The `enterkeyhint` for the text area: what a touch keyboard writes on its Enter key.
 - `composerHint` — The one line under the composer: which key sends, or the app's own `hint` while it gives one. `coarse` is `isCoarsePointer()`; read it after mount, a server cannot know it.
 - `fitComposer` — Size a text area to its text where the browser cannot (`field-sizing`): its height becomes what its text needs, and the `max-h-*` of its class still caps it. Call it after you change the value yourself; `attachComposer` calls it when the reader types. Does nothing where the browser does it, or while the text area is not laid out.
-- `attachComposer` — Make a text area send on the right key. Enter sends (`onSubmit(text)`) unless Shift or Alt is held, an input method is composing, the text is blank or `canSubmit()` says no; then nothing happens and the text stays. With `submitOn: "mod-enter"`, and with `"auto"` where the pointer is a finger, Enter adds a line instead. Ctrl+Enter and ⌘+Enter send in every mode. A held key sends once. It never changes the value: what is sent is reported, and the text is cleared by whoever owns it (`sendComposer`). It also keeps the box as tall as its text where the browser cannot (`fitComposer`). Handlers are read at each key press, so the object may change. Returns a cleanup function.
+- `attachComposer` — Make a text area send on the right key. Enter sends (`onSubmit(text)`) unless Shift or Alt is held, an input method is composing, the text is blank or `canSubmit()` says no; then nothing happens and the text stays. With `submitOn: "mod-enter"`, and with `"auto"` where the pointer is a finger, Enter adds a line instead. Ctrl+Enter and ⌘+Enter send in every mode. A held key sends once. An Enter whose default something before it prevented (an open command menu, `attachCommands`) is left alone. It never changes the value: what is sent is reported, and the text is cleared by whoever owns it (`sendComposer`). It also keeps the box as tall as its text where the browser cannot (`fitComposer`). Handlers are read at each key press, so the object may change. Returns a cleanup function.
 - `setComposerText` — Write a text area's value as the reader would have: through the element's own setter, followed by an `input` event that bubbles. A framework that watches the value (React's `onChange`, Svelte's `bind:value`) hears it, and the box is sized again. For an uncontrolled composer; a controlled one changes its own state instead.
+- `caretAfter` — Pure helper: where one end of the caret goes when the text changes under it (`before` → `after`). At the end it stays at the end; where the text before it is unchanged (words added after it) it stays where it was; where the text after it is unchanged (words added before it) it keeps its distance from the end; otherwise it goes to the end.
+- `writeComposerText` — Write a text the app holds into a text area, as the app's change and not the reader's: no `input` event, so whoever holds the text is not told of what it did itself. While the box has focus the caret is kept where it makes sense (`caretAfter`): a dictation added at the end leaves a reader who was at the end at the new end, and one who was in the middle where they were. The box is sized again (`fitComposer`). Does nothing when the text is already there.
 - `restoredDraft` — Pure helper: the draft after a send failed. The text that was not sent comes back; what the reader has typed since is kept under it.
 - `sendComposer` — Send a text and look after the draft: the one path for Enter and for the button. Blank text is not sent. The box is cleared as soon as `onSubmit` has returned, unless it returned `false` (not sent: the text stays). When it returns a promise that rejects, or resolves to `false`, the text is put back. An `onSubmit` that throws leaves the text and the error is yours. Returns whether the text was handed over.
 - `STOP_GUARD_MS` — How long after a send the same button, now "Stop", takes a press for the end of that send (ms).
@@ -796,7 +798,7 @@ export interface ChatThoughtProps {
 - `findTool` — The tool call with this protocol id, if the transcript has it.
 - `childrenOf` — The items drawn inside the tool with this generated id, in order.
 - `answerLabel` — What was chosen, as one line for the record of a settled question: the option's label; for a form the answered fields as "Label: value" joined with "; " (a one-field form gives the value alone), at most 120 characters; for a page the host. Undefined when there is nothing to say (declined, cancelled, an empty form).
-- `answerOutcome` — Where an answer takes a question, or null when it is not an answer to that ask: an option must be one that was offered, a form answer must fit the fields, a URL ask takes accept (→ `awaiting`), and a question that cannot be shown can only be cancelled.
+- `answerOutcome` — Where an answer takes a question, or null when it is not an answer to that ask: an option must be one that was offered (or words that are not blank, where the ask takes `other`), a form answer must fit the fields, a URL ask takes accept (→ `awaiting`), and a question that cannot be shown can only be cancelled.
 - `createChatState` — An empty conversation.
 - `appendChunk` — Adds one piece of streamed output. A chunk with a `messageId` continues the item of the same stream, id and parent as long as nothing else was appended after it in the same container (the two halves of one message, a thought and its answer, do not close each other); a chunk without an id continues the last item of its container when that is the same stream. Anything else starts a new item at the end; a `local` message is never continued. Adjacent text is concatenated; a thought takes text only. The item written to becomes the one live item while a turn is in flight (a user message is never live).
 - `upsertMessage` — Adds a whole message, or replaces the one with the same `messageId` (and the same stream: a thought and the answer after it may share an id) where it stands: text that grew, or was edited. The replaced item keeps its generated id and its place; a new message is appended. A reader's message that the app put in itself with `startTurn` (still `local`, with no `messageId`) is the one a `user` message with the same parts confirms: it takes the `messageId` instead of being added twice. While a turn is in flight the agent's message written to becomes the one live item, as with `appendChunk`. A new message with nothing in it, and a message that says what it already says, change nothing: the same state comes back. Messages are never removed.
@@ -804,6 +806,8 @@ export interface ChatThoughtProps {
 - `upsertTool` — Creates or patches a tool call, found by `toolCallId`. A patch changes only the fields it carries (`content` and `locations` replace) and never moves the tool. A new tool with no status is `queued`, with no kind `other`, and is titled by its name, then "Tool call", until a title arrives. A status from the agent clears a "Stopped" note.
 - `setPlan` — Replaces the plan (`null` removes it). The same state when the entries say what the plan already says.
 - `openQuestion` — Opens a question at the end of the transcript (the new item is the last one). While it is open, the tool it names and every tool that one runs inside read `blocked`.
+- `decisionQuestion` — Pure helper: a decision to put to the reader outside a chat, as the open question `ChatQuestion` draws (a choice card): the question, its context, the options and, with `other`, a text box for an answer in words. Answer it with `answeredQuestion`.
+- `answeredQuestion` — Pure helper: a question once the reader answered it, outside a store: its outcome, status, answer and the line its record shows. The same question when the answer does not fit it (`answerOutcome`) or it has ended already.
 - `settleQuestion` — Ends a question. The first settlement wins: a question that already has an outcome is left alone, except that an `awaiting` one can still end. `label` replaces the text `answerLabel` would give. Tools the question blocked go back to what the agent reported.
 - `addNotice` — Adds a line the reader should see (a turn that stopped early, something the agent reports).
 - `startTurn` — Starts a turn: `state.turn` is `running` while any turn is in flight. `parts` is what the reader sent; it is added as their message, marked `local` until the turn ends. A turn number that is already in flight changes nothing.
@@ -948,11 +952,23 @@ export interface ChatAskOption {
   intent: "allow" | "reject" | "neutral";
   /** The choice is remembered ("always"). */
   lasting?: boolean;
+  /** One line on what choosing it leads to, drawn under it. With any, the options are full-width rows. */
+  detail?: string;
+  /** The option the asker recommends: marked "Recommended", and the card's primary button when the card holds one. */
+  recommended?: boolean;
+}
+
+export interface ChatOtherOption {
+  /** Names the text box ("Something else"). */
+  label: string;
+  placeholder?: string;
 }
 
 export interface ChatOptionsAsk {
   type: "options";
   options: ChatAskOption[];
+  /** Also take an answer in words (`{ type: "text" }`). ACP never asks this way. */
+  other?: ChatOtherOption;
 }
 
 export interface ChatFormAsk {
@@ -996,7 +1012,10 @@ export interface ChatCancelAnswer {
   type: "cancel";
 }
 
-export type ChatAnswer = ChatOptionAnswer | ChatFormAnswer | ChatAcceptAnswer | ChatDeclineAnswer | ChatCancelAnswer;
+export interface ChatTextAnswer {
+  type: "text";
+  text: string;
+}
 
 export type ChatOutcome = "answered" | "declined" | "cancelled" | "withdrawn" | "awaiting";
 
@@ -1147,6 +1166,21 @@ export interface ChatMessageInput {
   /** The message as parts (text, an image, a link, a file); a thought keeps only their text. */
   parts?: ChatPart[];
 }
+
+export type ChatDecisionOption = Omit<ChatAskOption, "intent"> & { intent?: ChatAskOption["intent"] };
+
+export interface ChatDecisionInput {
+  /** Default "decision". Unique among the questions you show at once. */
+  id?: string;
+  /** The question. */
+  title: string;
+  /** A few lines of context. */
+  detail?: string;
+  /** Two to four, usually, each with a `detail` (what it leads to) and one `recommended`. */
+  options: ChatDecisionOption[];
+  /** Also take an answer in words. */
+  other?: ChatOtherOption;
+}
 ```
 
 ## src/core/chat/chat-plan.ts
@@ -1164,13 +1198,15 @@ export interface ChatPlanProps {
 
 ## src/core/chat/chat-question.ts
 
-- `primaryOption` — The option that moves the work forward, if a card has one: the first option, unless it rejects or is remembered ("always"). Order is the agent's and may lead with either; then no option is primary and order alone carries the agent's default. Returns the option's id, or null.
+- `primaryOption` — The option that moves the work forward, if a card has one: the one marked `recommended` (the first such), else the first option, unless it rejects or is remembered ("always"). Order is the agent's and may lead with either; then no option is primary and order alone carries the agent's default. Returns the option's id, or null.
+- `OTHER_ANSWER_KEY` — The key under which the text box of an answer in words reports its mistake, in `errors` and `onEdit`.
+- `OTHER_EMPTY` — What an answer in words that is blank is told.
 - `findQuestion` — The question with this id among a transcript's items: what `attachQuestion` asks its `question` handler for.
 - `chatQuestion` — One question. While it is open it is a card: "Needs you", the title, the detail, and the controls of its ask. Options are a stack of buttons in the agent's order, each as tall as its words; a form is its fields with "Send answer" and "Skip" (with no fields: "Confirm" and "Decline"); a page shows its whole address, a button that opens it, and after that waits quietly with "Open again" and "Dismiss"; anything else can only be dismissed. Once it has ended it is one line: what happened and what was chosen. The element is the same `<section data-question>` throughout, so give it a `key` and it stays in place. Nothing in it moves. The host a page card names, on its button and in its address, is read from the address itself (`ask.host` is not used), and an address a browser cannot read as http or https is never offered. Hooks for `attachQuestion`: `data-answer-option`, `data-answer-action` (with `data-href` for a page) and `form[data-question-form]`. With `tool`, the card is a section of that tool's block (pass it as `chatTool(…, { questions })`).
 - `ANSWER_GUARD_MS` — How long after an answer, or after a question's controls appeared, a press is taken for an accident (ms).
 - `shouldIgnoreAnswer` — Pure helper: whether a press on an answer control should be dropped. A second click of a double click, a held key, and anything within `ANSWER_GUARD_MS` of the last change are accidents: after an answer the next question moves up under the pointer, and a question that has just appeared has not been read.
 - `createAnswerGuard` — The guard's memory: when things last changed. `now` is the clock (default `Date.now`).
-- `attachQuestion` — Make every question card inside `root` answer, including cards drawn later (one call serves a transcript). - a press on an option reports `{ type: "option", optionId }`; on "Skip", "Not now", "Decline": `decline`; on "Dismiss": `cancel` - sending a form reads it (`readSchemaForm`, against `question(id)`'s fields): sound, it reports `{ type: "form", values }`; otherwise `onInvalid(id, errors)` and, two frames later (so the messages are drawn), focus goes to the first control with a mistake. The browser's own validation is not used - "Open … in your browser" opens the page first (`onOpen`, else a new window) and reports `accept` only once that has not failed; "Open again" only opens - presses nobody meant are dropped: the second click of a double click, a held Enter, and anything within 400 ms of an answer, of a card appearing, or of a card's controls going away (`shouldIgnoreAnswer`) Handlers are read when they are needed, so the object may change. Returns a cleanup function.
+- `attachQuestion` — Make every question card inside `root` answer, including cards drawn later (one call serves a transcript). - a press on an option reports `{ type: "option", optionId }`; on "Skip", "Not now", "Decline": `decline`; on "Dismiss": `cancel` - sending a form reads it (`readSchemaForm`, against `question(id)`'s fields): sound, it reports `{ type: "form", values }`; otherwise `onInvalid(id, errors)` and, two frames later (so the messages are drawn), focus goes to the first control with a mistake. The browser's own validation is not used - sending an answer in words (an options ask with `other`) reports `{ type: "text", text }`, trimmed; blank, it reports `onInvalid(id, { other: … })` (`OTHER_ANSWER_KEY`) and focus goes back to the box - "Open … in your browser" opens the page first (`onOpen`, else a new window) and reports `accept` only once that has not failed; "Open again" only opens - presses nobody meant are dropped: the second click of a double click, a held Enter, and anything within 400 ms of an answer, of a card appearing, or of a card's controls going away (`shouldIgnoreAnswer`) Handlers are read when they are needed, so the object may change. Returns a cleanup function.
 
 ```ts
 export interface ChatQuestionProps {
@@ -1289,7 +1325,7 @@ export interface ChatStore {
 - `chatThread` — The transcript as one list: `<ol data-chat data-part="items">`, a keyed `<li data-item="<kind>" data-id="<id>">` per top-level item. It has no role, no tab stop and is not a live region: the scroll container around it is the one named, focusable thing, and what happens is announced by `attachAnnouncer`. - An item with a `parentId` stands inside that tool; one whose parent is missing stands at the top level. - A question that names a tool is drawn in the block of the outermost tool around it, after the evidence and never inside a `<details>`; any other question has its own row. Only the oldest open question is `primary`. - The agent's name (`data-item="author"`) stands before its first row after the reader's message, and at the start. - While `turn` is `running` and nothing else shows work (no live text, no running tool) and nothing waits on the reader, a last row `data-item="activity"` holds the cursor. With no items and no turn: the `empty` state. - With a `cache`, a row whose item and surroundings did not change is the identical VNode as last time, the same props give the identical root, and rows that arrive after the first call enter once (`animate-enter`): a few at a time, in the transcript that was there (`chatContinues`). Another transcript in its place is drawn from nothing.
 - `questionControl` — The first thing in a question card that takes focus: its first field, or its first button. Null when it has none.
 - `questionCard` — The card of a question inside `root`, open or ended. Ids are compared as text, so any id is safe to ask for.
-- `attachChat` — Make a transcript drawn by `chatThread` work. One call serves everything inside `root`, including what is drawn later, and survives the transcript being drawn again; attach it once and keep the handlers object (it is read when something happens, so its members may change, and `onOpen` / `onCopy` may come and go). - Questions answer (`attachQuestion`): `onAnswer`, `onInvalid`, the guard against presses nobody meant. - A change in a question's form reports `onEdit(questionId, fieldKey)`. - With `onOpen`, a press on a link calls it with the address instead of following the link; without it the browser follows the link. Links inside the page (`#…`) are always the browser's. - Copy buttons copy (`attachCopy`). With `onCopy`, the text is handed to it instead of the page's clipboard. - "Show all" (`[data-expand]`) reports `onExpand(itemId)`. - Focus is never left on nothing. After the reader answers from inside a card, it goes to the first control of the next open question, else to the `composer`, else to the line the question left behind (where the pointer is a finger, a field or the composer is passed over: focus there would raise the keyboard). When the card that holds focus ends some other way (the agent withdrew it, the turn ended), focus goes to that line. When "Show all" goes away under it, focus goes to the row it opened from. Focus is never moved because a question appeared, and never while it is somewhere else. Returns a cleanup function.
+- `attachChat` — Make a transcript drawn by `chatThread` work. One call serves everything inside `root`, including what is drawn later, and survives the transcript being drawn again; attach it once and keep the handlers object (it is read when something happens, so its members may change, and `onOpen` / `onCopy` may come and go). - Questions answer (`attachQuestion`): `onAnswer`, `onInvalid`, the guard against presses nobody meant. - A change in a question's form reports `onEdit(questionId, fieldKey)`; in its answer in words, `onEdit(questionId, "other")`. - With `onOpen`, a press on a link calls it with the address instead of following the link; without it the browser follows the link. Links inside the page (`#…`) are always the browser's. - Copy buttons copy (`attachCopy`). With `onCopy`, the text is handed to it instead of the page's clipboard. - "Show all" (`[data-expand]`) reports `onExpand(itemId)`. - Focus is never left on nothing. After the reader answers from inside a card, it goes to the first control of the next open question, else to the `composer`, else to the line the question left behind (where the pointer is a finger, a field or the composer is passed over: focus there would raise the keyboard). When the card that holds focus ends some other way (the agent withdrew it, the turn ended), focus goes to that line. When "Show all" goes away under it, focus goes to the row it opened from. Focus is never moved because a question appeared, and never while it is somewhere else. Returns a cleanup function.
 - `withErrors` — Pure helper: `errors` with one question's messages replaced (what `onInvalid` reported). No messages: the question is left out.
 - `withoutError` — Pure helper: `errors` without the message of one field (the reader changed it: `onEdit`). The same object when there was none.
 - `openErrors` — Pure helper: `errors` of the questions that are still open. The same object when every one of them is.
@@ -2279,6 +2315,66 @@ export interface CollapsibleIds {
 }
 ```
 
+## src/core/ui/commands.ts
+
+- `commandToken` — Pure helper: the command being typed at the caret, or null. It is a "/" at the start of the text or after whitespace, with no whitespace between it and the caret. "a/b" and "https://…" are not commands; "/re" and "run /re" are.
+- `filterCommands` — Pure helper: the commands that match what was typed, case aside: those whose label starts with it first, then those that contain it, each in the order given. Nothing typed: all of them. An id is listed once.
+- `applyCommand` — Pure helper: the text once a command is taken: the word that was being typed becomes `/label` and a space, and the caret stands after the space. A space that was there already is used, not doubled.
+- `COMMANDS_CLOSED` — A menu that is not open.
+- `commandOptionId` — The id of option `n` of the list with this id.
+- `commandBoxAttrs` — The attributes of the text box: it lists as you type (`aria-autocomplete`), opens a listbox (`aria-haspopup`), and while the list is open points at it and at the option Enter would take. Spread them on the `<textarea>`. A text area has the role `textbox`, which takes neither the role `combobox` nor `aria-expanded`: the list being there (`aria-controls`) and the count said in `commandList`'s status are what tell that it is open.
+- `COMMANDS` — Classes for the list and the box it stands over.
+- `commandList` — The list of commands, above the box, and a status line for screen readers ("3 commands"). Render it always, next to the text box and inside `COMMANDS.anchor`: while the menu is closed it is the status alone, so the status is in the page before it speaks. Options carry `data-command` (the command's id): a press on one takes it.
+- `attachCommands` — Make a text box offer commands. While a command is being typed (`commandToken` at the caret) and some match (`filterCommands`), the menu is open: ArrowDown and ArrowUp move through it (and wrap), Enter and Tab take the option, Escape closes it and leaves the text as it is (it opens again when the reader types). Taking one writes `/label ` in place of the word (`applyCommand`), as typing would, and calls `onCommand(id)`. A press on an option takes it without taking focus from the box. While the menu is open these keys are the menu's alone: Enter does not also send, nor Escape close a dialog around it. Attach it before anything else that listens for Enter on the box (a composer): such a listener should leave a key whose default was prevented. Handlers are read when something happens, so the object may change. Returns a cleanup function.
+
+```ts
+export interface SlashCommand {
+  /** What `onCommand` reports. */
+  id: string;
+  /** What is typed after the "/": one word ("retry", "plan"). */
+  label: string;
+  /** One line on what it does. */
+  detail?: string;
+}
+
+export interface CommandToken {
+  /** The index of the "/". */
+  start: number;
+  /** The index just past the word the caret is in (what a chosen command replaces). */
+  end: number;
+  /** What stands between the "/" and the caret. */
+  query: string;
+}
+
+export interface CommandMenu {
+  open: boolean;
+  /** The commands listed, in order. */
+  matches: SlashCommand[];
+  /** The index of the one Enter would take. */
+  active: number;
+}
+
+export interface CommandListProps {
+  /** The id of the listbox: unique in the page (React `useId()`, Svelte `$props.id()`), the one given to `attachCommands`. */
+  id: string;
+  menu: CommandMenu;
+  /** The list's accessible name. Default "Commands". */
+  label?: string;
+  class?: string;
+}
+
+export interface CommandHandlers {
+  /** The commands offered now. Read when something happens, so it may change. */
+  commands(): readonly SlashCommand[];
+  /** The id of the list (`commandList`'s `id`): a press inside it takes the option pressed. */
+  listId: string;
+  /** What to draw: keep it and render `commandList` and `commandBoxAttrs` from it. Told only when it changes. */
+  onMenu(menu: CommandMenu): void;
+  /** A command was taken: its word is in the box already. */
+  onCommand?(id: string): void;
+}
+```
+
 ## src/core/ui/copy-button.ts
 
 - `COPY_CONFIRM_MS` — How long "Copied" stays before the button reads as ready again.
@@ -3240,6 +3336,9 @@ export interface SchemaFormProps {
 
 ## src/core/ui/segmented.ts
 
+- `SEGMENTED_MORE` — What the last cell says while the value is not one of the options it holds.
+- `splitSegments` — Pure helper: which options are cells (`shown`) and which go into the "More" select (`more`). With no `max`, or no more options than `max`, every option is a cell; a `max` under 1 counts as 1.
+- `segmentText` — An option's name as one line of text, count included ("Needs you · 25"): what an `<option>` of the select shows.
 - `SEGMENTED` — Classes for a segmented control: native radios in a `<fieldset>`, drawn as joined hairline cells. The chosen cell is inverted, ink with surface text, so the whole cell changes shape and colour is not the only signal. A forced-colours mode repaints every cell alike, so there the chosen one is underlined.
 
 ```ts
@@ -3247,6 +3346,8 @@ export interface SegmentedOption {
   /** What the form submits and `onChange` reports. */
   value: string;
   label: string;
+  /** A count shown after the label ("25"), already formatted: in tabular figures, so a ticking count keeps the cell's width. */
+  count?: string;
   disabled?: boolean;
 }
 
@@ -3259,6 +3360,11 @@ export interface SegmentedOptions {
   /** The chosen value. Leave it out and the control keeps its own state, starting from `defaultValue`. */
   value?: string;
   defaultValue?: string;
+  /**
+   * How many options are cells. The rest go into one last cell, a native select ("More", then the rest), which shows
+   * the chosen option's name and is drawn chosen while the value is one of them. Leave it out: every option is a cell.
+   */
+  max?: number;
   size?: "sm" | "md";
   /** Disables every cell, natively. */
   disabled?: boolean;

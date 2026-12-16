@@ -79,6 +79,7 @@ import { CopyButtonDemo, ItemGroupDemo, UsageListDemo } from "./fold-demos";
 import { ORDER_ACTIONS, RUN_COLUMNS, RUN_ROWS, STATIONS } from "./basics";
 import { ChatSection } from "./chat-section";
 import { ChatTailSection } from "./chat-tail-section";
+import { DecideSection } from "./decide-section";
 import { ContentSection, FormsSection, LayoutSection } from "./kit-sections";
 import { Section } from "./parts";
 import { AttentionQueueDemo, CollapsibleDemo, StatRowDemo, WorkspaceCardDemo } from "./work-demos";
@@ -550,6 +551,7 @@ export function App() {
         <LayoutSection />
         <ChatSection />
         <ChatTailSection />
+        <DecideSection />
 
         {/* ── Charts ── */}
         <Section

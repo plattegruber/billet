@@ -90,6 +90,7 @@ import {
   modeItems,
   modeLabel,
 } from "./kit-samples";
+import { QUEUE_DEFAULT, QUEUE_MAX, QUEUE_VIEWS } from "./decide-samples";
 import { Caption, Section } from "./parts";
 import { PanesDemo, SuggestDemo } from "./work-demos";
 import { CollapsiblePanesDemo } from "./fold-demos";
@@ -188,6 +189,19 @@ function ChoicesDemo() {
         <Segmented label="View" name={`${id}-view`} options={VIEW_OPTIONS} defaultValue={VIEW_DEFAULT} />
         <Segmented size="sm" label="Range" name={`${id}-range`} options={RANGE_OPTIONS} defaultValue={RANGE_DEFAULT} />
         <Switch name="pause-intake">Pause intake</Switch>
+      </div>
+      <div className="flex flex-col gap-2 border-t border-line pt-4">
+        <Caption>Segmented · max 3, the rest under More</Caption>
+        <div className="relative overflow-x-auto p-1">
+          <Segmented
+            size="sm"
+            label="Queue"
+            name={`${id}-queue`}
+            options={QUEUE_VIEWS}
+            max={QUEUE_MAX}
+            defaultValue={QUEUE_DEFAULT}
+          />
+        </div>
       </div>
     </div>
   );

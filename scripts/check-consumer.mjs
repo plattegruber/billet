@@ -68,6 +68,9 @@ const TARGETS = [
   { name: "react-copy-button", check: "tsc" },
   { name: "svelte-copy-button", check: "svelte-check" },
   { name: "svelte-panes", check: "svelte-check" },
+  // package G: a text area with commands, and a composer that takes them
+  { name: "svelte-textarea", check: "svelte-check" },
+  { name: "react-chat-composer", check: "tsc" },
 ];
 
 rmSync(out, { recursive: true, force: true });

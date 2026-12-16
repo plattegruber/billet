@@ -129,6 +129,7 @@ function report(error: unknown): void {
 /** The reader's answer as the store keeps it: its own copy, holding only what an answer has. */
 function ownAnswer(answer: ChatAnswer): ChatAnswer {
   if (answer.type === "option") return { type: "option", optionId: answer.optionId };
+  if (answer.type === "text") return { type: "text", text: answer.text };
   if (answer.type !== "form") return { type: answer.type };
   const values = Object.entries(answer.values).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]);
   return { type: "form", values: Object.fromEntries(values) };

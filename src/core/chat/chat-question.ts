@@ -6,13 +6,22 @@
  */
 import { cn } from "../cn";
 import { buttonClass } from "../ui/button";
+import { FIELD, inputClass } from "../ui/field";
 import { icon, type IconName } from "../ui/icon";
 import { showMarks } from "../ui/marks";
 import type { SchemaField } from "../ui/schema-fields";
 import { firstInvalid, readSchemaForm, schemaForm } from "../ui/schema-form";
 import { statusLamp } from "../ui/status-lamp";
 import { h, type VNode } from "../vnode";
-import type { ChatAnswer, ChatAskOption, ChatItem, ChatOutcome, ChatQuestion, ChatTool } from "./chat-model";
+import type {
+  ChatAnswer,
+  ChatAskOption,
+  ChatItem,
+  ChatOtherOption,
+  ChatOutcome,
+  ChatQuestion,
+  ChatTool,
+} from "./chat-model";
 import { TOOL_ICON } from "./tool-icon";
 
 /* ── tables ── */
@@ -70,25 +79,40 @@ const TARGET = "shrink-0 pointer-coarse:min-h-11";
 const WRAPPING =
   "h-auto min-h-9 max-w-full items-start justify-start py-1.75 text-left whitespace-normal pointer-coarse:min-h-11 pointer-coarse:py-2.75";
 
+/** The mark on a recommended option: a small stamp in the button's own ink, so it reads on a primary one too. */
+const RECOMMENDED = "label mt-0.5 shrink-0 rounded-xs border border-current px-1 py-px text-[10px] leading-3";
+/** The line of consequence under an option. */
+const OPTION_DETAIL = "pl-2 text-xs leading-5 text-ink-2";
+
 /* ── small tools ── */
 
 /** Words from the agent, as the card shows them: a mark that would reorder the letters is written out, not obeyed. */
 const words = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? showMarks(value) : undefined;
 const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value.filter(Boolean) : []);
+const isRecord = <T extends object>(value: T | undefined | null): value is T =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 const intentOf = (option: ChatAskOption | undefined): Intent =>
   option && Object.hasOwn(INTENT_ICON, option.intent) ? option.intent : "neutral";
 
 /**
- * The option that moves the work forward, if a card has one: the first option, unless it rejects or is remembered
- * ("always"). Order is the agent's and may lead with either; then no option is primary and order alone carries the
- * agent's default. Returns the option's id, or null.
+ * The option that moves the work forward, if a card has one: the one marked `recommended` (the first such), else the
+ * first option, unless it rejects or is remembered ("always"). Order is the agent's and may lead with either; then
+ * no option is primary and order alone carries the agent's default. Returns the option's id, or null.
  */
 export function primaryOption(options: ChatAskOption[]): string | null {
-  const first = Array.isArray(options) ? options[0] : undefined;
+  const all = Array.isArray(options) ? options.filter(Boolean) : [];
+  const recommended = all.find((option) => option.recommended === true && typeof option.id === "string");
+  if (recommended) return recommended.id;
+  const first = all[0];
   if (!first || typeof first.id !== "string") return null;
   return intentOf(first) !== "reject" && first.lasting !== true ? first.id : null;
 }
+
+/** The key under which the text box of an answer in words reports its mistake, in `errors` and `onEdit`. */
+export const OTHER_ANSWER_KEY = "other";
+/** What an answer in words that is blank is told. */
+export const OTHER_EMPTY = "Write an answer, or choose one of the options.";
 
 /** The question with this id among a transcript's items: what `attachQuestion` asks its `question` handler for. */
 export function findQuestion(items: ChatItem[], id: string): ChatQuestion | undefined {
@@ -151,9 +175,22 @@ interface ActionProps {
   /** Said after the name, for screen readers only. */
   note?: string;
   trailing?: IconName;
+  /** Marked "Recommended", in words that are part of its name. */
+  recommended?: boolean;
 }
 
-function action({ key, label, variant, attrs, icon: name, wrap, class: className, note, trailing }: ActionProps) {
+function action({
+  key,
+  label,
+  variant,
+  attrs,
+  icon: name,
+  wrap,
+  class: className,
+  note,
+  trailing,
+  recommended,
+}: ActionProps) {
   const lead =
     name === null
       ? h("span", { key: "gap", "aria-hidden": "true", class: "size-3 shrink-0" })
@@ -163,6 +200,14 @@ function action({ key, label, variant, attrs, icon: name, wrap, class: className
     { key, type: "button", ...attrs, class: buttonClass({ variant, class: cn(wrap ? WRAPPING : TARGET, className) }) },
     lead,
     wrap ? h("span", { key: "name", class: "min-w-0 flex-1 wrap-anywhere" }, label) : label,
+    recommended === true &&
+      h(
+        "span",
+        { key: "recommended", "data-part": "recommended", class: RECOMMENDED },
+        // read as part of the name, after a pause: "Drop them, recommended"
+        h("span", { class: "sr-only" }, ", "),
+        "Recommended",
+      ),
     trailing !== undefined && { ...icon({ name: trailing, class: "mt-1" }), key: "trailing" },
     note !== undefined && h("span", { key: "note", class: "sr-only" }, note),
   );
@@ -194,6 +239,51 @@ function about(tool: ChatTool, title: string): VNode | false {
     { key: "tool", "data-part": "tool", class: "flex min-w-0 items-start gap-2 text-xs leading-5 text-ink-2" },
     Object.hasOwn(TOOL_ICON, kind) && icon({ name: TOOL_ICON[kind], class: "mt-1 text-ink-3" }),
     h("span", { class: cn("min-w-0", WORDS, kind === "execute" && "num") }, named),
+  );
+}
+
+/**
+ * The answer in words under the options: a labelled text box and its own send button, in a form the controller reads.
+ * Enter sends it. Its mistake (a blank answer) is drawn under it and describes it.
+ */
+function otherAnswer(other: ChatOtherOption, base: string, errors: Record<string, string> | undefined): VNode {
+  const label = words(other.label) ?? "Other";
+  const found: unknown = errors && Object.hasOwn(errors, OTHER_ANSWER_KEY) ? errors[OTHER_ANSWER_KEY] : undefined;
+  const error = typeof found === "string" && found !== "" ? found : undefined;
+  const controlId = `${base}-text`;
+  const errorId = `${base}-error`;
+  return h(
+    "form",
+    {
+      key: "other",
+      "data-question-form": "",
+      "data-part": "other",
+      novalidate: true,
+      class: cn(FIELD.root(), "mt-3"),
+    },
+    h("label", { key: "label", for: controlId, "data-part": "label", class: FIELD.label }, label),
+    h(
+      "div",
+      { key: "row", class: "flex min-w-0 items-start gap-2" },
+      h("input", {
+        key: "text",
+        type: "text",
+        id: controlId,
+        name: controlId,
+        "data-other": "",
+        autocomplete: "off",
+        placeholder: words(other.placeholder),
+        "aria-invalid": error ? "true" : undefined,
+        "aria-describedby": error ? errorId : undefined,
+        class: inputClass({ invalid: !!error, class: "min-w-0 flex-1 pointer-coarse:min-h-11" }),
+      }),
+      h(
+        "button",
+        { key: "submit", type: "submit", class: buttonClass({ variant: "secondary", class: TARGET }) },
+        "Send answer",
+      ),
+    ),
+    error !== undefined && h("p", { key: "error", id: errorId, "data-part": "error", class: FIELD.error }, error),
   );
 }
 
@@ -328,28 +418,49 @@ export function chatQuestion({
     );
   } else if (ask?.type === "options") {
     const options = list(ask.options);
-    const first = primary === true ? primaryOption(options) : null;
+    const pick = primary === true ? primaryOption(options) : null;
+    // one button is primary: the first that carries the id, if ids repeat
+    const leadAt = pick === null ? -1 : options.findIndex((option) => option.id === pick);
     // a stack where no option has an icon needs no room for one
     const marked = options.some((option) => INTENT_ICON[intentOf(option)] !== null);
+    // with a line of consequence under any option, each option is a row: its button, then its line
+    const rows = options.some((option) => words(option.detail) !== undefined);
+    const other = isRecord(ask.other) ? ask.other : undefined;
+    const button = (option: ChatAskOption, n: number, describedBy?: string) =>
+      action({
+        // ids are the agent's: the place in the list keeps two that are alike apart
+        key: rows ? "button" : `${n}:${option.id}`,
+        label: words(option.label) ?? String(option.id),
+        variant: n === leadAt ? "primary" : "secondary",
+        icon: INTENT_ICON[intentOf(option)] ?? (marked ? null : undefined),
+        wrap: true,
+        class: "w-full",
+        attrs: {
+          "data-answer-option": String(option.id),
+          ...(describedBy !== undefined && { "aria-describedby": describedBy }),
+        },
+        ...(option.lasting === true && { trailing: "refresh" as const, note: " (remembered)" }),
+        recommended: option.recommended === true,
+      });
     body.push(
-      options.length === 0
+      options.length === 0 && !other
         ? actions([dismiss])
         : actions(
-            options.map((option, n) =>
-              action({
-                // ids are the agent's: the place in the list keeps two that are alike apart
-                key: `${n}:${option.id}`,
-                label: words(option.label) ?? String(option.id),
-                variant: n === 0 && option.id === first ? "primary" : "secondary",
-                icon: INTENT_ICON[intentOf(option)] ?? (marked ? null : undefined),
-                wrap: true,
-                class: "w-full",
-                attrs: { "data-answer-option": String(option.id) },
-                ...(option.lasting === true && { trailing: "refresh" as const, note: " (remembered)" }),
-              }),
-            ),
+            options.map((option, n) => {
+              const detail = rows ? words(option.detail) : undefined;
+              if (!rows) return button(option, n);
+              const lineId = detail === undefined ? undefined : `${idPrefix}-${id}-o${n}`;
+              return h(
+                "div",
+                { key: `${n}:${option.id}`, "data-part": "option", class: "flex min-w-0 flex-col gap-1" },
+                button(option, n, lineId),
+                detail !== undefined &&
+                  h("p", { key: "detail", id: lineId, "data-part": "detail", class: cn(OPTION_DETAIL, WORDS) }, detail),
+              );
+            }),
             true,
           ),
+      other !== undefined && otherAnswer(other, `${idPrefix}-${id}-other`, errors),
     );
   } else if (ask?.type === "form") {
     const fields = list(ask.fields);
@@ -527,6 +638,8 @@ const taken = new WeakSet<Event>();
  * - sending a form reads it (`readSchemaForm`, against `question(id)`'s fields): sound, it reports `{ type: "form",
  *   values }`; otherwise `onInvalid(id, errors)` and, two frames later (so the messages are drawn), focus goes to the
  *   first control with a mistake. The browser's own validation is not used
+ * - sending an answer in words (an options ask with `other`) reports `{ type: "text", text }`, trimmed; blank, it
+ *   reports `onInvalid(id, { other: … })` (`OTHER_ANSWER_KEY`) and focus goes back to the box
  * - "Open … in your browser" opens the page first (`onOpen`, else a new window) and reports `accept` only once that
  *   has not failed; "Open again" only opens
  * - presses nobody meant are dropped: the second click of a double click, a held Enter, and anything within 400 ms
@@ -617,6 +730,15 @@ export function attachQuestion(root: HTMLElement, on: QuestionHandlers): () => v
     if (guard.ignore({})) return;
     const id = card.dataset.question!;
     const asked = on.question(id);
+    // an answer in words, beside the options: anything but blank is an answer
+    if (asked?.ask?.type === "options" && form.matches("[data-part=other]")) {
+      const box = form.querySelector<HTMLInputElement>("[data-other]");
+      const text = box?.value.trim() ?? "";
+      if (text !== "") return answer(id, { type: "text", text });
+      on.onInvalid?.(id, { [OTHER_ANSWER_KEY]: OTHER_EMPTY });
+      frame(() => frame(() => void (live && box?.isConnected && box.focus())));
+      return;
+    }
     // the fields as the card drew them: a control answers to its field's place among these
     const fields: SchemaField[] | undefined =
       asked?.ask?.type === "form" && Array.isArray(asked.ask.fields) ? list(asked.ask.fields) : undefined;
