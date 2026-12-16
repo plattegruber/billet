@@ -77,3 +77,8 @@ export { default as Collapsible } from "./Collapsible.svelte";
 export { default as AttentionCard } from "./AttentionCard.svelte";
 export { default as ExternalLink } from "./ExternalLink.svelte";
 export { default as StatRow } from "./StatRow.svelte";
+
+// Round two, lists and copy: a group that folds, a usage table, a copy button
+export { default as ItemGroup } from "./ItemGroup.svelte";
+export { default as UsageList } from "./UsageList.svelte";
+export { default as CopyButton } from "./CopyButton.svelte";

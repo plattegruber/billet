@@ -42,6 +42,7 @@
   } from "../docs/kit-samples";
   import Section from "./Section.svelte";
   import WorkPanes from "./WorkPanes.svelte";
+  import FoldPanes from "./FoldPanes.svelte";
 
   let { code }: { code: string } = $props();
 
@@ -232,5 +233,6 @@
       </p>
     </Panel>
     <Panel code="LY-06" title="Panes · chat, canvas, queue" flush class="md:col-span-2"><WorkPanes /></Panel>
+    <Panel code="LY-07" title="Panes · side panes that collapse" flush class="md:col-span-2"><FoldPanes /></Panel>
   </div>
 </Section>

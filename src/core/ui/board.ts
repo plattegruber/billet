@@ -5,6 +5,7 @@
 import { cn } from "../cn";
 import { STATUS_META, TONE_TEXT, type Tone } from "../status";
 import { badgeClass, badgeTextClass, type BadgeOptions } from "./badge";
+import { buttonClass } from "./button";
 import { identityPlate } from "./identity-plate";
 import { LINK_CLASS } from "./prose";
 import { statusGlyph } from "./status-lamp";
@@ -37,6 +38,22 @@ export interface BoardCard extends WorkOrder {
   href?: string;
   /** Badges under the title. */
   badges?: BoardBadge[];
+  /**
+   * What the card shows (and its accessible name reads) in place of `id`: "WO-1093" for an internal
+   * `todo:keen-brook:skr.md`. `id` stays the key, and what `onSelect`, `onMove` and `onAction` report. Default: the id.
+   */
+  reference?: string;
+  /**
+   * Small secondary buttons at the foot of the card ("Retry", "Open"). A press reports `onAction(cardId, actionId)`
+   * and neither selects, drags nor moves the card. Never a primary action: a board is a list of many.
+   */
+  actions?: BoardAction[];
+}
+
+/** A button on a card. `id` is what `onAction` reports; `label` is what it says. */
+export interface BoardAction {
+  id: string;
+  label: string;
 }
 
 export interface BoardProps {
@@ -60,6 +77,8 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
   const exception = card.status === "blocked" || card.status === "failed";
   const pct = card.progress === undefined ? undefined : Math.round(Math.min(1, Math.max(0, card.progress)) * 100);
   const badges = card.badges ?? [];
+  const actions = card.actions ?? [];
+  const reference = card.reference ?? card.id;
   return h(
     "li",
     {
@@ -67,7 +86,7 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
       "data-card": card.id,
       draggable: movable ? "true" : undefined,
       tabindex: 0,
-      "aria-label": `${card.id}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.${badges.length ? ` ${badges.map((b) => b.label).join(", ")}.` : ""}`,
+      "aria-label": `${reference}: ${card.title}. ${meta.label}${pct !== undefined ? `, ${pct}% complete` : ""}, in ${column.label}.${badges.length ? ` ${badges.map((b) => b.label).join(", ")}.` : ""}`,
       "aria-keyshortcuts": movable ? "Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" : undefined,
       "aria-current": selected ? "true" : undefined,
       class: cn(
@@ -91,7 +110,7 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
         },
         statusGlyph(card.status),
       ),
-      h("span", { "data-part": "id", class: "num text-ink-3" }, card.id),
+      h("span", { "data-part": "id", class: "num text-ink-3" }, reference),
       exception && h("span", { key: "ex", class: cn("label text-[10px]", tone) }, meta.label),
       card.age && h("span", { key: "age", class: "num ml-auto text-ink-3" }, card.age),
     ),
@@ -149,6 +168,25 @@ function boardCard(card: BoardCard, column: BoardColumn, selected: boolean, mova
         card.tags &&
           card.tags.length > 0 &&
           h("span", { key: "tags", class: cn("shrink-0", card.assignee && "ml-auto") }, card.tags.join(" · ")),
+      ),
+    actions.length > 0 &&
+      h(
+        "div",
+        { key: "actions", "data-part": "actions", class: "mt-0.5 flex flex-wrap gap-1.5" },
+        actions.map((a) =>
+          h(
+            "button",
+            {
+              key: a.id,
+              type: "button",
+              "data-action": a.id,
+              // the card is what drags; a press on its button never lifts it
+              draggable: "false",
+              class: buttonClass({ variant: "secondary", size: "sm", class: "h-6 px-2 text-[11px]" }),
+            },
+            a.label,
+          ),
+        ),
       ),
     pct !== undefined &&
       h(
@@ -303,12 +341,16 @@ export const TOUCH_HOLD_MS = 320;
 
 /** What, inside a card, takes a press itself. */
 const OWN_PRESS = "a[href], button, input, select, textarea, summary, label, [tabindex]";
+/** What, inside a card, is only ever pressed: a drag or a touch-hold that starts on one never lifts the card. */
+const PRESS_ONLY = "button, input, select, textarea";
 
 export interface BoardHandlers {
   /** A card was dropped or keyboard-moved. Apply it with `moveCard` (or your own store) and re-render. */
   onMove?: (id: string, column: string, beforeId?: string) => void;
   /** A card was clicked or activated with Enter/Space. */
   onSelect?: (id: string) => void;
+  /** One of a card's `actions` was pressed (click, Enter or Space): the card's id and the action's id. */
+  onAction?: (cardId: string, actionId: string) => void;
 }
 
 /**
@@ -326,14 +368,30 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     all("[data-drop]").forEach((e) => e.removeAttribute("data-drop"));
     all("[data-before]").forEach((e) => e.removeAttribute("data-before"));
   };
-  const announce = (id: string, col: HTMLElement) => {
+  /** What a card is called where the reader sees it: its `reference`, else its id. */
+  const nameOf = (id: string) =>
+    root.querySelector(`[data-card="${CSS.escape(id)}"] [data-part="id"]`)?.textContent || id;
+  const announce = (name: string, col: HTMLElement) => {
     const live = root.querySelector("[data-live]");
-    if (live) live.textContent = `${id} moved to ${col.dataset.label}.`;
+    if (live) live.textContent = `${name} moved to ${col.dataset.label}.`;
+  };
+  // Where the last press began. A drag reports only the card, so this is how a drag from a button is told apart.
+  let pressed: Element | null = null;
+  const pointerdown = (e: Event) => {
+    pressed = e.target instanceof Element ? e.target : null;
+  };
+  const pressOnly = (t: EventTarget | null, card: HTMLElement) => {
+    const el = t instanceof Element ? t.closest(PRESS_ONLY) : null;
+    return !!el && el !== card && card.contains(el);
   };
 
   const dragstart = (e: DragEvent) => {
     const card = cardOf(e.target);
     if (!card || !e.dataTransfer) return;
+    if (pressOnly(pressed, card)) {
+      e.preventDefault();
+      return;
+    }
     const id = (dragId = card.dataset.card!);
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", id);
@@ -357,8 +415,9 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
   };
   const commit = (col: HTMLElement) => {
     if (!dragId) return;
+    const name = nameOf(dragId);
     on.onMove?.(dragId, col.dataset.column!, col.querySelector<HTMLElement>("[data-before]")?.dataset.card);
-    announce(dragId, col);
+    announce(name, col);
   };
   const dragover = (e: DragEvent) => {
     const col = colOf(e.target);
@@ -406,7 +465,7 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
   const touchstart = (e: TouchEvent) => {
     const card = cardOf(e.target);
     touchReset();
-    if (!card?.draggable || e.touches.length !== 1) return;
+    if (!card?.draggable || e.touches.length !== 1 || pressOnly(e.target, card)) return;
     const t = e.touches[0];
     start = { x: t.clientX, y: t.clientY };
     touched = e.target;
@@ -476,7 +535,11 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
   };
   const click = (e: MouseEvent) => {
     const card = cardOf(e.target);
-    if (card && !swallowClick && !own(e.target, card)) on.onSelect?.(card.dataset.card!);
+    if (!card || swallowClick) return;
+    // a card's action: Enter and Space on a native button arrive here as a click too
+    const action = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-action]") : null;
+    if (action && card.contains(action)) on.onAction?.(card.dataset.card!, action.dataset.action!);
+    else if (!own(e.target, card)) on.onSelect?.(card.dataset.card!);
   };
   const keydown = (e: KeyboardEvent) => {
     const card = cardOf(e.target);
@@ -501,15 +564,18 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     const target = to && cols.find((c) => c.dataset.column === to.column);
     if (!to || !target) return;
     const before = to.beforeId;
+    const name = nameOf(id);
     e.preventDefault();
     on.onMove?.(id, target.dataset.column!, before);
-    announce(id, target);
+    announce(name, target);
     // the shell re-renders; put focus back on the moved card
     requestAnimationFrame(() =>
       requestAnimationFrame(() => root.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus()),
     );
   };
 
+  root.addEventListener("pointerdown", pointerdown);
+  root.addEventListener("mousedown", pointerdown);
   root.addEventListener("dragstart", dragstart);
   root.addEventListener("dragover", dragover);
   root.addEventListener("drop", drop);
@@ -522,6 +588,8 @@ export function attachBoard(root: HTMLElement, on: BoardHandlers): () => void {
     touchReset();
     root.removeEventListener("touchstart", touchstart);
     root.removeEventListener("contextmenu", contextmenu);
+    root.removeEventListener("pointerdown", pointerdown);
+    root.removeEventListener("mousedown", pointerdown);
     root.removeEventListener("dragstart", dragstart);
     root.removeEventListener("dragover", dragover);
     root.removeEventListener("drop", drop);

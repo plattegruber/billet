@@ -78,6 +78,9 @@
   import WorkTodos from "./WorkTodos.svelte";
   import WorkWorkspace from "./WorkWorkspace.svelte";
   import PaneBoardPanel from "./PaneBoardPanel.svelte";
+  import FoldCopy from "./FoldCopy.svelte";
+  import FoldGroups from "./FoldGroups.svelte";
+  import FoldUsage from "./FoldUsage.svelte";
   import SelectableFloorPanel from "./SelectableFloorPanel.svelte";
   import SelectableGraphPanel from "./SelectableGraphPanel.svelte";
 
@@ -455,6 +458,11 @@
         <Panel code="C-12" title="Collapsible"><WorkTodos /></Panel>
         <Panel code="C-13" title="Workspace card · External link"><WorkWorkspace /></Panel>
         <Panel code="C-14" title="Stat row" flush class="md:col-span-2"><WorkStats /></Panel>
+
+        <!-- Round two: groups that fold, usage, copy -->
+        <Panel code="C-15" title="Item group · Needs you" class="md:col-span-2"><FoldGroups /></Panel>
+        <Panel code="C-16" title="Usage list"><FoldUsage /></Panel>
+        <Panel code="C-17" title="Copy button"><FoldCopy /></Panel>
       </div>
     </Section>
 

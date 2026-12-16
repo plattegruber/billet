@@ -62,6 +62,12 @@ const TARGETS = [
   // selection inside drawings: the graph and the floor, each with the selection controller
   { name: "react-task-graph", check: "tsc" },
   { name: "svelte-factory-floor", check: "svelte-check" },
+  // round two, lists and copy: a group that folds, a copy button, panes that collapse
+  { name: "react-item-group", check: "tsc" },
+  { name: "svelte-item-group", check: "svelte-check" },
+  { name: "react-copy-button", check: "tsc" },
+  { name: "svelte-copy-button", check: "svelte-check" },
+  { name: "svelte-panes", check: "svelte-check" },
 ];
 
 rmSync(out, { recursive: true, force: true });

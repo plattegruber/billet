@@ -144,6 +144,7 @@
       "registryDependencies": [
         "@billet/core",
         "@billet/core-badge",
+        "@billet/core-button",
         "@billet/core-identity-plate",
         "@billet/core-prose",
         "@billet/core-status-lamp",
@@ -492,6 +493,26 @@
           "path": "src/core/ui/collapsible.ts",
           "type": "registry:file",
           "target": "billet/core/ui/collapsible.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-copy-button",
+      "type": "registry:item",
+      "title": "core-copy-button",
+      "description": "Framework-free drawing and logic for copy-button.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button",
+        "@billet/core-icon",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/copy-button.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/copy-button.ts"
         }
       ]
     },
@@ -863,6 +884,24 @@
           "path": "src/core/iso/scene.ts",
           "type": "registry:file",
           "target": "billet/core/iso/scene.ts"
+        }
+      ]
+    },
+    {
+      "name": "core-item-group",
+      "type": "registry:item",
+      "title": "core-item-group",
+      "description": "Framework-free drawing and logic for item-group.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-button"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/item-group.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/item-group.ts"
         }
       ]
     },
@@ -1498,6 +1537,24 @@
       ]
     },
     {
+      "name": "core-usage-list",
+      "type": "registry:item",
+      "title": "core-usage-list",
+      "description": "Framework-free drawing and logic for usage-list.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core",
+        "@billet/core-status-lamp"
+      ],
+      "files": [
+        {
+          "path": "src/core/ui/usage-list.ts",
+          "type": "registry:file",
+          "target": "billet/core/ui/usage-list.ts"
+        }
+      ]
+    },
+    {
       "name": "core-work-order-list",
       "type": "registry:item",
       "title": "core-work-order-list",
@@ -1564,6 +1621,7 @@
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-collapsible",
+        "@billet/core-copy-button",
         "@billet/core-crane",
         "@billet/core-cursor",
         "@billet/core-cycle-strip",
@@ -1584,6 +1642,7 @@
         "@billet/core-identity-plate",
         "@billet/core-input-group",
         "@billet/core-iso",
+        "@billet/core-item-group",
         "@billet/core-kbd",
         "@billet/core-key-values",
         "@billet/core-lane",
@@ -1620,6 +1679,7 @@
         "@billet/core-tool-icon",
         "@billet/core-tooltip",
         "@billet/core-trend-chart",
+        "@billet/core-usage-list",
         "@billet/core-work-order-list",
         "@billet/core-yield-gauge",
         "@billet/react-agent-card",
@@ -1639,6 +1699,7 @@
         "@billet/react-choice",
         "@billet/react-code-block",
         "@billet/react-collapsible",
+        "@billet/react-copy-button",
         "@billet/react-cycle-strip",
         "@billet/react-data-table",
         "@billet/react-dialog",
@@ -1656,6 +1717,7 @@
         "@billet/react-input",
         "@billet/react-input-group",
         "@billet/react-iso-scene",
+        "@billet/react-item-group",
         "@billet/react-kbd",
         "@billet/react-key-values",
         "@billet/react-load-matrix",
@@ -1687,6 +1749,7 @@
         "@billet/react-toaster",
         "@billet/react-tooltip",
         "@billet/react-trend-chart",
+        "@billet/react-usage-list",
         "@billet/react-use-chat",
         "@billet/react-use-theme",
         "@billet/react-view",
@@ -2029,6 +2092,25 @@
       ]
     },
     {
+      "name": "react-copy-button",
+      "type": "registry:item",
+      "title": "react-copy-button",
+      "description": "copy-button for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-button",
+        "@billet/core-copy-button",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/copy-button.tsx",
+          "type": "registry:file",
+          "target": "billet/react/copy-button.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-cycle-strip",
       "type": "registry:item",
       "title": "react-cycle-strip",
@@ -2338,6 +2420,24 @@
           "path": "src/react/iso-scene.tsx",
           "type": "registry:file",
           "target": "billet/react/iso-scene.tsx"
+        }
+      ]
+    },
+    {
+      "name": "react-item-group",
+      "type": "registry:item",
+      "title": "react-item-group",
+      "description": "item-group for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-item-group",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/item-group.tsx",
+          "type": "registry:file",
+          "target": "billet/react/item-group.tsx"
         }
       ]
     },
@@ -2905,6 +3005,24 @@
       ]
     },
     {
+      "name": "react-usage-list",
+      "type": "registry:item",
+      "title": "react-usage-list",
+      "description": "usage-list for React 19: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-usage-list",
+        "@billet/react-view"
+      ],
+      "files": [
+        {
+          "path": "src/react/usage-list.tsx",
+          "type": "registry:file",
+          "target": "billet/react/usage-list.tsx"
+        }
+      ]
+    },
+    {
       "name": "react-use-chat",
       "type": "registry:item",
       "title": "react-use-chat",
@@ -3022,6 +3140,7 @@
         "@billet/core-choice",
         "@billet/core-code-block",
         "@billet/core-collapsible",
+        "@billet/core-copy-button",
         "@billet/core-crane",
         "@billet/core-cursor",
         "@billet/core-cycle-strip",
@@ -3042,6 +3161,7 @@
         "@billet/core-identity-plate",
         "@billet/core-input-group",
         "@billet/core-iso",
+        "@billet/core-item-group",
         "@billet/core-kbd",
         "@billet/core-key-values",
         "@billet/core-lane",
@@ -3078,6 +3198,7 @@
         "@billet/core-tool-icon",
         "@billet/core-tooltip",
         "@billet/core-trend-chart",
+        "@billet/core-usage-list",
         "@billet/core-work-order-list",
         "@billet/core-yield-gauge",
         "@billet/svelte-agent-card",
@@ -3098,6 +3219,7 @@
         "@billet/svelte-choice",
         "@billet/svelte-code-block",
         "@billet/svelte-collapsible",
+        "@billet/svelte-copy-button",
         "@billet/svelte-cycle-strip",
         "@billet/svelte-data-table",
         "@billet/svelte-dialog",
@@ -3115,6 +3237,7 @@
         "@billet/svelte-input",
         "@billet/svelte-input-group",
         "@billet/svelte-iso-scene",
+        "@billet/svelte-item-group",
         "@billet/svelte-kbd",
         "@billet/svelte-key-values",
         "@billet/svelte-load-matrix",
@@ -3149,6 +3272,7 @@
         "@billet/svelte-toaster",
         "@billet/svelte-tooltip",
         "@billet/svelte-trend-chart",
+        "@billet/svelte-usage-list",
         "@billet/svelte-view",
         "@billet/svelte-work-order-list",
         "@billet/svelte-yield-gauge"
@@ -3504,6 +3628,25 @@
       ]
     },
     {
+      "name": "svelte-copy-button",
+      "type": "registry:item",
+      "title": "svelte-copy-button",
+      "description": "copy-button for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-button",
+        "@billet/core-copy-button",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/CopyButton.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/CopyButton.svelte"
+        }
+      ]
+    },
+    {
       "name": "svelte-cycle-strip",
       "type": "registry:item",
       "title": "svelte-cycle-strip",
@@ -3809,6 +3952,23 @@
           "path": "src/svelte/IsoScene.svelte",
           "type": "registry:file",
           "target": "billet/svelte/IsoScene.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-item-group",
+      "type": "registry:item",
+      "title": "svelte-item-group",
+      "description": "item-group for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-item-group"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/ItemGroup.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/ItemGroup.svelte"
         }
       ]
     },
@@ -4436,6 +4596,24 @@
           "path": "src/svelte/TrendChart.svelte",
           "type": "registry:file",
           "target": "billet/svelte/TrendChart.svelte"
+        }
+      ]
+    },
+    {
+      "name": "svelte-usage-list",
+      "type": "registry:item",
+      "title": "svelte-usage-list",
+      "description": "usage-list for Svelte 5: a thin shell over the core.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@billet/core-usage-list",
+        "@billet/svelte-view"
+      ],
+      "files": [
+        {
+          "path": "src/svelte/UsageList.svelte",
+          "type": "registry:file",
+          "target": "billet/svelte/UsageList.svelte"
         }
       ]
     },

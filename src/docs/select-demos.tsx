@@ -1,7 +1,7 @@
 /** Things to click in drawings, a floor that fits its width, and a board in a narrow pane: panels for the React docs. */
 import { useState } from "react";
 import { Board, FactoryFloor, Panel, TaskGraph } from "@/react";
-import { LINKED_PLAN, PANE_CARDS, PANE_COLUMNS, describeChoice } from "./select-samples";
+import { LINKED_PLAN, PANE_CARDS, PANE_COLUMNS, describeAction, describeChoice } from "./select-samples";
 import { floorItems, type SimState } from "./sim";
 
 export function SelectableGraphPanel() {
@@ -24,7 +24,8 @@ export function SelectableGraphPanel() {
 }
 
 export function PaneBoardPanel() {
-  const [selected, setSelected] = useState("WO-1093");
+  const [selected, setSelected] = useState("order:checkout:wo-1093");
+  const [action, setAction] = useState("");
   const card = PANE_CARDS.find((c) => c.id === selected);
   return (
     <Panel code="P-05" title="Board in a centre pane" flush>
@@ -42,12 +43,15 @@ export function PaneBoardPanel() {
             cards={PANE_CARDS}
             selectedId={selected}
             onSelect={setSelected}
+            onAction={(id, act) => setAction(describeAction(id, act))}
           />
         </div>
         <div className="flex flex-col gap-1 border-line p-3 text-sm max-md:border-t md:border-l">
           <span className="label text-ink-3">Selected</span>
-          <span className="num text-ink-2">{card?.id}</span>
+          <span className="num text-ink-2">{card?.reference}</span>
           <span className="text-ink">{card?.title}</span>
+          <span className="mt-2 label text-ink-3">Last action</span>
+          <span className="num text-ink-2">{action || "None yet"}</span>
         </div>
       </div>
     </Panel>
