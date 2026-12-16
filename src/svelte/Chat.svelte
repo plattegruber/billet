@@ -21,6 +21,7 @@
   } from "../core/chat/chat";
   import { composerLabel } from "../core/chat/chat-composer";
   import type { ChatAnswer, ChatState } from "../core/chat/chat-model";
+  import type { SlashCommand } from "../core/ui/commands";
   import ChatComposer from "./ChatComposer.svelte";
   import ChatPlan from "./ChatPlan.svelte";
   import ChatThread from "./ChatThread.svelte";
@@ -38,7 +39,11 @@
     level?: 2 | 3 | 4 | 5;
     /** Who the agent's rows are attributed to, in place of `state.agent`. */
     agent?: { name: string };
-    /** The text the composer starts with: a draft kept from last time. */
+    /**
+     * The composer's text (bindable). Bind it, or pass it with `onDraftChange`, and it is yours: the box shows it
+     * (write a transcript into it, and the caret stays where the reader had it), and every change comes back. Passed
+     * on its own, it is the text the box starts with, until you pass another.
+     */
     draft?: string;
     /** Called with the composer's text when the reader changes it, and with "" once it has been sent. */
     onDraftChange?: (text: string) => void;
@@ -60,6 +65,10 @@
     composerEnd?: Snippet;
     /** The line under the composer, in the app's own words while it owns the state (`ChatComposer`'s `hint`). */
     composerHint?: string;
+    /** Commands offered in the composer when the reader types "/" (`ChatComposer`'s `commands`). */
+    commands?: SlashCommand[];
+    /** A command was taken from the composer's list: its `/label ` is in the box already. */
+    onCommand?: (id: string) => void;
     class?: string;
   }
   let {
@@ -67,7 +76,7 @@
     label,
     level = 3,
     agent,
-    draft,
+    draft = $bindable(),
     onDraftChange,
     onSubmit,
     onStop,
@@ -78,6 +87,8 @@
     composerStart,
     composerEnd,
     composerHint,
+    commands,
+    onCommand,
     class: className,
   }: Props = $props();
 
@@ -156,13 +167,15 @@
           questions={summary.questions}
           label={composerLabel(who)}
           placeholder={composerLabel(who)}
-          defaultValue={draft}
+          bind:value={draft}
           onChange={onDraftChange}
           {onSubmit}
           {onStop}
           start={composerStart}
           end={composerEnd}
           hint={composerHint}
+          {commands}
+          {onCommand}
         />
       </div>
     {/snippet}

@@ -309,6 +309,31 @@ reference links or footnotes.
 
 A chat for agent sessions is built on these: see [Chat over ACP](#chat-over-acp).
 
+### Decisions, commands, and more views than cells
+
+- **A decision outside a chat** is a `ChatQuestion`: `decisionQuestion({ title, detail, options, other })` makes it,
+  `answeredQuestion(question, answer)` settles it. An option with a `detail` (what choosing it leads to) makes every
+  option a full-width row with its line under it; `recommended` marks one "Recommended" and makes it the primary
+  button when the card is told it holds the view's (`primary`). `other` adds an answer in words, `{ type: "text",
+text }`; a blank one is refused with a message under the box. ACP has no answer in words: an agent's question never
+  offers one, and `acpAnswer` gives `null` for one.
+- **Commands**: `Textarea`, `ChatComposer` and `Chat` take `commands` (`{ id, label, detail? }`) and `onCommand`.
+  Typing "/" at the start or after a space lists them above the box; the arrow keys move, Enter or Tab takes one
+  (the word becomes `/label `), Escape closes the list and keeps the text, and while it is open Enter does not send.
+  The box keeps focus: it points at the list with `aria-activedescendant`. A text area cannot be a `combobox` nor
+  take `aria-expanded`, so the list being open is said by `aria-controls` and a status line ("2 commands").
+- **Segmented with `max`**: the options past it go into a last cell that is a native select ("More", then the rest),
+  drawn chosen while the value is one of them; the radios keep their arrow keys and the select is the next stop.
+  An option's `count` ("25") is drawn after its label in tabular figures with room for two digits, so a count that
+  ticks does not move the cells.
+
+```tsx
+const [question, setQuestion] = useState(() =>
+  decisionQuestion({ title: "Drop five deliveries?", options, other: { label: "Something else" } }),
+);
+<ChatQuestion question={question} primary onAnswer={(id, answer) => setQuestion((q) => answeredQuestion(q, answer))} />;
+```
+
 ### Charts with nothing to show
 
 Every chart accepts an empty array, and the number charts skip values that are not finite. An empty chart is a
@@ -498,7 +523,9 @@ card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answ
   draft, a half-filled form, where the reader is) is then not carried into the next session.
 - Give `label` a value that is unique among the chats on the page. It names the transcript for assistive
   technology and is the title until the session has one.
-- `draft` is the text the composer starts with and nothing more; keep a draft with `onDraftChange`.
+- `draft` with `onDraftChange` is the composer's text, held by your app: the box shows it, so a transcript can be
+  written into it (the caret stays where the reader had it), and every change comes back. `draft` alone is only the
+  text the box starts with. In Svelte, `bind:draft` does the same.
 - Pass `onOptionChange` if the reader may change mode or model: without it the header has no menus.
 - A store of your own in place of `createChat()` needs `get()` and `subscribe()`, and `get()` must return the same
   object until something changes.
@@ -513,8 +540,9 @@ card's buttons call `onAnswer(questionId, answer)`, which you hand to `chat.answ
 
 ### What is not covered
 
-- Popups for slash commands and @-mentions (the commands an agent advertises are kept in the state, and nothing
-  draws them), an attachments UI (`link.send(text, attachments)` takes them; there is no picker), and audio.
+- @-mentions, and drawing the commands an agent advertises by itself: they are kept in `state.commands`; pass
+  them as `commands={state.commands.map((c) => ({ id: c.name, label: c.name, detail: c.detail }))}` to list them
+  when the reader types "/". An attachments UI (`link.send(text, attachments)` takes them; there is no picker), and audio.
 - Terminal output as it streams and a subagent's own session: a tool call that has either shows a labelled
   placeholder.
 - Paging through `session/load`. A replay into an empty store is handled; paging is not.
@@ -593,9 +621,9 @@ toggles a simulated recording, with a `StatusLamp` while it records.
 />
 ```
 
-In Svelte `composerStart` and `composerEnd` are snippets. Not covered: an app cannot write into the box of a whole
-`Chat` (`draft` is only the text it starts with), so a transcript cannot be put there; `ChatComposer` with `value`
-can. Messages are never removed. A change to how the reader's own words begin reads as another transcript
+In Svelte `composerStart` and `composerEnd` are snippets. To put a transcript into the box, hold the draft: `draft`
+with `onDraftChange` (Svelte: `bind:draft`), and write the transcript into it when dictation stops; a reader who
+is typing keeps the caret where it was. Not covered: messages are never removed. A change to how the reader's own words begin reads as another transcript
 (`chatContinues`): the thread is drawn anew, and what was opened or half-filled in it is let go.
 
 ## Running in Tauri

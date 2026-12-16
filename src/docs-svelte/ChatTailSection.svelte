@@ -11,8 +11,11 @@
     dictationHint,
     pageChatTail,
     TRANSCRIBE_MS,
+    TRANSCRIPT,
+    withTranscript,
     type Dictation,
   } from "../docs/chat-tail";
+  import { CHAT_COMMANDS } from "../docs/decide-samples";
   import Section from "./Section.svelte";
 
   let { code }: { code: string } = $props();
@@ -22,14 +25,19 @@
   let context = $state(true);
   let dictation = $state<Dictation>("idle");
   let seconds = $state(0);
-  // the clock runs only while it records; the transcription ends by itself
+  // the composer's text is the app's, so a transcript can be written into it
+  let draft = $state("");
+  // the clock runs only while it records; the transcription ends by itself, and writes what it heard into the box
   $effect(() => {
     if (dictation === "recording") {
       const timer = setInterval(() => seconds++, 1000);
       return () => clearInterval(timer);
     }
     if (dictation === "transcribing") {
-      const timer = setTimeout(() => (dictation = "idle"), TRANSCRIBE_MS);
+      const timer = setTimeout(() => {
+        draft = withTranscript(draft, TRANSCRIPT);
+        dictation = "idle";
+      }, TRANSCRIBE_MS);
       return () => clearTimeout(timer);
     }
   });
@@ -48,6 +56,8 @@
           level={4}
           state={live.current}
           label={CHAT_TAIL_TEXT.label}
+          bind:draft
+          commands={CHAT_COMMANDS}
           onSubmit={(text) => tail.send(text, context ? CHAT_TAIL_TEXT.context : undefined)}
           composerStart={context ? chip : undefined}
           composerHint={dictationHint(dictation, seconds)}

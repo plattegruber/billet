@@ -69,6 +69,7 @@
   import { yardScene } from "../docs/yard";
   import ChatSection from "./ChatSection.svelte";
   import ChatTailSection from "./ChatTailSection.svelte";
+  import DecideSection from "./DecideSection.svelte";
   import ContentSection from "./ContentSection.svelte";
   import FormsSection from "./FormsSection.svelte";
   import LayoutSection from "./LayoutSection.svelte";
@@ -461,6 +462,7 @@
     <LayoutSection code="04" />
     <ChatSection code="05" />
     <ChatTailSection code="05.1" />
+    <DecideSection code="05.2" />
 
     <Section
       id="charts"

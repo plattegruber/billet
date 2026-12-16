@@ -62,6 +62,9 @@ const TARGETS = [
   // selection inside drawings: the graph and the floor, each with the selection controller
   { name: "react-task-graph", check: "tsc" },
   { name: "svelte-factory-floor", check: "svelte-check" },
+  // package G: a text area with commands, and a composer that takes them
+  { name: "svelte-textarea", check: "svelte-check" },
+  { name: "react-chat-composer", check: "tsc" },
 ];
 
 rmSync(out, { recursive: true, force: true });

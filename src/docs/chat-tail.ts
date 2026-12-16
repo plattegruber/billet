@@ -7,7 +7,7 @@
 import { createChat, upsertMessages, type ChatMessageInput, type ChatStore } from "@/core";
 
 export const CHAT_TAIL_TEXT = {
-  lede: "A chat without ACP, for an app with no stream to map: it is handed whole messages (here, by a simulated poll) and keeps a turn running while it waits for the reply. Its composer holds the app's own things: a context chip, a Dictate button, and the line under the box while it records.",
+  lede: "A chat without ACP, for an app with no stream to map: it is handed whole messages (here, by a simulated poll) and keeps a turn running while it waits for the reply. Its composer holds the app's own things: a context chip, a Dictate button, and the line under the box while it records. The draft is the app's too (`draft` with `onDraftChange`): when dictation stops, the transcript is written into the box. Typing a slash lists the app's commands above it.",
   label: "Chat about a work order",
   context: "About: WO-1093",
   remove: "Remove the context About: WO-1093",
@@ -18,8 +18,17 @@ export const CHAT_TAIL_TEXT = {
 export function dictationHint(state: Dictation, seconds: number): string | undefined {
   if (state === "recording")
     return `Recording · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}. Press Dictate again to finish.`;
-  if (state === "transcribing") return "Transcribing… Simulated: nothing was recorded, so nothing is written.";
+  if (state === "transcribing") return "Transcribing… Simulated: a sample sentence is written into the box.";
   return undefined;
+}
+
+/** What the simulated dictation hears. */
+export const TRANSCRIPT = "Ask the platform team who can review the schema change today.";
+
+/** The draft once a transcript comes in: added after what is there, with a space between. */
+export function withTranscript(draft: string, transcript: string): string {
+  if (draft.trim() === "") return transcript;
+  return /\s$/.test(draft) ? `${draft}${transcript}` : `${draft} ${transcript}`;
 }
 export type Dictation = "idle" | "recording" | "transcribing";
 /** How long the simulated transcription takes (ms). */
@@ -128,18 +137,25 @@ export function send(text: string) {
   void postToBackend(text);
 }`;
 
-export const CHAT_TAIL_WIRING_REACT = `<Chat
+export const CHAT_TAIL_WIRING_REACT = `// the draft is the app's: a transcript is written into it when dictation stops
+const [draft, setDraft] = useState("");
+
+<Chat
   state={useChat(chat)}
   label="Chat about a work order"
+  draft={draft}
+  onDraftChange={setDraft}
   onSubmit={send}
   composerStart={<ContextChip />}
   composerEnd={<DictateButton />}
   composerHint={recording ? \`Recording · \${time}. Press Dictate again to finish.\` : undefined}
 />`;
 
-export const CHAT_TAIL_WIRING_SVELTE = `<Chat
+export const CHAT_TAIL_WIRING_SVELTE = `<!-- the draft is the app's: a transcript is written into it when dictation stops -->
+<Chat
   state={live.current}
   label="Chat about a work order"
+  bind:draft
   onSubmit={send}
   composerHint={recording ? \`Recording · \${time}. Press Dictate again to finish.\` : undefined}
 >

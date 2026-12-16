@@ -58,6 +58,9 @@ export * from "./ui/attention-card";
 export * from "./ui/external-link";
 export * from "./ui/stat-row";
 
+// A command menu for a text box (package G).
+export * from "./ui/commands";
+
 export * from "./chat/chat-model";
 export * from "./chat/chat-store";
 export * from "./chat/acp";

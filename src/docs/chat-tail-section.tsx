@@ -8,8 +8,11 @@ import {
   dictationHint,
   pageChatTail,
   TRANSCRIBE_MS,
+  TRANSCRIPT,
+  withTranscript,
   type Dictation,
 } from "./chat-tail";
+import { CHAT_COMMANDS } from "./decide-samples";
 import { Section } from "./parts";
 
 /**
@@ -22,14 +25,19 @@ export function ChatTailSection() {
   const [context, setContext] = useState(true);
   const [dictation, setDictation] = useState<Dictation>("idle");
   const [seconds, setSeconds] = useState(0);
-  // the clock runs only while it records; the transcription ends by itself
+  // the composer's text is the app's, so a transcript can be written into it
+  const [draft, setDraft] = useState("");
+  // the clock runs only while it records; the transcription ends by itself, and writes what it heard into the box
   useEffect(() => {
     if (dictation === "recording") {
       const timer = setInterval(() => setSeconds((n) => n + 1), 1000);
       return () => clearInterval(timer);
     }
     if (dictation === "transcribing") {
-      const timer = setTimeout(() => setDictation("idle"), TRANSCRIBE_MS);
+      const timer = setTimeout(() => {
+        setDraft((now) => withTranscript(now, TRANSCRIPT));
+        setDictation("idle");
+      }, TRANSCRIBE_MS);
       return () => clearTimeout(timer);
     }
   }, [dictation]);
@@ -47,6 +55,9 @@ export function ChatTailSection() {
               level={4}
               state={state}
               label={CHAT_TAIL_TEXT.label}
+              draft={draft}
+              onDraftChange={setDraft}
+              commands={CHAT_COMMANDS}
               onSubmit={(text) => tail.send(text, context ? CHAT_TAIL_TEXT.context : undefined)}
               composerStart={
                 context && (

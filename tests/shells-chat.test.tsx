@@ -8,8 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { connectAcpChat, createAcpChat, type AcpChat, type AcpPort } from "../src/core/chat/acp-chat";
 import type { ChatSource } from "../src/core/chat/chat";
 import {
+  answeredQuestion,
   appendChunk,
   createChatState,
+  decisionQuestion,
   endTurn,
   openQuestion,
   settleQuestion,
@@ -36,6 +38,7 @@ import SvelteChatPlan from "../src/svelte/ChatPlan.svelte";
 import SvelteChatQuestion from "../src/svelte/ChatQuestion.svelte";
 import SvelteChatThread from "../src/svelte/ChatThread.svelte";
 import ChatComposerBound from "./fixtures/ChatComposerBound.svelte";
+import ChatDraftHost from "./fixtures/ChatDraftHost.svelte";
 import ChatHost from "./fixtures/ChatHost.svelte";
 import ChatStoreHost from "./fixtures/ChatStoreHost.svelte";
 
@@ -285,6 +288,36 @@ const mountChat = (shell: Shell, props: ChatProps, options?: { strict?: boolean 
         options,
       )
     : twin(SvelteChat, props);
+/** A Svelte chat whose parent passes each prop on its own (`bound`: `bind:draft`), as an app does. */
+function mountDraftChat(props: ChatProps & { bound?: boolean }): Mounted<ChatProps> & { draft(): string | undefined } {
+  const el = host();
+  page.watching = true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const instance = mount(ChatDraftHost, { target: el, props: forSvelte(props) as any }) as {
+    setState(next: ChatState): void;
+    setDraft(next: string | undefined): void;
+    get(): string | undefined;
+  };
+  flushSync();
+  let gone = false;
+  const off = () => {
+    if (gone) return;
+    gone = true;
+    void unmount(instance);
+    flushSync();
+  };
+  cleanups.push(off);
+  return {
+    el,
+    set(next) {
+      if (next.state) instance.setState(next.state);
+      if ("draft" in next) instance.setDraft(next.draft);
+      flushSync();
+    },
+    unmount: off,
+    draft: () => instance.get(),
+  };
+}
 const mountThread = (shell: Shell, props: ChatThreadProps, options?: { strict?: boolean }): Mounted<ChatThreadProps> =>
   shell === "react"
     ? react((p: ChatThreadProps) => <ChatThread {...p} />, props, options)
@@ -2527,14 +2560,9 @@ describe.each(SHELLS)("Chat: %s", (shell) => {
     const onDraftChange = vi.fn();
     const onSubmit = vi.fn();
     const state = createChatState();
-    const at = mountChat(shell, {
-      ...handlers,
-      onSubmit,
-      onDraftChange,
-      state,
-      label: "Chat",
-      draft: "Half a thought",
-    });
+    const props: ChatProps = { ...handlers, onSubmit, onDraftChange, state, label: "Chat", draft: "Half a thought" };
+    // an app passes each prop on its own: rendering again with a new state passes the same draft, which is not news
+    const at = shell === "react" ? mountChat(shell, props) : mountDraftChat(props);
     const box = $<HTMLTextAreaElement>(at.el, "textarea");
     expect(box.value).toBe("Half a thought");
     act(() => box.focus());
@@ -3030,5 +3058,210 @@ describe("a chat fed whole messages, in both shells", () => {
     expect(serialise(svelteAt.el)).toEqual(serialise(react.el.firstElementChild!));
     expect(textOf($(react.el, "[data-part=action]"))).toBe("Send");
     expect($(react.el, "[data-part=action]").getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+/* ── package G: the draft an app writes, a decision, commands in the composer ── */
+
+describe.each(SHELLS)("Chat: a draft the app holds: %s", (shell) => {
+  const nothing = () => undefined;
+  const TRANSCRIPT = "Ask the platform team.";
+
+  /** A chat whose app keeps the draft in its own state, as `draft` with `onDraftChange` (Svelte: also bound). */
+  function held(bound = false) {
+    const heard: string[] = [];
+    const onSubmit = vi.fn();
+    // eslint-disable-next-line prefer-const
+    let at: Mounted<ChatProps>;
+    const props: ChatProps = {
+      state: createChatState(),
+      label: "Chat",
+      onSubmit,
+      onStop: nothing,
+      onAnswer: nothing,
+      draft: "",
+      onDraftChange: (text) => {
+        heard.push(text);
+        if (!bound) at.set({ draft: text });
+      },
+    };
+    at = shell === "react" ? mountChat(shell, props) : mountDraftChat({ ...props, bound });
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    return { at, box, heard, onSubmit };
+  }
+
+  for (const bound of shell === "svelte" ? [false, true] : [false])
+    it(`shows what the app writes, tells it every edit, and empties through it on Send${bound ? " (bind:draft)" : ""}`, () => {
+      const { at, box, heard, onSubmit } = held(bound);
+      // the app writes a transcript into the box while the reader is in it, at the end
+      act(() => box.focus());
+      at.set({ draft: TRANSCRIPT });
+      expect(box.value).toBe(TRANSCRIPT);
+      expect(box.selectionStart).toBe(TRANSCRIPT.length);
+      // the app's own change is not reported back to it
+      expect(heard).toEqual([]);
+      type(box, " Today.");
+      expect(heard).toEqual([`${TRANSCRIPT} Today.`]);
+      if (bound) expect((at as ReturnType<typeof mountDraftChat>).draft()).toBe(`${TRANSCRIPT} Today.`);
+      // a second transcript lands at the end; a reader who was in the middle stays there
+      box.setSelectionRange(3, 3);
+      at.set({ draft: `${TRANSCRIPT} Today. More.` });
+      expect(box.value).toBe(`${TRANSCRIPT} Today. More.`);
+      expect(box.selectionStart).toBe(3);
+      press("Enter");
+      expect(onSubmit.mock.calls).toEqual([[`${TRANSCRIPT} Today. More.`]]);
+      expect(heard.at(-1)).toBe("");
+      expect(box.value).toBe("");
+      if (bound) expect((at as ReturnType<typeof mountDraftChat>).draft()).toBe("");
+    });
+
+  it("without onDraftChange the draft is only where the box starts: rendering again keeps what the reader typed", () => {
+    const props: ChatProps = {
+      state: createChatState(),
+      label: "Chat",
+      onSubmit: nothing,
+      onAnswer: nothing,
+      draft: "Start",
+    };
+    const at = shell === "react" ? mountChat(shell, props) : mountDraftChat(props);
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    expect(box.value).toBe("Start");
+    act(() => box.focus());
+    type(box, " here");
+    at.set({ state: { ...createChatState(), title: "Renamed" } });
+    expect(box.value).toBe("Start here");
+  });
+});
+
+describe.each(SHELLS)("ChatComposer and Chat: commands: %s", (shell) => {
+  const COMMANDS = [
+    { id: "retry", label: "retry", detail: "Send the last message again" },
+    { id: "plan", label: "plan" },
+  ];
+
+  it("lists the commands above the box on '/', and Enter takes one without sending", () => {
+    const onSubmit = vi.fn();
+    const onCommand = vi.fn();
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit, commands: COMMANDS, onCommand });
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    expect(box.getAttribute("aria-autocomplete")).toBe("list");
+    expect(box.getAttribute("aria-controls")).toBeNull();
+    act(() => box.focus());
+    type(box, "/");
+    const list = $(at.el, "[role=listbox]");
+    expect(box.getAttribute("aria-controls")).toBe(list.id);
+    expect(box.getAttribute("aria-activedescendant")).toBe(list.querySelector("[role=option]")!.id);
+    expect([...list.querySelectorAll("[data-part=label]")].map(textOf)).toEqual(["/retry", "/plan"]);
+    // above the box: before its row, against the composer
+    expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    press("ArrowDown");
+    expect(box.getAttribute("aria-activedescendant")).toBe(list.querySelectorAll("[role=option]")[1].id);
+    expect(press("Enter")).toBe(false);
+    expect(box.value).toBe("/plan ");
+    expect(onCommand.mock.calls).toEqual([["plan"]]);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(at.el.querySelector("[role=listbox]")).toBeNull();
+    // closed, Enter sends as always
+    type(box, "now");
+    press("Enter");
+    expect(onSubmit.mock.calls).toEqual([["/plan now"]]);
+  });
+
+  it("Escape closes it and keeps the text; without commands the composer draws nothing of them", () => {
+    const at = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: vi.fn(), commands: COMMANDS });
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    act(() => box.focus());
+    type(box, "/re");
+    expect(press("Escape")).toBe(false);
+    expect(at.el.querySelector("[role=listbox]")).toBeNull();
+    expect(box.value).toBe("/re");
+    const plain = mountComposer(shell, { turn: "idle", label: "Message", onSubmit: vi.fn() });
+    const other = $<HTMLTextAreaElement>(plain.el, "textarea");
+    expect(other.hasAttribute("aria-autocomplete")).toBe(false);
+    expect(plain.el.querySelector("[data-part=commands]")).toBeNull();
+  });
+
+  it("a whole Chat passes them to its composer, and reads new ones when the reader types", () => {
+    const onCommand = vi.fn();
+    const props: ChatProps = {
+      state: createChatState(),
+      label: "Chat",
+      onSubmit: vi.fn(),
+      commands: [],
+      onCommand,
+    };
+    const at = mountChat(shell, props);
+    const box = $<HTMLTextAreaElement>(at.el, "textarea");
+    act(() => box.focus());
+    at.set({ commands: COMMANDS });
+    type(box, "/r");
+    click($(at.el, '[role=option][data-command="retry"]'));
+    expect(box.value).toBe("/retry ");
+    expect(onCommand.mock.calls).toEqual([["retry"]]);
+  });
+});
+
+describe.each(SHELLS)("ChatQuestion: a decision: %s", (shell) => {
+  const decision = () =>
+    decisionQuestion({
+      id: "d1",
+      title: "Drop five deliveries?",
+      detail: "The endpoint is gone.",
+      options: [
+        { id: "drop", label: "Drop them", detail: "Deleted, not retried.", recommended: true },
+        { id: "pause", label: "Pause the endpoint", detail: "They wait." },
+      ],
+      other: { label: "Something else" },
+    });
+
+  it("draws rows with their lines, the recommended option primary, and answers with an option", () => {
+    const onAnswer = vi.fn();
+    const at = mountQuestion(shell, { question: decision(), onAnswer, primary: true });
+    const group = card(at.el, "d1");
+    const rows = [...group.querySelectorAll("[data-part=option]")];
+    expect(rows.map((row) => textOf($(row, "[data-part=detail]")))).toEqual(["Deleted, not retried.", "They wait."]);
+    const drop = button(group, "Drop them, Recommended");
+    expect(primaries(at.el)).toEqual([drop]);
+    expect(document.getElementById(drop.getAttribute("aria-describedby")!)!.textContent).toBe("Deleted, not retried.");
+    wait();
+    click(button(group, "Pause the endpoint"));
+    expect(onAnswer.mock.calls).toEqual([["d1", { type: "option", optionId: "pause" }]]);
+  });
+
+  it("refuses a blank answer in words with a message the box is described by, clears it on edit, sends words", () => {
+    const onAnswer = vi.fn();
+    // eslint-disable-next-line prefer-const
+    let at: Mounted<ChatQuestionProps>;
+    at = mountQuestion(shell, {
+      question: decision(),
+      onAnswer: (id, given) => {
+        onAnswer(id, given);
+        at.set({ question: answeredQuestion(decision(), given) });
+      },
+    });
+    wait();
+    const box = $<HTMLInputElement>(at.el, "[data-other]");
+    click(button(at.el, "Send answer"));
+    frame(2);
+    expect(onAnswer).not.toHaveBeenCalled();
+    const error = $(at.el, "[data-part=other] [data-part=error]");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(box.getAttribute("aria-describedby")).toBe(error.id);
+    expect(document.activeElement).toBe(box);
+    type(box, "Ask the owner");
+    expect(at.el.querySelector("[data-part=other] [data-part=error]")).toBeNull();
+    wait();
+    act(
+      () => void $(at.el, "[data-part=other]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    flushSync();
+    expect(onAnswer.mock.calls).toEqual([["d1", { type: "text", text: "Ask the owner" }]]);
+    expect(textOf($(card(at.el, "d1"), "[data-part=outcome]"))).toContain("Ask the owner");
+  });
+
+  it("is the same card in both shells", () => {
+    const react = mountQuestion("react", { question: decision(), onAnswer: vi.fn(), primary: true });
+    const svelte = mountQuestion("svelte", { question: decision(), onAnswer: vi.fn(), primary: true });
+    expect(serialise(svelte.el)).toEqual(serialise(react.el));
   });
 });
